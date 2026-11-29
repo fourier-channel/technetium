@@ -48,7 +48,7 @@ check('never negative', formatSpan(-5_000) === '0m 00s')
 console.log('== the access token')
 {
   const live = accessTokenLine(T + 4 * MIN + 5_000, T)
-  check('live: how long is left, and that it renews by itself', live.tone === 'ok' && /^4m 05s left\. It renews by itself/.test(live.text), live)
+  check('live: how long is left, and that it renews by itself', live.tone === 'ok' && /^4m 05s left\. It renews by itself shortly before then while Technetium is open/.test(live.text), live)
   const later = accessTokenLine(T + 4 * MIN + 5_000, T + 1_000)
   check('and it counts down as the clock moves', /^4m 04s left/.test(later.text), later.text)
   const lapsed = accessTokenLine(T - 90_000, T)

@@ -78,12 +78,20 @@ export interface RefresherParams {
   idTokenClaims: unknown
 }
 
+// The refresh function, plus a way to hear of each refresh it makes: the
+// early-refresh timer (earlyRefreshWatch.ts) re-arms from every new expiry,
+// whoever asked for the refresh.
+export type TrackedTokenRefresh = TokenRefreshFunction & {
+  onRefreshed(listener: (expiry: Date | undefined) => void): () => void
+}
+
 // Builds the tokenRefreshFunction passed to createClient. The SDK calls this
 // with the current refresh token whenever it gets a 401 from an expired access
-// token; we hand back fresh tokens (and persistTokens above saves them).
+// token, or when the early-refresh timer asks it to; we hand back fresh tokens
+// (and persistTokens above saves them and re-exchanges the booru session).
 export function createTokenRefreshFunction(
   params: RefresherParams,
-): TokenRefreshFunction {
+): TrackedTokenRefresh {
   const refresher = new PersistingOidcTokenRefresher(
     params.issuer,
     params.clientId,
@@ -96,5 +104,16 @@ export function createTokenRefreshFunction(
     params.idTokenClaims as IdTokenClaims,
   )
 
-  return (refreshToken: string) => refresher.doRefreshAccessToken(refreshToken)
+  const listeners = new Set<(expiry: Date | undefined) => void>()
+  const refresh = async (refreshToken: string) => {
+    const tokens = await refresher.doRefreshAccessToken(refreshToken)
+    for (const l of listeners) l(tokens.expiry)
+    return tokens
+  }
+  return Object.assign(refresh, {
+    onRefreshed(listener: (expiry: Date | undefined) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  })
 }

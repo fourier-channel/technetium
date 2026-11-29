@@ -10,7 +10,8 @@ import { saveSession, loadSession, clearSession } from './session'
 import { buildClient, deleteSyncStore, startAndWaitForSync } from './buildClient'
 import { watchRoomEncryptionConfig } from './roomEncryptionConfig'
 import { watchAutoJoinSpaces } from './autoJoinSpacesWatch'
-import { createTokenRefreshFunction } from './tokenRefresher'
+import { createTokenRefreshFunction, type TrackedTokenRefresh } from './tokenRefresher'
+import { watchTokenLife } from './earlyRefreshWatch'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
 import { planSessionEnd, type SessionEndReason } from './sessionEnd'
 import { executePurge } from './browserPurge'
@@ -109,7 +110,10 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     userId: string
     deviceId?: string
     refreshToken?: string
-    tokenRefreshFunction?: sdk.TokenRefreshFunction
+    tokenRefreshFunction?: TrackedTokenRefresh
+    // When the access token above dies, as the server said; the early refresh
+    // (earlyRefresh.ts) is timed from it.
+    accessTokenExpiresAt?: number
     // Resume only: ask the server whose token this is before trusting the
     // stored device id. A fresh login just did whoami and needs no second ask.
     confirmDevice?: boolean
@@ -148,6 +152,13 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     clientRef.current = c
     exposeForDevConsole(c)
     if (!stillOurs()) { c.stopClient(); clientRef.current = null; return }
+    // Renew the token before it dies, so the booru session minted from it is
+    // renewed too (media-gate amber, part a). Armed before the first request,
+    // so a refresh that request causes re-arms it; ends once `c` is no longer
+    // this tab's client.
+    if (params.tokenRefreshFunction) {
+      watchTokenLife(c, params.tokenRefreshFunction, params.accessTokenExpiresAt, () => clientRef.current === c && stillOurs())
+    }
 
     // The stored record is shared across tabs and was, until 2026-09-10,
     // writable by a tab on an older login. Crypto below is keyed to the device
@@ -265,6 +276,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         userId: myUserId,
         deviceId: myDeviceId || undefined,
         refreshToken: result.tokenResponse.refresh_token,
+        accessTokenExpiresAt: typeof expiresIn === 'number' ? issuedAt + expiresIn * 1000 : undefined,
         tokenRefreshFunction: createTokenRefreshFunction({
           issuer: oidc.issuer,
           clientId: oidc.clientId,
@@ -297,6 +309,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         userId: s.userId,
         deviceId: s.deviceId || undefined,
         refreshToken: s.refreshToken,
+        accessTokenExpiresAt: s.accessTokenExpiresAt,
         tokenRefreshFunction: createTokenRefreshFunction({
           issuer: s.oidc.issuer,
           clientId: s.oidc.clientId,

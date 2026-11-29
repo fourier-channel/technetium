@@ -10,8 +10,9 @@
 //
 // Three things are described, and each one is honest about what is NOT known:
 //
-//   access token  -- five minutes at MAS; renewed on the next request after
-//                    it lapses. Its expiry is what the server said at issue.
+//   access token  -- five minutes at MAS; renewed shortly before it lapses
+//                    while the tab is open (earlyRefresh.ts), else on the
+//                    next request after. Its expiry is what the server said.
 //   refresh token -- has no clock: spent and replaced each time the access
 //                    token renews, and ended by logout.
 //   the booru     -- what booru.41chan.net/modulation/session_status says of
@@ -58,7 +59,7 @@ export function accessTokenLine(expiresAt: number | undefined, now: number): Lif
   }
   const left = expiresAt - now
   if (left > 0) {
-    return { label, tone: 'ok', text: `${formatSpan(left)} left. It renews by itself on the first request after that.` }
+    return { label, tone: 'ok', text: `${formatSpan(left)} left. It renews by itself shortly before then while Technetium is open, or on the first request after.` }
   }
   return { label, tone: 'warn', text: `Lapsed ${formatSpan(-left)} ago. It renews by itself on the next request; there is nothing to do.` }
 }
