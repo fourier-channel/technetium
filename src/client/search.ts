@@ -11,6 +11,14 @@ import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 // The fallback is labelled as partial everywhere it surfaces. A search that
 // quietly only covers the last 60 messages is worse than no search: it answers
 // "not found" with total confidence about a room it has barely read.
+//
+// Encrypted rooms are the same case from the other side. The server holds
+// only ciphertext for them, so its /search never returns a word said there:
+// a search in an encrypted DM answered "No matches" for anything, with that
+// same confidence (E2EE_EVERYWHERE research, 2026-11-29). So every encrypted
+// room in scope is searched HERE, over the messages this browser has already
+// decrypted -- nothing leaves the browser -- and the outcome says, in words,
+// that those rooms were searched only that far (encryptedNote).
 // ---------------------------------------------------------------------------
 
 export type SearchScope = 'room' | 'all'
@@ -29,6 +37,9 @@ export interface SearchOutcome {
   source: 'server' | 'local'
   // Set when the server declined, so the UI can say why it is showing less.
   degradedReason?: string
+  // Set when encrypted rooms were in scope: they were searched over loaded
+  // messages only, whatever the server could do for the rest.
+  encryptedNote?: string
 }
 
 // Cached per client instance. `undefined` = not yet probed.
@@ -51,6 +62,7 @@ export function searchLoaded(
   scope: SearchScope,
   roomId: string | null,
   limit = 50,
+  onlyRooms?: ReadonlySet<string>,
 ): SearchHit[] {
   const q = term.trim().toLowerCase()
   if (!q) return []
@@ -62,6 +74,7 @@ export function searchLoaded(
   const hits: SearchHit[] = []
   for (const room of rooms) {
     if (!room) continue
+    if (onlyRooms && !onlyRooms.has(room.roomId)) continue
     for (const ev of room.getLiveTimeline().getEvents()) {
       if (ev.getType() !== 'm.room.message' || ev.isRedacted()) continue
       const hit = hitFromEvent(ev)
@@ -71,6 +84,28 @@ export function searchLoaded(
   // Newest first -- a search for something recent should not make you scroll.
   hits.sort((a, b) => b.ts - a.ts)
   return hits.slice(0, limit)
+}
+
+// The joined rooms in scope whose messages the server cannot read. A room
+// whose state is not loaded is not claimed either way.
+export function encryptedRoomsInScope(client: MatrixClient, scope: SearchScope, roomId: string | null): Set<string> {
+  const rooms = scope === 'room'
+    ? [roomId ? client.getRoom(roomId) : null]
+    : client.getRooms().filter((r) => r.getMyMembership() === 'join')
+  const out = new Set<string>()
+  for (const r of rooms) if (r && r.hasEncryptionStateEvent()) out.add(r.roomId)
+  return out
+}
+
+// What the panel says when encrypted rooms were in scope.
+export function encryptedNote(count: number, scope: SearchScope): string | undefined {
+  if (count <= 0) return undefined
+  if (scope === 'room') {
+    return 'This conversation is encrypted, so the server cannot search it. Showing matches from messages loaded here only -- not a complete search.'
+  }
+  return count === 1
+    ? '1 encrypted conversation cannot be searched on the server; its matches come from messages loaded here only.'
+    : `${count} encrypted conversations cannot be searched on the server; their matches come from messages loaded here only.`
 }
 
 export async function search(
@@ -111,8 +146,13 @@ export async function search(
           body,
         })
       }
+      const encrypted = encryptedRoomsInScope(client, scope, roomId)
+      if (encrypted.size > 0) {
+        const seen = new Set(hits.map((h) => h.eventId))
+        for (const h of searchLoaded(client, query, scope, roomId, 50, encrypted)) if (!seen.has(h.eventId)) hits.push(h)
+      }
       hits.sort((a, b) => b.ts - a.ts)
-      return { hits, source: 'server' }
+      return { hits, source: 'server', encryptedNote: encryptedNote(encrypted.size, scope) }
     } catch (err) {
       const e = err as { httpStatus?: number; errcode?: string; message?: string }
       // Only a capability failure disables it permanently. A rate limit or a

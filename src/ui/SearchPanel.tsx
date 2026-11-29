@@ -121,13 +121,29 @@ export function SearchPanel({
         </div>
       )}
 
+      {outcome?.source === 'server' && outcome.encryptedNote && (
+        <div
+          role="note"
+          style={{
+            fontSize: 11,
+            padding: '4px 8px',
+            marginBottom: 6,
+            borderRadius: 6,
+            background: 'var(--cpd-color-bg-subtle-secondary)',
+            color: 'var(--cpd-color-text-secondary)',
+          }}
+        >
+          {outcome.encryptedNote}
+        </div>
+      )}
+
       {busy ? (
         <div className="tc-pinned-empty">Searching...</div>
       ) : !outcome ? (
         <div className="tc-pinned-empty">Type at least two characters.</div>
       ) : outcome.hits.length === 0 ? (
         <div className="tc-pinned-empty">
-          No matches{outcome.source === 'local' ? ' in loaded messages' : ''}.
+          No matches{outcome.source === 'local' || (scope === 'room' && outcome.encryptedNote) ? ' in loaded messages' : ''}.
         </div>
       ) : (
         <ul className="tc-pinned-list">
