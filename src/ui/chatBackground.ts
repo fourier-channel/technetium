@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { reportIgnored } from '../client/report'
+import type { EncryptedFileInfo } from '../client/encryptedFile'
 // ---------------------------------------------------------------------------
 // Per-room chat-window background (local, per-user; v1 localStorage). Each user
 // can give a room's chat log a wallpaper -- an uploaded image (mxc, robust via
@@ -17,6 +18,12 @@ const KEY = 'net.41chan.chat_background'
 export interface ChatBg {
   // Exactly one of mxc / url is set. mxc is preferred (auto-refresh + auth path).
   mxc?: string
+  // When the room is encrypted, the key for the ciphertext at `mxc` and the
+  // picture's type (backgroundPost.ts). Kept only in this browser, like the
+  // setting itself; never in account data or room state, where the server
+  // would hold the key beside the bytes.
+  file?: EncryptedFileInfo
+  mimetype?: string
   url?: string
   // Darkening scrim over the image, 0..0.9, so text stays readable. Default 0.45.
   dim: number

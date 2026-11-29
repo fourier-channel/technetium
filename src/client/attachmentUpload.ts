@@ -89,6 +89,22 @@ async function stage<T>(name: AttachmentStage, run: () => Promise<T>): Promise<T
   }
 }
 
+// How ciphertext goes to the media repo, for every encrypted upload this
+// client makes (a picture, its thumbnail, a chat background). The upload's
+// NAME and TYPE reach the server in the clear even though the bytes do not,
+// so no real filename or type goes with it; the fixed names label these
+// objects for a future prune (ruled 2026-09-09).
+export function uploadCiphertext(
+  io: Pick<AttachmentIo, 'uploadContent'>,
+  ciphertext: ArrayBuffer,
+  name: 'encrypted' | 'encrypted-thumbnail',
+): Promise<{ content_uri: string }> {
+  return io.uploadContent(new Blob([ciphertext], { type: 'application/octet-stream' }), {
+    name,
+    type: 'application/octet-stream',
+  })
+}
+
 // Upload (or recall) everything one attachment needs, then send its event.
 // The stash entry is written after EACH server stage succeeds and deleted only
 // once `sendEvent` resolves, so any failure leaves exactly what landed.
@@ -118,15 +134,7 @@ export async function sendAttachment(args: {
   if (!entry.main) {
     if (encrypt) {
       const out = await stage('prepare', async () => encryptAttachment(await file.arrayBuffer()))
-      // The upload's NAME and TYPE reach the server in the clear even though
-      // the bytes do not, so the real filename stays out of it. `encrypted`
-      // labels these objects for a future prune (ruled 2026-09-09).
-      const up = await stage('upload', () =>
-        io.uploadContent(new Blob([out.ciphertext], { type: 'application/octet-stream' }), {
-          name: 'encrypted',
-          type: 'application/octet-stream',
-        }),
-      )
+      const up = await stage('upload', () => uploadCiphertext(io, out.ciphertext, 'encrypted'))
       entry.main = { contentUri: up.content_uri, encrypted: out.info, size: file.size }
     } else {
       const up = await stage('upload', () =>
@@ -146,12 +154,7 @@ export async function sendAttachment(args: {
     const thumb = await io.makeThumbnail(file, file.type)
     if (thumb) {
       const tOut = await stage('prepare', async () => encryptAttachment(await thumb.blob.arrayBuffer()))
-      const tUp = await stage('upload', () =>
-        io.uploadContent(new Blob([tOut.ciphertext], { type: 'application/octet-stream' }), {
-          name: 'encrypted-thumbnail',
-          type: 'application/octet-stream',
-        }),
-      )
+      const tUp = await stage('upload', () => uploadCiphertext(io, tOut.ciphertext, 'encrypted-thumbnail'))
       entry.thumbInfo = {
         thumbnail_file: { ...tOut.info, url: tUp.content_uri },
         thumbnail_info: { mimetype: thumb.mimetype, size: thumb.blob.size, w: thumb.w, h: thumb.h },

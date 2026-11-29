@@ -45,12 +45,16 @@ check('encryption is decided by the ROOM, not by a setting or a guess',
   /encrypt: room\.hasEncryptionStateEvent\(\)/.test(composer))
 check('the plaintext default is the untouched file',
   /io\.uploadContent\(file, \{ name: file\.name, type: file\.type \}\)/.test(upload))
+// Read inside sendAttachment: the ciphertext upload helper (uploadCiphertext,
+// shared with chat backgrounds since 2026-11-29) is defined above it.
+const send = upload.slice(upload.indexOf('export async function sendAttachment'))
 check('encryption happens BEFORE the upload',
-  upload.indexOf('encryptAttachment(') < upload.indexOf('io.uploadContent(') &&
-  upload.indexOf('encryptAttachment(') > 0)
+  send.indexOf('encryptAttachment(') > 0 &&
+  send.indexOf('encryptAttachment(') < send.indexOf("uploadCiphertext(io, out.ciphertext, 'encrypted')"))
 // The filename reaches the server in the clear even when the bytes do not.
 check('an encrypted upload does not publish the real filename',
-  /name: 'encrypted',\s*type: 'application\/octet-stream'/.test(upload))
+  /new Blob\(\[ciphertext\], \{ type: 'application\/octet-stream' \}\), \{\s*name,\s*type: 'application\/octet-stream'/.test(upload) &&
+  /name: 'encrypted' \| 'encrypted-thumbnail'/.test(upload))
 
 console.log('\n== the event carries file XOR url')
 check('file replaces url, never joins it',

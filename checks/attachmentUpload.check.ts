@@ -13,7 +13,9 @@ import {
   type UploadStash,
   type ReadyUpload,
 } from '../src/client/attachmentUpload.ts'
-import { uploadAndPostBackground, type BackgroundAttempt } from '../src/client/backgroundPost.ts'
+import { uploadAndPostBackground, DOMAIN_IN_ENCRYPTED_ROOM, type BackgroundAttempt } from '../src/client/backgroundPost.ts'
+import { decryptAttachment } from '../src/client/encryptedFile.ts'
+import { readFileSync } from 'node:fs'
 import { stripIdentity, IdentityRefusal } from '../src/client/identityStrip.ts'
 import { FIXTURES } from './identityFixtures.ts'
 
@@ -274,6 +276,7 @@ console.log('\n== domain background: a retry resumes instead of re-uploading')
   let posts = 0
   let failPosts = 1
   const client = {
+    getRoom() { return { hasEncryptionStateEvent: () => false } },
     async uploadContent() { uploads++; return { content_uri: `mxc://test/bg-${uploads}` } },
     async sendMessage() {
       posts++
@@ -298,6 +301,87 @@ console.log('\n== domain background: a retry resumes instead of re-uploading')
   check('a different file starts over', uploads === 2, { uploads })
   await uploadAndPostBackground(client, '!other:x', other, 'domain', ref)
   check('a different room starts over', uploads === 3, { uploads })
+}
+
+console.log('\n== a background in an encrypted room: ciphertext only (E2EE_EVERYWHERE gap 2)')
+{
+  const clearBg = await clearBytes('.png')
+  const mk = (encrypted: boolean | null) => {
+    const state = { encrypted }
+    const uploads: { body: Blob; name: string; type: string }[] = []
+    const sent: Record<string, unknown>[] = []
+    const client = {
+      getRoom() { return state.encrypted === null ? null : { hasEncryptionStateEvent: () => state.encrypted } },
+      async uploadContent(body: Blob, o: { name: string; type: string }) {
+        uploads.push({ body, ...o }); return { content_uri: `mxc://test/e-${uploads.length}` }
+      },
+      async sendMessage(_r: string, _t: null, content: Record<string, unknown>) {
+        sent.push(content); return { event_id: `$e${sent.length}` }
+      },
+    } as any
+    return { state, uploads, sent, client }
+  }
+  const bg = new File([clearBg], 'Holiday photo.png', { type: 'image/png' })
+
+  const enc = mk(true)
+  const post = await uploadAndPostBackground(enc.client, '!dm:x', bg, 'chat')
+  const up = enc.uploads[0]
+  const upBytes = new Uint8Array(await up.body.arrayBuffer())
+  const clearArr = new Uint8Array(clearBg)
+  const sameAsClear = upBytes.length === clearArr.length && upBytes.every((b, i) => b === clearArr[i])
+  check('one upload, and it is not the picture\'s bytes', enc.uploads.length === 1 && !sameAsClear)
+  check('it goes up as an opaque blob under a fixed name',
+    up.name === 'encrypted' && up.type === 'application/octet-stream', { name: up.name, type: up.type })
+  const c = enc.sent[0] as { url?: unknown; file?: { url?: string }; info?: { mimetype?: string } }
+  check('the post addresses it by file, with no plain url', c.url === undefined && c.file?.url === 'mxc://test/e-1', c)
+  check('the post still carries the background flag', !!(c as Record<string, unknown>)['net.41chan.background'])
+  check('the caller gets the key back to render with', post.file?.url === post.mxc && !!post.file?.key?.k)
+  const plain = new Uint8Array(await decryptAttachment(await up.body.arrayBuffer(), post.file!))
+  check('the key opens exactly the cleared picture', plain.length === clearArr.length && plain.every((b, i) => b === clearArr[i]))
+
+  const unknown = mk(null)
+  await uploadAndPostBackground(unknown.client, '!gone:x', bg, 'chat')
+  check('a room the client does not know is treated as encrypted', unknown.uploads[0]?.name === 'encrypted')
+
+  const plainRoom = mk(false)
+  await uploadAndPostBackground(plainRoom.client, '!r:x', bg, 'chat')
+  const pc = plainRoom.sent[0] as { url?: unknown; file?: unknown }
+  check('an unencrypted room still posts a plain url (control)',
+    plainRoom.uploads[0]?.name !== 'encrypted' && typeof pc.url === 'string' && pc.file === undefined)
+
+  const dom = mk(true)
+  let domErr: unknown = null
+  try { await uploadAndPostBackground(dom.client, '!dm:x', bg, 'domain') } catch (e) { domErr = e }
+  check('a domain background in an encrypted room is refused with its reason',
+    (domErr as Error)?.message === DOMAIN_IN_ENCRYPTED_ROOM, domErr)
+  check('and nothing left: no upload, no post', dom.uploads.length === 0 && dom.sent.length === 0)
+
+  // An attempt prepared while the room was unencrypted must not be resumed
+  // once it turns encryption on: the plaintext upload would be published.
+  const turn = mk(false)
+  let fail = 1
+  const origSend = turn.client.sendMessage
+  turn.client.sendMessage = async (...a: unknown[]) => {
+    if (fail > 0) { fail--; throw new Error('socket hang up') }
+    return origSend(...a)
+  }
+  const ref: { current: BackgroundAttempt | null } = { current: null }
+  try { await uploadAndPostBackground(turn.client, '!r:x', bg, 'chat', ref) } catch { /* the post failed */ }
+  turn.state.encrypted = true
+  const after = await uploadAndPostBackground(turn.client, '!r:x', bg, 'chat', ref)
+  check('a room that turned encrypted between tries starts over encrypted',
+    turn.uploads.length === 2 && turn.uploads[1].name === 'encrypted' && !!after.file && after.mxc === 'mxc://test/e-2',
+    turn.uploads.map((u) => u.name))
+}
+
+console.log('\n== wiring: the key reaches the setting and the render')
+{
+  const menu = readFileSync(new URL('../src/ui/ChatBackground.tsx', import.meta.url), 'utf8')
+  check('the menu keeps the key with the setting', /post\.file \? \{ mxc: post\.mxc, file: post\.file/.test(menu))
+  check('the backdrop renders through the encrypted path', /<AuthedImage mxc=\{bg\.mxc\} file=\{bg\.file\}/.test(menu))
+  const up = readFileSync(new URL('../src/client/attachmentUpload.ts', import.meta.url), 'utf8')
+  check('every encrypted upload goes through uploadCiphertext',
+    (up.match(/application\/octet-stream/g) ?? []).length === 2 && (up.match(/uploadCiphertext\(io,/g) ?? []).length === 2)
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }

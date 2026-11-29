@@ -24,7 +24,7 @@ export function ChatBackdrop({ bg, roomId }: { bg: ChatBg; roomId?: string }) {
     <div aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
       {bg.mxc ? (
         <div style={{ position: 'absolute', inset: 0 }}>
-          <AuthedImage mxc={bg.mxc} width={850} roomId={roomId} fill transparentLoading alt="" />
+          <AuthedImage mxc={bg.mxc} file={bg.file} mimetype={bg.mimetype} width={850} roomId={roomId} fill transparentLoading alt="" />
         </div>
       ) : (
         <div
@@ -99,8 +99,10 @@ export function ChatBackgroundMenu({
       // Posted for the same reason the domain background is: the gate
       // authorizes media with a message behind it. The SETTING stays local --
       // only the bytes become a room post.
-      const { mxc: content_uri } = await uploadAndPostBackground(client, roomId, file, 'chat')
-      onApply({ mxc: content_uri, dim })
+      // In an encrypted room the bytes go up encrypted and the key comes back
+      // in `file`; it is kept with the setting, in this browser only.
+      const post = await uploadAndPostBackground(client, roomId, file, 'chat')
+      onApply(post.file ? { mxc: post.mxc, file: post.file, mimetype: file.type, dim } : { mxc: post.mxc, dim })
     } catch (err) {
       // The real reason, not a fixed sentence. A bare catch here meant the
       // errcode was only ever visible in the browser's network tab -- which is
