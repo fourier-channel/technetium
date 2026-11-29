@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RoomEvent, type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk'
+import { MatrixEventEvent, RoomEvent, type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk'
 import {
   INTERACTION_EVENT,
   RATE_LIMIT_MS,
-  parseInteraction,
+  chatInteractionFromEvent,
   rateLimitOk,
   type ParsedInteraction,
 } from './interactionEvents'
@@ -114,24 +114,25 @@ export function useChatInteractions(
     if (!client || !room) return
     const roomId = room.roomId
 
+    // Both ways an event reaches us read it one way (chatInteractionFromEvent):
+    // as it arrives, and -- in an encrypted room, where it arrives as
+    // m.room.encrypted -- once it is decrypted. The client re-emits every
+    // event's Decrypted, as useTimeline relies on. A second decryption of the
+    // same event is folded by admit (same key) and the receiver's rate limit.
     const onTimeline = (ev: MatrixEvent, evRoom: Room | undefined) => {
-      if (evRoom?.roomId !== roomId) return
-      if (ev.getType() !== INTERACTION_EVENT) return
-      const parsed = parseInteraction({
-        content: ev.getContent(),
-        sender: ev.getSender(),
-        eventId: ev.getId(),
-        ts: ev.getTs(),
-        now: Date.now(),
-        surface: 'chat',
-      })
-      if (!parsed) return
-      admit(parsed, Date.now())
+      const parsed = chatInteractionFromEvent(ev, evRoom?.roomId, roomId, Date.now())
+      if (parsed) admit(parsed, Date.now())
+    }
+    const onDecrypted = (ev: MatrixEvent) => {
+      const parsed = chatInteractionFromEvent(ev, ev.getRoomId(), roomId, Date.now())
+      if (parsed) admit(parsed, Date.now())
     }
 
     client.on(RoomEvent.Timeline, onTimeline)
+    client.on(MatrixEventEvent.Decrypted, onDecrypted)
     return () => {
       client.off(RoomEvent.Timeline, onTimeline)
+      client.off(MatrixEventEvent.Decrypted, onDecrypted)
     }
   }, [client, room, admit])
 

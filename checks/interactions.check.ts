@@ -13,10 +13,13 @@ import {
 } from '../src/client/interactionCatalog.ts'
 import {
   FRESH_WINDOW_MS,
+  INTERACTION_EVENT,
   RATE_LIMIT_MS,
+  chatInteractionFromEvent,
   parseInteraction,
   rateLimitOk,
 } from '../src/client/interactionEvents.ts'
+import { readFileSync } from 'node:fs'
 import {
   anchorPoint,
   anchorsSatisfied,
@@ -493,6 +496,42 @@ console.log('\n-- the guard stand-off --')
   const diag = stopShort({ x: 0, y: 0 }, { x: 30, y: 40 }, 10)
   check('the stand-off is a real distance on a diagonal',
     Math.abs(Math.hypot(30 - diag.x, 40 - diag.y) - 10) < 0.001)
+}
+
+console.log('\n-- an interaction in an encrypted room: read when it arrives AND when it decrypts --')
+{
+  const def = INTERACTIONS.find((i) => i.surfaces.includes('chat') && i.shape !== 'targeted')!
+  // A MatrixEvent's shape as far as the overlay reads it. Before decryption an
+  // event in an encrypted room reports m.room.encrypted and ciphertext; the
+  // SDK then swaps in the clear event and emits Decrypted.
+  const ev = (type: string, content: unknown, ts = NOW) => ({
+    getType: () => type, getContent: () => content, getSender: () => ACTOR, getId: () => '$e', getTs: () => ts,
+  })
+  const cipher = ev('m.room.encrypted', { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x' })
+  const clear = ev(INTERACTION_EVENT, { id: 'i1', action: def.id })
+  check('as it arrives in an encrypted room it is not yet an interaction', chatInteractionFromEvent(cipher, '!r', '!r', NOW) === null)
+  check('once decrypted the same reading finds it', chatInteractionFromEvent(clear, '!r', '!r', NOW)?.action === def.id)
+  check('a plain event in a plain room is read as before', chatInteractionFromEvent(clear, '!r', '!r', NOW)?.actor === ACTOR)
+  check('another room\'s decryption is not played here', chatInteractionFromEvent(clear, '!other', '!r', NOW) === null)
+  check('an event with no room is not played', chatInteractionFromEvent(clear, undefined, '!r', NOW) === null)
+  // A decryption failure becomes an m.room.message saying so; nothing plays.
+  check('a failed decryption plays nothing',
+    chatInteractionFromEvent(ev('m.room.message', { msgtype: 'm.bad.encrypted', body: '** Unable to decrypt **' }), '!r', '!r', NOW) === null)
+  check('a decryption that lands after the live window plays nothing (no replayed bursts)',
+    chatInteractionFromEvent(ev(INTERACTION_EVENT, { id: 'i2', action: def.id }, NOW - FRESH_WINDOW_MS - 1), '!r', '!r', NOW) === null)
+
+  const hook = readFileSync(new URL('../src/client/useChatInteractions.ts', import.meta.url), 'utf8')
+  check('the hook listens for decryption and stops listening on cleanup',
+    /client\.on\(MatrixEventEvent\.Decrypted, onDecrypted\)/.test(hook) && /client\.off\(MatrixEventEvent\.Decrypted, onDecrypted\)/.test(hook))
+  check('both listeners read the event through chatInteractionFromEvent, and nothing else in the hook reads its type',
+    (hook.match(/chatInteractionFromEvent\(ev, /g) ?? []).length === 2 && !/getType\(\)/.test(hook))
+  check('the decrypted path takes the room from the event itself',
+    /chatInteractionFromEvent\(ev, ev\.getRoomId\(\), roomId/.test(hook))
+  // The DM dock renders the same Timeline, so DMs -- the encrypted rooms --
+  // get the overlay too.
+  const dock = readFileSync(new URL('../src/ui/DmDock.tsx', import.meta.url), 'utf8')
+  const tl = readFileSync(new URL('../src/ui/Timeline.tsx', import.meta.url), 'utf8')
+  check('the DM dock renders the Timeline that runs the overlay', /<Timeline\b/.test(dock) && /useChatInteractions\(client, room\)/.test(tl))
 }
 
 if (failures > 0) {

@@ -104,3 +104,40 @@ export function rateLimitOk(lastAt: number | undefined, now: number): boolean {
   if (since < 0) return false
   return since >= RATE_LIMIT_MS
 }
+
+// The parts of a MatrixEvent the chat overlay reads: matrix-js-sdk's own
+// methods, named here so the check can hand in a plain object (O-tp9).
+export interface InteractionEventLike {
+  getType(): string
+  getContent(): unknown
+  getSender(): string | undefined | null
+  getId(): string | undefined | null
+  getTs(): number
+}
+
+// One event, as the chat overlay sees it: the interaction it carries, or null.
+// The ONE reading for both ways an event reaches the overlay: as it arrives
+// (RoomEvent.Timeline) and when it finishes decrypting (MatrixEventEvent.
+// Decrypted). In an encrypted room it arrives as m.room.encrypted and is
+// decrypted afterwards, so a reader on arrival alone dropped every
+// interaction in a DM (E2EE_EVERYWHERE research, 2026-11-29). An event still
+// encrypted, or one that could not be decrypted, carries no interaction type
+// and is null here; a decrypted one too old to be live is refused by the age
+// gate in parseInteraction, as any other.
+export function chatInteractionFromEvent(
+  ev: InteractionEventLike,
+  eventRoomId: string | undefined | null,
+  roomId: string,
+  now: number,
+): ParsedInteraction | null {
+  if (eventRoomId !== roomId) return null
+  if (ev.getType() !== INTERACTION_EVENT) return null
+  return parseInteraction({
+    content: ev.getContent(),
+    sender: ev.getSender() ?? undefined,
+    eventId: ev.getId() ?? undefined,
+    ts: ev.getTs(),
+    now,
+    surface: 'chat',
+  })
+}
