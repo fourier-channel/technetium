@@ -4630,3 +4630,42 @@ passed, because the tree had none. It now has fixtures that must fail.
 fixture meant to test the pseudo-element rule passed because the cascade
 rejected the override first. It now uses !important, so only the rule under
 test can reject it.
+
+## 2026-11-29 -- early token renewal; three encrypted-conversation gaps closed
+
+**The sign-in renews before it lapses (ruling 2026-11-29, queue question 11, part a).**
+The access token used to renew only when a request was refused, because the
+token present at page load has no expiry the SDK knows of. So the picture
+gate's session, which is bounded by that token's five-minute life, kept being
+asked with a token past its end. The client now arms a timer from the
+token's known expiry and, about 45 s before the end, asks the SDK's own
+refresher to renew it, so a renewal it starts and one a refused request
+starts are the same single use of the refresh token. The 45 s lead stays
+inside the SDK's 60 s window for treating a refused old-token request as a
+logout. The renewal re-trades the picture pass as before. Manage session's
+access-token line says so. Not covered: a closed or sleeping tab (the picture
+gate's own grace, part b), and a background tab in an engine that throttles
+timers.
+
+**draft-49 (gotcha) -- the SDK renews early only for an expiry it learned
+itself.** matrix-js-sdk's eager refresh reads the expiry of its own last
+refresh; a token restored at page load has none, so it renews only after a
+refusal. Anything bounded by the token's life sees it expire first.
+
+**A fresh sign-in knows its token's life too.** The sign-in path read the
+token's life from a field the SDK drops, so a fresh sign-in armed no early
+renewal and Manage session said "not recorded" until the first renewal. It now
+reads the absolute expiry the SDK does pass. Two checks had pinned the old
+expression and were green over the bug.
+
+**draft-50 (gotcha) -- the SDK's sign-in token response carries expires_at,
+in seconds, and no expires_in.** Its normalizer keeps the oidc-client-ts
+absolute expiry and drops the relative one. Read expires_at * 1000.
+
+**Encrypted conversations, three gaps closed.** A chat background picked in an
+encrypted DM is now encrypted before it is uploaded (a shared-library
+background is refused there, since it cannot be). An interaction sent in an
+encrypted DM now plays for the receiver: the listener also hears messages
+when they finish decrypting. Search now includes encrypted conversations over
+the messages this browser has decrypted, and says that this part of the
+search is not complete, instead of answering "No matches".
