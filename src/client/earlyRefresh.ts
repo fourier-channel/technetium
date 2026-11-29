@@ -65,3 +65,23 @@ export function retryDelay(expiresAt: number | undefined | null, now: number): n
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || !Number.isFinite(now)) return null
   return now + EARLY_REFRESH_RETRY_MS < expiresAt ? EARLY_REFRESH_RETRY_MS : null
 }
+
+// When the access token handed over at SIGN-IN dies, in epoch ms, or undefined
+// when the server stated no life. The SDK's completeAuthorizationCodeGrant
+// does not pass MAS's `expires_in` through: it rebuilds the token response
+// from oidc-client-ts's, which keeps only `expires_at`, in epoch SECONDS
+// (matrix-js-sdk oidc/authorize.ts normalizeBearerTokenResponseTokenType).
+// Reading `expires_in` alone left every fresh sign-in with no known expiry, so
+// nothing was scheduled until the first refusal (Firefox proof, 2026-11-29).
+// `expires_in` still wins where a response carries it: it is the server's own
+// word, counted from when we asked.
+export function signInExpiry(
+  tokenResponse: { expires_in?: unknown; expires_at?: unknown },
+  issuedAt: number,
+): number | undefined {
+  const inSecs = tokenResponse.expires_in
+  if (typeof inSecs === 'number' && Number.isFinite(inSecs) && inSecs > 0) return issuedAt + inSecs * 1000
+  const atSecs = tokenResponse.expires_at
+  if (typeof atSecs === 'number' && Number.isFinite(atSecs) && atSecs > 0) return atSecs * 1000
+  return undefined
+}

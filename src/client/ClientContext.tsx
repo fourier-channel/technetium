@@ -12,6 +12,7 @@ import { watchRoomEncryptionConfig } from './roomEncryptionConfig'
 import { watchAutoJoinSpaces } from './autoJoinSpacesWatch'
 import { createTokenRefreshFunction, type TrackedTokenRefresh } from './tokenRefresher'
 import { watchTokenLife } from './earlyRefreshWatch'
+import { signInExpiry } from './earlyRefresh'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
 import { planSessionEnd, type SessionEndReason } from './sessionEnd'
 import { executePurge } from './browserPurge'
@@ -257,7 +258,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         idTokenClaims: result.idTokenClaims,
       }
       const issuedAt = requestedAt
-      const expiresIn = result.tokenResponse.expires_in
+      const accessTokenExpiresAt = signInExpiry(result.tokenResponse, issuedAt)
       saveSession({
         homeserverUrl,
         accessToken,
@@ -265,7 +266,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         userId: myUserId,
         deviceId: myDeviceId,
         oidc,
-        accessTokenExpiresAt: typeof expiresIn === 'number' ? issuedAt + expiresIn * 1000 : undefined,
+        accessTokenExpiresAt,
         refreshTokenIssuedAt: result.tokenResponse.refresh_token ? issuedAt : undefined,
       })
 
@@ -276,7 +277,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         userId: myUserId,
         deviceId: myDeviceId || undefined,
         refreshToken: result.tokenResponse.refresh_token,
-        accessTokenExpiresAt: typeof expiresIn === 'number' ? issuedAt + expiresIn * 1000 : undefined,
+        accessTokenExpiresAt,
         tokenRefreshFunction: createTokenRefreshFunction({
           issuer: oidc.issuer,
           clientId: oidc.clientId,

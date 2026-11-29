@@ -156,9 +156,12 @@ console.log('== the record behind it: written at sign-in and at every refresh, a
   check('a corrupt record parses as none, not a throw', parseSession('{nope') === null)
 
   const ctx = read('src/client/ClientContext.tsx')
-  check('sign-in records the access token\'s expiry from expires_in, counted from when it was REQUESTED',
+  // The SDK passes only expires_at (epoch seconds) out of a sign-in; reading
+  // expires_in alone recorded no expiry for any fresh sign-in (2026-11-29).
+  // signInExpiry's arithmetic is held in earlyRefresh.check.ts.
+  check('sign-in records the access token\'s expiry through signInExpiry, counted from when it was REQUESTED',
     /const requestedAt = Date\.now\(\)\s*\n\s*const result = await sdk\.completeAuthorizationCodeGrant/.test(ctx) &&
-    /accessTokenExpiresAt: typeof expiresIn === 'number' \? issuedAt \+ expiresIn \* 1000 : undefined/.test(ctx) &&
+    /const accessTokenExpiresAt = signInExpiry\(result\.tokenResponse, issuedAt\)/.test(ctx) &&
     /const issuedAt = requestedAt/.test(ctx))
   check('and the refresh token\'s issue time', /refreshTokenIssuedAt: result\.tokenResponse\.refresh_token \? issuedAt : undefined/.test(ctx))
   const refresher = read('src/client/tokenRefresher.ts')

@@ -14,6 +14,7 @@ import {
   SDK_REFUSED_LOGOUT_WINDOW_MS,
   refreshDelay,
   retryDelay,
+  signInExpiry,
 } from '../src/client/earlyRefresh.ts'
 import { watchTokenLife } from '../src/client/earlyRefreshWatch.ts'
 
@@ -50,6 +51,24 @@ check('the lead sits below the SDK logout window by at least 10 s',
 check('a passing failure is retried only while the token outlives the retry',
   retryDelay(T + EARLY_REFRESH_RETRY_MS + 1, T) === EARLY_REFRESH_RETRY_MS &&
   retryDelay(T + EARLY_REFRESH_RETRY_MS, T) === null && retryDelay(T - 1, T) === null && retryDelay(undefined, T) === null)
+
+console.log('== the life of the token handed over at sign-in')
+check('expires_in, where present, is counted from when we asked', signInExpiry({ expires_in: 300 }, T) === T + 300_000)
+check('expires_at alone is epoch SECONDS', signInExpiry({ expires_at: 1_800_000_300 }, T) === T + 300_000)
+check('expires_in wins over expires_at', signInExpiry({ expires_in: 300, expires_at: 1 }, T) === T + 300_000)
+check('no stated life is unknown, not a guess',
+  signInExpiry({}, T) === undefined && signInExpiry({ expires_in: '300', expires_at: null }, T) === undefined &&
+  signInExpiry({ expires_in: 0, expires_at: NaN }, T) === undefined)
+{
+  const authorize = sdkFile('oidc/authorize.ts')
+  const norm = authorize.slice(authorize.indexOf('const normalizeBearerTokenResponseTokenType'), authorize.indexOf('});', authorize.indexOf('const normalizeBearerTokenResponseTokenType')))
+  check('the SDK passes expires_at, not expires_in, out of a sign-in (why signInExpiry reads both)',
+    /expires_at:\s*response\.expires_at/.test(norm) && !/expires_in/.test(norm), norm)
+  const ctx = src('client/ClientContext.tsx')
+  const login = ctx.slice(ctx.indexOf('completeAuthorizationCodeGrant'), ctx.indexOf('async function resumeSession'))
+  check('sign-in takes its expiry from signInExpiry and hands it to both the stored session and the client',
+    /signInExpiry\(result\.tokenResponse, issuedAt\)/.test(login) && (login.match(/accessTokenExpiresAt,/g) ?? []).length === 2 && !/expires_in/.test(login))
+}
 
 console.log('== the SDK the timing is built against (matrix-js-sdk 41.6.0)')
 {
@@ -197,7 +216,7 @@ async function main() {
     /watchTokenLife\(c, params\.tokenRefreshFunction, params\.accessTokenExpiresAt, \(\) => clientRef\.current === c && stillOurs\(\)\)[\s\S]*?const who = await c\.whoami\(\)/.test(ctx))
   check('both start paths hand it the token\'s expiry',
     (ctx.match(/accessTokenExpiresAt: s\.accessTokenExpiresAt,\n\s*tokenRefreshFunction: createTokenRefreshFunction/g) ?? []).length === 1 &&
-    (ctx.match(/accessTokenExpiresAt: typeof expiresIn === 'number' \? issuedAt \+ expiresIn \* 1000 : undefined,\n\s*tokenRefreshFunction: createTokenRefreshFunction/g) ?? []).length === 1)
+    (ctx.match(/\n\s*accessTokenExpiresAt,\n\s*tokenRefreshFunction: createTokenRefreshFunction/g) ?? []).length === 1)
   check('every refresh tells the watch its new expiry',
     /const tokens = await refresher\.doRefreshAccessToken\(refreshToken\)\n\s*for \(const l of listeners\) l\(tokens\.expiry\)/.test(refresher))
   check('every refresh re-exchanges the booru session with the new token',
