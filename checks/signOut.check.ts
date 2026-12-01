@@ -104,7 +104,25 @@ console.log('== the booru: its own sign-out, then the gate')
 }
 {
   const r = await signOutOfBooru({ fetch: async () => { throw new TypeError('network') }, csrfToken: async () => 't', booruOrigin: 'https://b' })
-  check('no answer at all is a failure on each step, never a throw', r.length === 2 && r.every((x) => !x.ok && x.detail === 'no answer'), r)
+  check('no answer at all is a failure on each step, never a throw', r.length === 2 && r.every((x) => !x.ok && x.detail.startsWith('no answer')), r)
+  check('and the detail carries what was thrown, so a client bug cannot pass for the network', r.every((x) => x.detail === 'no answer: network'), r)
+}
+{
+  // tc.158: the browser's fetch refuses to run as a method of anything but
+  // the window (Firefox: "'fetch' called on an object that does not
+  // implement interface Window"; Chromium: "Illegal invocation"), and the
+  // app hands it in as deps.fetch. This stub refuses the same way, so a
+  // `deps.fetch(...)` call anywhere in the sign-out kills these checks.
+  const seen: string[] = []
+  const strict = function (this: unknown, u: string): Promise<FetchAnswer> {
+    if (this !== undefined && this !== globalThis) throw new TypeError("'fetch' called on an object that does not implement interface Window.")
+    seen.push(u)
+    return Promise.resolve(metaAnswer(u) ?? (u.endsWith('/session') ? { ok: false, status: 0, type: 'opaqueredirect' } : ok()))
+  }
+  const r = await signOutServerSide(CREDS, { fetch: strict, csrfToken: async () => 't', booruOrigin: 'https://booru.example' })
+  check('with the browser\'s own fetch handed in, POST /session is SENT', seen.includes('https://booru.example/session'), seen)
+  check('and POST /fourier/logout is SENT', seen.includes('https://booru.example/fourier/logout'), seen)
+  check('and every step is confirmed', r.length === 3 && r.every((x) => x.ok), r)
 }
 
 console.log('== the tokens, revoked at the sign-in server')

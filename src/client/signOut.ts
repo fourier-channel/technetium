@@ -117,7 +117,20 @@ function booruAccepted(r: FetchAnswer): boolean {
   return r.type === 'opaqueredirect' || (r.status >= 200 && r.status < 400)
 }
 
+// What a throw from fetch says, for the detail: "no answer" alone hid a
+// client bug for as long as this code existed (tc.158), so the browser's own
+// words ride along.
+const noAnswer = (err: unknown) => `no answer: ${err instanceof Error ? err.message : String(err)}`
+
 export async function signOutOfBooru(deps: SignOutDeps): Promise<SignOutStepResult[]> {
+  // DETACHED, never called as a method of deps (tc.158). The app hands in
+  // the browser's own fetch, and called as `deps.fetch` it runs with `this`
+  // set to deps, which every engine refuses before sending anything (Firefox:
+  // "'fetch' called on an object that does not implement interface Window",
+  // Chromium: "Illegal invocation"). Both booru POSTs died that way in every
+  // browser, reported as "no answer", while the bare call in revokeTokens
+  // worked. Held by checks/signOut.check.ts with a fetch that refuses a `this`.
+  const send = deps.fetch
   const out: SignOutStepResult[] = []
   let token: string | null
   try {
@@ -130,7 +143,7 @@ export async function signOutOfBooru(deps: SignOutDeps): Promise<SignOutStepResu
   } else {
     try {
       const body = new URLSearchParams({ _method: 'delete', authenticity_token: token })
-      const r = await deps.fetch(`${deps.booruOrigin}/session`, {
+      const r = await send(`${deps.booruOrigin}/session`, {
         method: 'POST',
         credentials: 'include',
         redirect: 'manual',
@@ -138,15 +151,15 @@ export async function signOutOfBooru(deps: SignOutDeps): Promise<SignOutStepResu
         body: body.toString(),
       })
       out.push({ step: 'booru', ok: booruAccepted(r), detail: status(r) })
-    } catch {
-      out.push({ step: 'booru', ok: false, detail: 'no answer' })
+    } catch (err) {
+      out.push({ step: 'booru', ok: false, detail: noAnswer(err) })
     }
   }
   try {
-    const r = await deps.fetch(`${deps.booruOrigin}/fourier/logout`, { method: 'POST', credentials: 'include' })
+    const r = await send(`${deps.booruOrigin}/fourier/logout`, { method: 'POST', credentials: 'include' })
     out.push({ step: 'gate', ok: r.ok, detail: status(r) })
-  } catch {
-    out.push({ step: 'gate', ok: false, detail: 'no answer' })
+  } catch (err) {
+    out.push({ step: 'gate', ok: false, detail: noAnswer(err) })
   }
   return out
 }
