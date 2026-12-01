@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-11-28T02:41:15Z",
-  "hydrated_hash": "sha256c:077bede53c971cabd3f12509ee3428342e0c45045364f0d1ca9884e2f44bae69",
+  "hydrated_at": "2026-12-01T02:13:27Z",
+  "hydrated_hash": "sha256c:f6af0e414685642f60c33196b78827f0952704035a7039f499701b0b83591852",
   "pinned": null,
   "source": "coherence://brain/README.md"
 }
