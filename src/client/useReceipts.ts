@@ -10,6 +10,11 @@ import { RoomEvent, type MatrixClient, type Room } from 'matrix-js-sdk'
 //
 // The local user is excluded -- a row telling you that you have read it is
 // noise, and every row would carry it.
+//
+// Since 2026-12-01 Technetium's own receipts are PRIVATE (receipts.ts), so a
+// Technetium reader never appears here; what is left is whoever still sends a
+// public m.read (bots, other clients). The cluster only ever says who HAS
+// read, never who has not, so an empty one claims nothing.
 // ---------------------------------------------------------------------------
 
 // Receipt traffic is bursty in an active room; one rebuild per burst.

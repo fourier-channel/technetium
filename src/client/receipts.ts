@@ -1,4 +1,4 @@
-import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk'
+import { ReceiptType, type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk'
 
 // ---------------------------------------------------------------------------
 // S4 -- shared read-receipt machinery.
@@ -29,6 +29,19 @@ export function findReceiptableEvent(room: Room): MatrixEvent | null {
   return null
 }
 
+// THE one way this client sends a read receipt, and it is PRIVATE
+// (E2EE_EVERYWHERE section 10 and 11, P0, 2026-12-01: "Technetium sends
+// m.read.private. The server still sees when, not to others"). A private
+// receipt clears the reader's own unread counts and moves their own marker on
+// every device exactly as m.read did; the one thing it stops is other members
+// seeing how far this person has read. Unthreaded, so it clears the room's
+// overall unread regardless of thread. Every caller goes through here, so a
+// public receipt cannot creep back in from a second call site
+// (checks/privateReceipts.check.ts).
+export function sendPrivateReadReceipt(client: MatrixClient, target: MatrixEvent): Promise<unknown> {
+  return client.sendReadReceipt(target, ReceiptType.ReadPrivate, true)
+}
+
 export interface MarkReadResult {
   // The event a receipt was sent for, or null if there was nothing to send.
   sentFor: string | null
@@ -36,7 +49,7 @@ export interface MarkReadResult {
   alreadyRead: boolean
 }
 
-// Send an unthreaded m.read receipt for the room's latest receiptable event.
+// Send the (private, unthreaded) read receipt for the room's latest receiptable event.
 //
 // `lastSentId` lets a caller suppress a repeat send for an event it already
 // receipted; pass undefined to always send. unthreaded=true clears the room's
@@ -52,7 +65,6 @@ export async function markRoomRead(
   if (lastSentId !== undefined && id === lastSentId) {
     return { sentFor: id, alreadyRead: true }
   }
-  // receiptType defaults to m.read.
-  await client.sendReadReceipt(target, undefined, true)
+  await sendPrivateReadReceipt(client, target)
   return { sentFor: id, alreadyRead: false }
 }
