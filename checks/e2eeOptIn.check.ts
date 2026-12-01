@@ -1,19 +1,23 @@
-// Checks for the per-browser encryption switch -- which, since 2026-10-05,
-// turns encryption OFF (operator: "E2EE is defaulted to ON and the passphrase
-// box in settings allows it to be turned OFF. Change it to 'E2EE' from
-// 'E2EETEST'.").
+// Checks for the retired per-browser encryption switch (E2EE_EVERYWHERE
+// section 11, P0, 2026-12-01: "The opt-out passphrase retires. A browser
+// without crypto reads nothing under this design. Users who set it get a
+// one-time notice.").
 //
-// The safety property is the asymmetry, now pointing the other way: every
-// path that cannot be proven answers "not opted out", so the worst a broken
-// store can do is leave encryption ON. Off -- the direction that costs the
-// user something -- is the guarded one; the way back is never guarded.
+// What must hold now:
+//   - Nothing can turn encryption off: no passphrase, no control, and crypto
+//     is initialised with no condition in front of it.
+//   - A browser that HAD turned it off is told once, and the stored opt-out
+//     is removed when they acknowledge it, so it is never said again.
+//   - Fails towards silence: a store that throws shows no notice, and nothing
+//     it answers can turn encryption off.
+// The shared OptInStore / readFlag shape the held features use stays.
 import { readFileSync } from 'node:fs'
+import * as optIn from '../src/client/e2eeOptIn.ts'
 import {
-  applyOptOut,
-  needsReload,
-  passphraseAccepted,
-  readOptOut,
-  E2EE_PASSPHRASE,
+  acknowledgeRetiredOptOut,
+  hadOptedOut,
+  readFlag,
+  RETIRED_OPT_OUT_NOTICE,
   E2EE_OPT_OUT_KEY,
   LEGACY_E2EE_OPT_IN_KEY,
   type OptInStore,
@@ -41,55 +45,61 @@ const hostileStore: OptInStore = {
   remove() { throw new Error('denied') },
 }
 
-console.log('== the passphrase is "E2EE"')
-check('the word is E2EE', E2EE_PASSPHRASE === 'E2EE')
-check('it is accepted exactly', passphraseAccepted('E2EE'))
-check('the old word is not', !passphraseAccepted('E2EETEST'))
-check('surrounding whitespace is tolerated, because paste adds it', passphraseAccepted('  E2EE\n'))
-check('case matters -- the operator gave an exact string', !passphraseAccepted('e2ee'))
-check('the empty string is refused', !passphraseAccepted(''))
-
-console.log('\n== on by default')
-check('an unset store is not opted out', readOptOut(fakeStore()) === false)
-check('junk is not an opt-out', readOptOut(fakeStore('yes')) === false)
-check('a store that THROWS on read is not an opt-out: encryption stays on', readOptOut(hostileStore) === false)
-check('the old opt-IN key means nothing now: its key is not the one read', E2EE_OPT_OUT_KEY !== LEGACY_E2EE_OPT_IN_KEY)
-
-console.log('\n== turning it OFF takes the passphrase')
+console.log('== the switch is gone')
 {
-  const s = fakeStore()
-  check('a wrong passphrase does not turn it off', applyOptOut(s, 'wrong', true) === 'bad-passphrase' && readOptOut(s) === false)
-  check('the old word does not either', applyOptOut(s, 'E2EETEST', true) === 'bad-passphrase' && readOptOut(s) === false)
-  check('E2EE turns it off', applyOptOut(s, 'E2EE', true) === 'turned-off' && readOptOut(s) === true)
-  check('a store that refuses the write reports failure, not a false off', applyOptOut(hostileStore, 'E2EE', true) === 'bad-passphrase')
+  const exported = Object.keys(optIn)
+  for (const name of ['E2EE_PASSPHRASE', 'passphraseAccepted', 'applyOptOut', 'needsReload', 'readOptOut', 'browserOptOutStore']) {
+    check(`${name} is no longer exported`, !exported.includes(name))
+  }
+  const crypto = read('src/client/crypto.ts')
+  check('crypto.ts snapshots no opt-out and has no "enabled" question', !/E2EE_AT_STARTUP|e2eeEnabled|readOptOut|from .\.\/e2eeOptIn/.test(crypto))
+  check('no build flag reads either', !/import\.meta\.env\.VITE_E2EE/.test(crypto) && !/e2eeFromBuild/.test(crypto))
+  check('.env.production does not pin it off', !/^VITE_E2EE=/m.test(read('.env.production')))
+  const ctx = read('src/client/ClientContext.tsx')
+  const start = ctx.slice(ctx.indexOf('const startSyncedClient = async'))
+  check('crypto is initialised with no condition in front of it', /\n    const up = await initCrypto\(c, setCryptoLoad\)\n/.test(start))
+  const ui = read('src/ui/EncryptionOptions.tsx')
+  check('Settings has no passphrase box and no off button',
+    !/type="password"/.test(ui) && !/Turn encryption off/.test(ui) && !/flipOptOut|optedOut|pendingReload/.test(ui))
+  check('and hides nothing behind an "enabled" question', !/e2eeEnabled/.test(ui))
+  check('incoming verification is not gated on it either', !/e2eeEnabled/.test(read('src/ui/IncomingVerification.tsx')))
+  const summary = read('src/ui/encryptionSummary.ts')
+  check('the summary has no "turned off" state left to say', !/turned off in this browser/i.test(summary) && !/'off'/.test(summary))
+  check('nothing in src imports the old names', ![
+    'src/client/crypto.ts', 'src/client/ClientContext.tsx', 'src/ui/EncryptionOptions.tsx', 'src/ui/IncomingVerification.tsx',
+  ].some((f) => /applyOptOut|browserOptOutStore|passphraseAccepted|needsReload/.test(read(f))))
 }
 
-console.log('\n== turning it back ON does not')
+console.log('\n== the one-time notice')
+check('a browser that never opted out is told nothing', !hadOptedOut(fakeStore()))
+check('junk is not an opt-out', !hadOptedOut(fakeStore('yes')))
+check('a browser that had opted out is told', hadOptedOut(fakeStore('1')))
+check('a store that THROWS on read shows no notice', !hadOptedOut(hostileStore))
 {
   const s = fakeStore('1')
-  check('no passphrase needed for the way back', applyOptOut(s, '', false) === 'turned-on' && readOptOut(s) === false)
-  check('a store that throws on remove still reports on', applyOptOut(hostileStore, '', false) === 'turned-on')
+  check('it is said again until acknowledged', hadOptedOut(s) && hadOptedOut(s))
+  acknowledgeRetiredOptOut(s)
+  check('acknowledging removes the old opt-out, so it is never said again', s.value === null && !hadOptedOut(s))
 }
-
-console.log('\n== the reload')
-check('a change requires a reload', needsReload(false, true) && needsReload(true, false))
-check('no change requires no reload', !needsReload(false, false) && !needsReload(true, true))
-
-console.log('\n== every build, no flag')
+check('a store that refuses the remove does not throw', (() => { try { acknowledgeRetiredOptOut(hostileStore); return true } catch { return false } })())
+check('the notice says it is on, and that the setting is gone',
+  /always on/.test(RETIRED_OPT_OUT_NOTICE) && /back on/.test(RETIRED_OPT_OUT_NOTICE) && /removed/.test(RETIRED_OPT_OUT_NOTICE))
+check('both old keys are named, and distinct', E2EE_OPT_OUT_KEY === 'net.41chan.e2ee_opt_out' && LEGACY_E2EE_OPT_IN_KEY === 'net.41chan.e2ee_opt_in')
 {
-  const crypto = read('src/client/crypto.ts')
-  check('encryption at startup is exactly "not opted out"', /const E2EE_AT_STARTUP = !readOptOut\(browserOptOutStore\)/.test(crypto))
-  check('no build flag reads any more', !/import\.meta\.env\.VITE_E2EE/.test(crypto) && !/e2eeFromBuild/.test(crypto))
-  const env = read('.env.production')
-  check('.env.production no longer pins it off', !/^VITE_E2EE=/m.test(env))
-  const ui = read('src/ui/EncryptionOptions.tsx')
-  check('the switch: off behind the passphrase, back on without it',
-    /onClick=\{\(\) => flipOptOut\(true\)\}/.test(ui) && /disabled=\{!passphrase\.trim\(\)\} onClick=\{\(\) => flipOptOut\(true\)\}/.test(ui) &&
-    /onClick=\{\(\) => flipOptOut\(false\)\}>Turn encryption back on/.test(ui))
-  check('and no "in this build" copy anywhere', ![
-    'src/ui/EncryptionOptions.tsx', 'src/ui/encryptionSummary.ts', 'src/client/decryptionState.ts',
-  ].some((f) => /in this build/.test(read(f))))
+  const mod = read('src/client/e2eeOptIn.ts')
+  check('acknowledging removes both old keys from the browser',
+    /localStorage\.removeItem\(E2EE_OPT_OUT_KEY\)/.test(mod) && /localStorage\.removeItem\(LEGACY_E2EE_OPT_IN_KEY\)/.test(mod))
+  check('the browser store never writes', !/setItem/.test(mod))
+  const notice = read('src/ui/RetiredOptOutNotice.tsx')
+  check('the notice reads once at mount and acknowledges on OK',
+    /useState\(\(\) => hadOptedOut\(retiredOptOutStore\)\)/.test(notice) &&
+    /onDismiss=\{\(\) => \{ acknowledgeRetiredOptOut\(retiredOptOutStore\); setShow\(false\) \}\}/.test(notice))
+  check('it is mounted in the signed-in shell', /<RetiredOptOutNotice \/>/.test(read('src/App.tsx')))
 }
+
+console.log('\n== the shared opt-in shape the held features use stays')
+check('only the exact string 1 is a flag', readFlag(fakeStore('1')) && !readFlag(fakeStore('true')) && !readFlag(fakeStore()))
+check('a store that throws is "not set"', !readFlag(hostileStore))
 
 console.log('\n== the hazards stay')
 {
@@ -103,4 +113,4 @@ console.log('\n== the hazards stay')
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
-console.log('\ne2ee opt-out: all ok')
+console.log('\ne2ee opt-out retired: all ok')

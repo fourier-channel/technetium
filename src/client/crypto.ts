@@ -6,7 +6,6 @@ import {
 } from './cryptoProgress'
 import { isSilentAction, type CryptoIdentityFacts, type IdentityAction } from './cryptoIdentity'
 import type { KeyBackupFacts } from './keyBackup'
-import { browserOptOutStore, readOptOut } from './e2eeOptIn'
 import { CRYPTO_STORE_PREFIX } from './storeNames'
 
 // ---------------------------------------------------------------------------
@@ -34,24 +33,15 @@ import { CRYPTO_STORE_PREFIX } from './storeNames'
 // is worse than no meter.
 // ---------------------------------------------------------------------------
 
-// ON IN EVERY BUILD (operator, 2026-10-05: "E2EE is defaulted to ON and the
-// passphrase box in settings allows it to be turned OFF"). There is no build
-// flag: VITE_E2EE is gone, and the one thing that turns encryption off is this
-// browser's own opt-out (client/e2eeOptIn.ts), behind the passphrase. Safe to
-// default on because one tab per device is enforced (deviceLock.ts): two
-// engines on one store was the reason it could not be.
-//
-// SNAPSHOTTED ONCE, at module load, and this matters. Crypto is initialised
-// while the client is being built, so a session that started without it has no
-// crypto object to hand to anything. If this answer could change mid-session,
-// the UI would offer encryption over a client that cannot encrypt -- the false
-// claim E10 exists to forbid. The switch therefore asks for a reload instead of
-// pretending to take effect.
-const E2EE_AT_STARTUP = !readOptOut(browserOptOutStore)
-
-export function e2eeEnabled(): boolean {
-  return E2EE_AT_STARTUP
-}
+// ON IN EVERY BROWSER, WITH NO WAY OFF (E2EE_EVERYWHERE section 11, P0,
+// 2026-12-01). From 2026-10-05 encryption was on in every build and a
+// passphrase in Settings turned it off for one browser; under E2EE everywhere
+// a browser without crypto reads nothing, so that switch is retired
+// (client/e2eeOptIn.ts keeps only the one-time notice for browsers that had
+// used it). Crypto is therefore initialised unconditionally while the client
+// is built, and nothing asks whether it is on. Safe because one tab per device
+// is enforced (deviceLock.ts): two engines on one store was the reason it once
+// could not be.
 
 // Where the crypto store lives in IndexedDB. Named, not inlined, because
 // changing it orphans every key the user has -- see E8. Keyed BY USER AND

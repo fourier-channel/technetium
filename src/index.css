@@ -3485,7 +3485,6 @@ code {
 .tc-tone-ok { color: var(--mod-ok-fg); }
 .tc-tone-warn { color: var(--mod-warn-fg); }
 .tc-tone-bad { color: var(--mod-alarm-ink); }
-.tc-tone-off { color: var(--mod-ink-dim); }
 /* Work in progress: formant orange, which means working, never warning. */
 .tc-tone-active { color: var(--mod-active-fg); }
 

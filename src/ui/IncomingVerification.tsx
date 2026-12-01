@@ -4,7 +4,6 @@ import type { VerificationRequest, Verifier, ShowSasCallbacks } from 'matrix-js-
 import { VerificationRequestEvent, VerifierEvent } from 'matrix-js-sdk/lib/crypto-api/verification'
 import { VerificationMethod } from 'matrix-js-sdk/lib/types'
 import { useClient } from '../client/clientContextValue'
-import { e2eeEnabled } from '../client/crypto'
 import { verificationStage } from './../client/verificationStage'
 
 // An incoming verification request, shown wherever the user happens to be.
@@ -27,7 +26,7 @@ export function IncomingVerification() {
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!client || !e2eeEnabled()) return
+    if (!client) return
     // Crypto attaches AFTER the client exists. This effect used to depend on
     // [client] alone, so a mount that happened in that window returned here and
     // never ran again -- the listener was never registered for the whole

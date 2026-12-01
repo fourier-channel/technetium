@@ -25,7 +25,6 @@ import { compareDevice, ForeignTokensError } from './sessionIdentity'
 import { generateLoginUrl } from './oidcAuthorize'
 import { detail, reportIgnored } from './report'
 import {
-  e2eeEnabled,
   initCrypto,
   observeCryptoIdentity,
   applySilentIdentityAction,
@@ -178,22 +177,20 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     // progress wrapper to sit in front of. A failure here is reported and
     // stepped past: an unencrypted client is still a working client, and E10
     // says we then tell the truth about it rather than showing a dead shield.
-    if (e2eeEnabled()) {
-      const up = await initCrypto(c, setCryptoLoad)
-      // Identity work only once the engine is actually up. Reading the account
-      // through a half-initialised client is how a fresh device concludes that
-      // no identity exists (E2).
-      if (up) {
-        await settleIdentity(c)
-        // Connect to an EXISTING backup. Strictly non-destructive: this cannot
-        // create or replace a version, and replacing one destroys the keys in
-        // the old one (G-e1).
-        setKeyBackup(await connectKeyBackup(c))
-        // Configure crypto for rooms we join into already-encrypted -- the SDK
-        // only does this for encryption events it sees as fresh, which an
-        // accepted invite is not. See roomEncryptionConfig.ts.
-        watchRoomEncryptionConfig(c)
-      }
+    const up = await initCrypto(c, setCryptoLoad)
+    // Identity work only once the engine is actually up. Reading the account
+    // through a half-initialised client is how a fresh device concludes that
+    // no identity exists (E2).
+    if (up) {
+      await settleIdentity(c)
+      // Connect to an EXISTING backup. Strictly non-destructive: this cannot
+      // create or replace a version, and replacing one destroys the keys in
+      // the old one (G-e1).
+      setKeyBackup(await connectKeyBackup(c))
+      // Configure crypto for rooms we join into already-encrypted -- the SDK
+      // only does this for encryption events it sees as fresh, which an
+      // accepted invite is not. See roomEncryptionConfig.ts.
+      watchRoomEncryptionConfig(c)
     }
 
     if (!stillOurs()) { c.stopClient(); clientRef.current = null; return }

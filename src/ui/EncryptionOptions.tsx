@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
-import { e2eeEnabled, observeCryptoIdentity, observeKeyBackup } from '../client/crypto'
-import { applyOptOut, browserOptOutStore, needsReload, readOptOut } from '../client/e2eeOptIn'
+import { observeCryptoIdentity, observeKeyBackup } from '../client/crypto'
 import type { CryptoIdentityFacts } from '../client/cryptoIdentity'
 import type { KeyBackupFacts } from '../client/keyBackup'
 import { encryptionSummary, type EncryptionAction } from './encryptionSummary'
@@ -106,20 +105,12 @@ export function EncryptionOptions() {
   // pauses here while the user goes and does it.
   const [approvalUrl, setApprovalUrl] = useState<string | null>(null)
   const approvalResolve = useRef<((ok: boolean) => void) | null>(null)
-  // The per-browser switch, which turns encryption OFF (e2eeOptIn.ts).
-  // `optedOut` is what is STORED; e2eeEnabled() is what this session actually
-  // started with. They disagree between flipping the switch and reloading,
-  // and saying so is the whole point of `pendingReload`.
-  const [optedOut, setOptedOut] = useState(() => readOptOut(browserOptOutStore))
-  const [passphrase, setPassphrase] = useState('')
-  const [optInNote, setOptInNote] = useState<string | null>(null)
-  const [pendingReload, setPendingReload] = useState(false)
 
   // OBSERVE, never act. Both calls here are read-only on purpose -- see
   // observeKeyBackup, which exists because the connect path enables the backup
   // as a side effect of asking about it.
   useEffect(() => {
-    if (!client || !e2eeEnabled()) { queueMicrotask(() => setRead(true)); return }
+    if (!client) { queueMicrotask(() => setRead(true)); return }
     let cancelled = false
     // queueMicrotask, as everywhere else here: G-tc01 forbids a synchronous
     // setState in an effect body, and the linter counts an await's
@@ -144,20 +135,6 @@ export function EncryptionOptions() {
     return () => { cancelled = true }
   }, [client, reload])
 
-  const flipOptOut = (off: boolean) => {
-    const before = readOptOut(browserOptOutStore)
-    const result = applyOptOut(browserOptOutStore, passphrase, off)
-    if (result === 'bad-passphrase') {
-      setOptInNote('That passphrase is not right, or this browser refused to store the setting.')
-      return
-    }
-    const after = readOptOut(browserOptOutStore)
-    setOptedOut(after)
-    setPassphrase('')
-    setOptInNote(null)
-    setPendingReload(needsReload(before, after))
-  }
-
   // ONE definition of "this device is verified". The headline and the device
   // row both read crossSigningVerified from the SDK, but at different moments
   // during the same reload, and right after a restore that moment matters --
@@ -169,7 +146,7 @@ export function EncryptionOptions() {
   const identityForSummary = identity && thisRow
     ? { ...identity, thisDeviceVerified: thisRow.crossSigningVerified }
     : identity
-  const summary = encryptionSummary(e2eeEnabled(), identityForSummary, backup)
+  const summary = encryptionSummary(identityForSummary, backup)
   const plan = recoveryPlan(identity, backup)
 
   const doCreate = async () => {
@@ -262,54 +239,6 @@ export function EncryptionOptions() {
     <div className="tc-encryption">
       <h3 className="tc-settings-head">Encryption</h3>
 
-      {/* The switch comes FIRST. Everything below is hidden while encryption is
-          off, so a switch placed further down would be a control you can only
-          reach once you no longer need it. */}
-      <div className="tc-settings-optin">
-        {optedOut ? (
-          <>
-            <p className="tc-settings-note">
-              Encryption is turned off for this browser. Direct messages you start here are not encrypted, and
-              encrypted ones do not open here.
-            </p>
-            {/* The way back needs no passphrase: a switch you cannot undo is a trap. */}
-            <button type="button" className="tc-pill" onClick={() => flipOptOut(false)}>Turn encryption back on</button>
-          </>
-        ) : (
-          <>
-            <p className="tc-settings-note">
-              Encryption is on. Turning it off affects this browser only, and needs the passphrase you were given.
-            </p>
-            <div className="tc-settings-confirm">
-              <input
-                className="tc-input"
-                type="password"
-                value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="Passphrase"
-                aria-label="Passphrase to turn encryption off"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button type="button" className="tc-pill" disabled={!passphrase.trim()} onClick={() => flipOptOut(true)}>
-                Turn encryption off
-              </button>
-            </div>
-          </>
-        )}
-        {optInNote && <p className="tc-settings-note tc-tone-warn">{optInNote}</p>}
-        {pendingReload && (
-          <p className="tc-settings-note tc-tone-warn">
-            {/* Not cosmetic: crypto is built once, with the client. Until this
-                page reloads, the setting is stored and inert -- and claiming
-                otherwise would put encryption UI over a client that has no
-                crypto at all. */}
-            Saved. It takes effect when the page reloads.{' '}
-            <button type="button" className="tc-pill" onClick={() => { window.location.reload() }}>Reload now</button>
-          </p>
-        )}
-      </div>
-
       {!read ? (
         <p className="tc-settings-note">Reading this account&apos;s encryption state...</p>
       ) : (
@@ -382,7 +311,7 @@ export function EncryptionOptions() {
           {/* Replacing the recovery key. Offered only when this device holds
               everything the new storage must carry (recoveryKeyPlan.ts); a
               refusal says what to do first rather than hiding the control. */}
-          {e2eeEnabled() && keyPlan && keyFacts?.secretStorageReady && (
+          {keyPlan && keyFacts?.secretStorageReady && (
             <div className="tc-settings-rotate">
               <h4 className="tc-settings-subhead">Recovery key</h4>
               {keyPlan !== 'ok' ? (
@@ -403,7 +332,7 @@ export function EncryptionOptions() {
         </>
       )}
 
-      {read && e2eeEnabled() && (
+      {read && (
         <>
           <h3 className="tc-settings-head">Your devices</h3>
           {devices === null ? (
@@ -444,7 +373,7 @@ export function EncryptionOptions() {
       {/* Sessions, as MAS sees them. The device list above is only the
           sessions holding keys; an account collects many more, and ending
           them one at a time on the account page is the thing this replaces. */}
-      {read && e2eeEnabled() && sessions !== null && (
+      {read && sessions !== null && (
         <>
           <h3 className="tc-settings-head">Sessions</h3>
           {sessions === 'no-scope' ? (
@@ -551,7 +480,7 @@ export function EncryptionOptions() {
           gates: an export (or an admission you cannot make one) and your own
           Matrix ID typed out. Everything above this exists to keep people from
           needing it. */}
-      {read && e2eeEnabled() && identity?.accountHasIdentity && (() => {
+      {read && identity?.accountHasIdentity && (() => {
         const plan = resetPlan(identity)
         const copy = resetCopy(plan)
         const myId = client?.getUserId() ?? ''

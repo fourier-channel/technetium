@@ -18,6 +18,7 @@ import { DmDock } from './ui/DmDock'
 import { LayoutEditor } from './ui/LayoutEditor'
 import { SettingsDialog } from './ui/SettingsDialog'
 import { IncomingVerification } from './ui/IncomingVerification'
+import { RetiredOptOutNotice } from './ui/RetiredOptOutNotice'
 import { PullTab } from './ui/PullTab'
 import { BooruFrame } from './ui/BooruFrame'
 import { useSpace } from './ui/spaceContext'
@@ -361,6 +362,7 @@ function App() {
     <LightboxProvider>
     <RoomListSettingsProvider>
     {client && <InterfaceVars client={client} />}
+    <RetiredOptOutNotice />
     <NotificationChime
       client={client}
       notifs={notifs}

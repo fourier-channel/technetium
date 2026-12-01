@@ -1,42 +1,35 @@
 // ---------------------------------------------------------------------------
-// The per-browser encryption switch -- which, since 2026-10-05, turns
-// encryption OFF.
+// The per-browser encryption switch -- RETIRED (E2EE_EVERYWHERE section 11,
+// P0, 2026-12-01). Encryption is on in every browser and cannot be turned off.
 //
-// Operator, 2026-10-05: "E2EE is defaulted to ON and the passphrase box in
-// settings allows it to be turned OFF. Change it to 'E2EE' from 'E2EETEST'."
-// Encryption is on in every build; there is no build flag any more. This
-// browser can opt OUT, with the passphrase, and opt back in without one.
-// (Until that day it was the other way round: off in production, and the
-// passphrase -- then E2EETEST -- turned it on for one browser.)
+// History, because the stored key outlives the switch. Until 2026-10-05 a
+// passphrase (E2EETEST) turned encryption ON for one browser. From then to
+// 2026-12-01 encryption was on everywhere and a passphrase (E2EE) turned it
+// OFF for one browser. Under E2EE everywhere a browser without crypto reads
+// nothing at all, so the off switch is gone: there is no passphrase, no
+// control, and nothing reads the stored opt-out to decide anything.
 //
-// WHY OFF IS THE GUARDED DIRECTION NOW. Off is the one that costs something:
-// direct messages started in this browser go out unencrypted and encrypted
-// ones stop opening here. A speed bump belongs in front of that, and never in
-// front of the way back -- a switch that needs a password to undo is a trap.
+// WHAT IS LEFT is a one-time notice. A browser that had turned encryption off
+// starts with it on again, and the person is told so once: the stored opt-out
+// is read only to decide whether to say it, and is removed when they press OK
+// (RetiredOptOutNotice.tsx). A reload before they read it says it again; after
+// they read it, never.
 //
-// THE PASSPHRASE IS A SPEED BUMP, NOT A SECRET. It ships in the bundle, which
-// anybody can read; it stops a curious click and nothing else.
+// FAILS TOWARDS SILENCE. A store that cannot be read shows no notice; nothing
+// it answers can turn encryption off, because nothing asks it that any more.
 //
-// PER BROWSER, in localStorage, like every other local preference here.
-//
-// FAILS TOWARDS ON. A store that cannot be read is not an opt-out: the worst
-// a broken store can do is leave encryption on, never switch it off.
-//
-// Pure apart from the injected store (O-tp9), so the checks drive it. The
-// file keeps its name because the rest of the tree and the docs know it by
-// that name; what it decides is the opt-OUT.
+// The file keeps its name because the rest of the tree knows the shared
+// OptInStore / readFlag shape by it (domainMode, qqMode, contentReport,
+// pictureReplace). Pure apart from the injected store (O-tp9).
 // ---------------------------------------------------------------------------
 
-export const E2EE_PASSPHRASE = 'E2EE'
-
+// The keys the retired switches wrote. Read once, for the notice, and removed.
 export const E2EE_OPT_OUT_KEY = 'net.41chan.e2ee_opt_out'
-// The old opt-IN key. Meaningless now (encryption is on without it); read
-// by nothing, and removed whenever the switch is used so it does not linger.
 export const LEGACY_E2EE_OPT_IN_KEY = 'net.41chan.e2ee_opt_in'
 
 // A store rather than a direct localStorage call, so the decision logic can be
-// checked in node, where there is no localStorage at all. Shared with domain
-// mode's switch (domainMode.ts), which is a plain on-flag.
+// checked in node, where there is no localStorage at all. Shared with the
+// held features' opt-ins (domainMode.ts and the rest), which are plain on-flags.
 export interface OptInStore {
   read(): string | null
   write(value: string): void
@@ -45,7 +38,7 @@ export interface OptInStore {
 
 // Is the flag set? Only the exact string '1' counts; anything doubtful,
 // including a store that throws, is "not set".
-export function readFlag(store: OptInStore): boolean {
+export function readFlag(store: Pick<OptInStore, 'read'>): boolean {
   try {
     return store.read() === '1'
   } catch {
@@ -53,52 +46,24 @@ export function readFlag(store: OptInStore): boolean {
   }
 }
 
-export function passphraseAccepted(input: string): boolean {
-  // Trimmed because a pasted passphrase carries whitespace. NOT case-folded:
-  // the operator was given an exact string.
-  return input.trim() === E2EE_PASSPHRASE
-}
-
-// Has this browser turned encryption off? Not set, junk, or unreadable: no.
-export function readOptOut(store: OptInStore): boolean {
+/** Had this browser turned encryption off before the switch retired? Decides
+ *  only whether the one-time notice is shown. */
+export function hadOptedOut(store: Pick<OptInStore, 'read'>): boolean {
   return readFlag(store)
 }
 
-export type OptOutResult = 'turned-off' | 'turned-on' | 'bad-passphrase'
-
-// OFF takes the passphrase. ON (back to the default) does not.
-export function applyOptOut(store: OptInStore, passphrase: string, off: boolean): OptOutResult {
-  if (!off) {
-    try { store.remove() } catch { /* nothing stored, nothing to undo */ }
-    return 'turned-on'
-  }
-  if (!passphraseAccepted(passphrase)) return 'bad-passphrase'
-  try {
-    store.write('1')
-  } catch {
-    // Storage refused. Say nothing changed rather than reporting an off that
-    // forgets itself on reload.
-    return 'bad-passphrase'
-  }
-  return readFlag(store) ? 'turned-off' : 'bad-passphrase'
+/** The notice was read: forget the old opt-out so it is never said again. A
+ *  store that refuses only means it is said once more on the next load. */
+export function acknowledgeRetiredOptOut(store: Pick<OptInStore, 'remove'>): void {
+  try { store.remove() } catch { /* said again next load; nothing else depends on it */ }
 }
 
-// Does a change of this switch require a reload to take effect?
-//
-// ALWAYS YES when it changes: crypto is initialised once while the client is
-// built, so flipping the answer mid-session would draw encryption UI over a
-// client that cannot encrypt, or the reverse -- the false claim E10 forbids.
-export function needsReload(before: boolean, after: boolean): boolean {
-  return before !== after
-}
+export const RETIRED_OPT_OUT_NOTICE =
+  'Encryption is now always on. This browser had it turned off; it is back on, and encrypted conversations ' +
+  'open here again. The setting that turned it off has been removed.'
 
-export const browserOptOutStore: OptInStore = {
+export const retiredOptOutStore: Pick<OptInStore, 'read' | 'remove'> = {
   read: () => (typeof localStorage === 'undefined' ? null : localStorage.getItem(E2EE_OPT_OUT_KEY)),
-  write: (v) => {
-    if (typeof localStorage === 'undefined') return
-    localStorage.setItem(E2EE_OPT_OUT_KEY, v)
-    localStorage.removeItem(LEGACY_E2EE_OPT_IN_KEY)
-  },
   remove: () => {
     if (typeof localStorage === 'undefined') return
     localStorage.removeItem(E2EE_OPT_OUT_KEY)

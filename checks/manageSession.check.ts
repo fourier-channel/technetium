@@ -200,8 +200,8 @@ console.log('== where it is, and what moved into it')
   check('Settings carries none of it any more (moved, not copied)', gone.length === 0, gone)
   check('and Settings says where it went', /under <strong>Manage session<\/strong>, below your name in the room list/.test(settings))
   const enc = read('src/ui/EncryptionOptions.tsx')
-  check('the moved panel keeps its own rules: the switch first, the reset last',
-    enc.indexOf('tc-settings-optin') > 0 && enc.indexOf('tc-settings-optin') < enc.indexOf('Your devices') && enc.lastIndexOf('If you have lost everything') > enc.indexOf('Your devices'))
+  check('the moved panel keeps its own rules: no off switch (retired 2026-12-01), the reset last',
+    !enc.includes('tc-settings-optin') && enc.indexOf('Your devices') > 0 && enc.lastIndexOf('If you have lost everything') > enc.indexOf('Your devices'))
   const stale = walk('src').filter((f) => /Settings (>|&gt;) Encryption/.test(read(f)))
   check('nothing still sends people to Settings > Encryption', stale.length === 0, stale)
   const css = read('src/index.css')

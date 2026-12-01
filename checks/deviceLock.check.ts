@@ -185,8 +185,8 @@ console.log('== wired in, read from source')
   const start = ctx.slice(ctx.indexOf('const startSyncedClient = async'), ctx.indexOf('// Read the account\'s encryption identity'))
   check('the device is taken BEFORE the client is built', start.indexOf('acquireDeviceLock(') > 0 && start.indexOf('acquireDeviceLock(') < start.indexOf('await buildClient('))
   check('a busy device starts nothing: the busy screen, and return', /if \(got\.kind === 'busy'\) \{\s*\n\s*setStatus\('device_busy'\)\s*\n\s*return\s*\n\s*\}/.test(start))
-  check('taken whatever the encryption setting (a tab with no engine still eats room keys)',
-    !/if \(e2eeEnabled\(\)\) \{[^}]*acquireDeviceLock/.test(start))
+  check('taken unconditionally: no encryption switch is read before it (a tab with no engine still eats room keys)',
+    !/e2eeEnabled|readOptOut|hadOptedOut/.test(start))
   check('a start overtaken by a takeover stops the client it built',
     (start.match(/if \(!stillOurs\(\)\) \{ c\.stopClient\(\); clientRef\.current = null; return \}/g) ?? []).length === 2)
   const lost = ctx.slice(ctx.indexOf('const onDeviceLost = () => {'), ctx.indexOf('// Shared: build the persistent-store client'))

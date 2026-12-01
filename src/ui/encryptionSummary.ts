@@ -16,7 +16,7 @@ import type { CryptoIdentityFacts } from '../client/cryptoIdentity'
 import { maySetUpNewBackup, recoveryPlan } from '../client/recoveryPlan'
 import { keyBackupState, type KeyBackupFacts } from '../client/keyBackup'
 
-export type EncryptionTone = 'off' | 'ok' | 'warn' | 'bad'
+export type EncryptionTone = 'ok' | 'warn' | 'bad'
 
 export type EncryptionAction =
   // Verify this device against one you already trust. The non-destructive
@@ -47,21 +47,9 @@ export interface EncryptionSummary {
 }
 
 export function encryptionSummary(
-  enabled: boolean,
   identity: CryptoIdentityFacts | null,
   backup: KeyBackupFacts | null,
 ): EncryptionSummary {
-  if (!enabled) {
-    return {
-      tone: 'off',
-      headline: 'Encryption is turned off in this browser.',
-      detail: [
-        'Direct messages you start here are not encrypted: the server can read them.',
-        'Encrypted conversations do not open here until you turn it back on, above.',
-      ],
-      actions: [],
-    }
-  }
   if (!identity) {
     return {
       tone: 'warn',
