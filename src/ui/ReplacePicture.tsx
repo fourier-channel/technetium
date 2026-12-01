@@ -20,11 +20,15 @@ export function ReplacePicture({
   client,
   target,
   current,
+  roomEncrypted,
   onClose,
 }: {
   client: MatrixClient
   target: MatrixEvent
   current: IContent
+  /** The room's encryption state NOW: the new picture is encrypted before
+   *  upload when it is, whatever the original was (client/pictureReplace.ts). */
+  roomEncrypted: boolean
   onClose: () => void
 }) {
   const [file, setFile] = useState<File | null>(null)
@@ -58,10 +62,13 @@ export function ReplacePicture({
     setError(null)
     try {
       const dims = await readImageSize(file).catch(() => null)
+      // Encryption only ever turns on, so either answer saying "encrypted"
+      // wins: the prop from when the dialog opened, or the room as it is now.
+      const encrypt = roomEncrypted || (client.getRoom(roomId)?.hasEncryptionStateEvent() ?? false)
       await sendAttachment({
         id: `replace:${eventId}`,
         file,
-        encrypt: false,
+        encrypt,
         stash: stash.current,
         io: { uploadContent: (body, opts) => client.uploadContent(body, opts), makeThumbnail },
         sendEvent: (up) =>
@@ -72,15 +79,17 @@ export function ReplacePicture({
               originalId: eventId,
               current,
               url: up.contentUri,
-              info: { mimetype: file.type, size: up.size, ...(dims ?? {}) },
+              info: { mimetype: file.type, size: up.size, ...(dims ?? {}), ...up.thumbInfo },
               filename: file.name,
               oldFile,
+              encrypted: up.encrypted,
             }) as unknown as Parameters<typeof client.sendMessage>[2],
           ),
       })
       // Remember the choice for next time. A failure here loses only the
-      // memory, never the replacement, so it is reported and passed.
-      if (startingChoice(client.getAccountData(REPLACE_PREFS_TYPE as never)?.getContent()) !== oldFile) {
+      // memory, never the replacement, so it is reported and passed. Not in
+      // an encrypted room, where no choice was offered.
+      if (!roomEncrypted && startingChoice(client.getAccountData(REPLACE_PREFS_TYPE as never)?.getContent()) !== oldFile) {
         void client
           .setAccountData(REPLACE_PREFS_TYPE as never, { old_file: oldFile } as never)
           .catch((err: unknown) => console.warn('[tc] replace: the old-version choice was not remembered:', err))
@@ -107,7 +116,9 @@ export function ReplacePicture({
       <div className="tc-replace" onClick={(e) => e.stopPropagation()}>
         <div className="tc-replace-title">Replace picture</div>
         <p className="tc-replace-note">
-          Your message, its booru post and every repost of it will show the new picture.
+          {roomEncrypted
+            ? 'Your message will show the new picture to everyone in this conversation. It stays encrypted.'
+            : 'Your message, its booru post and every repost of it will show the new picture.'}
         </p>
         <input
           ref={inputRef}
@@ -120,6 +131,7 @@ export function ReplacePicture({
           {file ? 'Choose a different picture' : 'Choose the new picture'}
         </button>
         {preview && <img className="tc-replace-preview" src={preview} alt="The new picture" />}
+        {!roomEncrypted && (
         <fieldset className="tc-replace-choice" disabled={busy}>
           <legend>The old version</legend>
           <label>
@@ -135,6 +147,7 @@ export function ReplacePicture({
             hours, and until then you can change your mind from the note Neru-chan posts.
           </p>
         </fieldset>
+        )}
         {error && <p className="tc-replace-error">{error}</p>}
         <div className="tc-replace-actions">
           <button type="button" className="tc-pill" disabled={busy} onClick={close}>Cancel</button>

@@ -13,6 +13,15 @@
 // its replacement record and the creator's choice for the old file rides on
 // the edit as net.41chan.replace.old_file.
 //
+// IN AN ENCRYPTED ROOM (E2EE_EVERYWHERE section 11, P0, 2026-12-01) the new
+// picture is encrypted before upload, exactly as the composer would send it
+// there, and the edit carries `file` instead of `url`. The original may be an
+// encrypted picture or a plain one sent before the room turned encryption on:
+// either way the new version follows the room as it is NOW, never the clear
+// path. The old-version choice is not offered or sent there: nothing collects
+// an encrypted original yet (fourier-tunnel replace.js reads plain ones only),
+// so a choice would promise something no reader keeps.
+//
 // HELD (CLAUDE.md "Where it is going" 1): the booru does not take creator
 // replacements yet, so this is off in production builds, on in dev, and
 // opt-in per browser under Settings -> Unfinished features. Only the exact
@@ -20,6 +29,7 @@
 //
 // Pure apart from the injected env and store (O-tp9).
 import type { IContent } from 'matrix-js-sdk'
+import type { EncryptedFileInfo } from './encryptedFile'
 import { type OptInStore, readFlag } from './e2eeOptIn'
 import { hasCaption } from './mediaCaption'
 
@@ -65,9 +75,11 @@ export function replaceEnabled(): boolean {
 }
 
 /**
- * May this viewer replace this message's picture? Their own, an unencrypted
- * picture (the booru never holds an encrypted one), in an unencrypted room,
- * already on the server (a local echo has no id to edit).
+ * May this viewer replace this message's picture? Their own, already on the
+ * server (a local echo has no id to edit), and a picture this room can carry:
+ * in a plain room a plain picture; in an encrypted room an encrypted one, or a
+ * plain one sent before encryption was turned on (its replacement goes up
+ * encrypted all the same: the room's state now decides, not the original's).
  */
 export function canReplacePicture(args: {
   content: IContent
@@ -79,10 +91,12 @@ export function canReplacePicture(args: {
   const { content, sender, me, eventId, roomEncrypted } = args
   if (!me || sender !== me) return false
   if (!eventId || eventId.startsWith('~')) return false
-  if (roomEncrypted) return false
-  if (content.msgtype !== 'm.image' || content.file) return false
+  if (content.msgtype !== 'm.image') return false
+  const encUrl = content.file && typeof content.file === 'object' ? (content.file as { url?: unknown }).url : undefined
+  if (content.file) return roomEncrypted && typeof encUrl === 'string' && encUrl.startsWith('mxc://')
   return typeof content.url === 'string' && content.url.startsWith('mxc://')
 }
+
 
 /**
  * The m.replace that makes a picture message carry a new file (MSC2676).
@@ -91,6 +105,11 @@ export function canReplacePicture(args: {
  * kept: a caption is words the creator wrote, and replacing the file is not
  * a request to drop them. The top level is the "* " fallback with the new
  * url, so a client that does not understand edits still shows the new file.
+ *
+ * `encrypted` present: the new file went up as ciphertext, and both the
+ * fallback and m.new_content carry the spec's EncryptedFile as `file` INSTEAD
+ * of `url` (as Composer buildImageContent does -- both would publish a clear
+ * address for ciphertext nobody can use), and no old-version choice rides.
  */
 export function buildPictureEdit(args: {
   originalId: string
@@ -99,14 +118,16 @@ export function buildPictureEdit(args: {
   info: Record<string, unknown>
   filename: string
   oldFile: OldFileChoice
+  encrypted?: Omit<EncryptedFileInfo, 'url'> | null
 }): IContent {
-  const { originalId, current, url, info, filename, oldFile } = args
+  const { originalId, current, url, info, filename, oldFile, encrypted } = args
   const caption = hasCaption(current) ? (current.body as string) : null
+  const source = encrypted ? { file: { ...encrypted, url } } : { url }
   const newContent: IContent = {
     msgtype: 'm.image',
     body: caption ?? filename,
     filename,
-    url,
+    ...source,
     info,
   }
   if (caption && typeof current.formatted_body === 'string') {
@@ -117,10 +138,10 @@ export function buildPictureEdit(args: {
     msgtype: 'm.image',
     body: `* ${caption ?? filename}`,
     filename,
-    url,
+    ...source,
     info,
     'm.new_content': newContent,
     'm.relates_to': { rel_type: 'm.replace', event_id: originalId },
-    [REPLACE_CHOICE_KEY]: { old_file: oldFile },
+    ...(encrypted ? {} : { [REPLACE_CHOICE_KEY]: { old_file: oldFile } }),
   }
 }

@@ -241,6 +241,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
           client={client}
           target={replacing.event}
           current={replacing.content}
+          roomEncrypted={roomEncrypted}
           onClose={() => setReplacing(null)}
         />
       )}
