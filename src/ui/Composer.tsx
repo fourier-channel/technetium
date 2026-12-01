@@ -43,6 +43,9 @@ import { roomCreators } from '../client/roomFacts'
 import { mayPostMessage, READ_ONLY_LINE } from '../client/readOnlyRoom'
 import { MentionPicker, type MentionEntry } from './MentionPicker'
 import { panelEnterSends } from './composerEnter'
+import { useIdentityProblems } from '../client/useIdentityProblems'
+import { signedDevicesEnabled } from '../client/signedDevices'
+import { IdentityWarning } from './IdentityWarning'
 import '../composer.css'
 
 type GalleryLayout = 'grid' | 'stack' | 'strip'
@@ -106,6 +109,9 @@ export function Composer(props: ComposerProps) {
     [room, me],
   )
   const allowed = useSyncExternalStore(subscribe, mayPost, mayPost)
+  // N10 (held, signedDevices.ts): while someone here has an identity this
+  // person has not accepted, the warning stands where the composer was.
+  const identityProblems = useIdentityProblems(client, room, signedDevicesEnabled())
   if (!allowed) {
     return (
       <div className="tc-composer tc-composer-readonly" role="status">
@@ -113,6 +119,7 @@ export function Composer(props: ComposerProps) {
       </div>
     )
   }
+  if (client && identityProblems.length > 0) return <IdentityWarning client={client} problems={identityProblems} />
   return <ComposerBody {...props} />
 }
 

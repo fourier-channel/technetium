@@ -33,6 +33,20 @@
   color: var(--cpd-color-text-secondary);
 }
 
+/* --- identity changed (N10, held) ---------------------------------------- */
+/* Stands in the composer's place like the read-only line, and is allowed to
+   grow past one row: it is a warning that must be read before anything is
+   sent, the way a multi-line draft grows the composer. */
+.tc-identity-warning {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  color: var(--cpd-color-text-primary);
+}
+.tc-identity-warning-text {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
 /* --- the input ------------------------------------------------------------ */
 /* ONE LINE AT REST, and it grows only when there is something to grow for.
    box-sizing matters: without it the padding is added to the height and the

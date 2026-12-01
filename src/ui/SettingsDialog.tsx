@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/domainMode'
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
+import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
 import { applyQqOptIn, qqEnabled, qqOptInStore } from '../client/qqMode'
 import { clientTokenSource } from '../client/masSessions'
@@ -31,6 +32,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [domainOn, setDomainOn] = useState(() => domainEnabled())
   const [replaceOn, setReplaceOn] = useState(() => replaceEnabled())
   const [replaceNote, setReplaceNote] = useState<string | null>(null)
+  const [signedOn, setSignedOn] = useState(() => signedDevicesEnabled())
+  const [signedNote, setSignedNote] = useState<string | null>(null)
   const [reportOn, setReportOn] = useState(() => reportEnabled())
   const [reportNote, setReportNote] = useState<string | null>(null)
   const [domainPass, setDomainPass] = useState('')
@@ -199,6 +202,30 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               {replaceOn ? 'Turn Replace picture off' : 'Turn Replace picture on'}
             </button>
             {replaceNote && <p className="tc-settings-note tc-tone-warn">{replaceNote}</p>}
+          </div>
+          <div className="tc-settings-optin">
+            <p className="tc-settings-note">
+              Signed devices only is not finished: with it on, this browser shares and reads private messages only with
+              devices their owner has confirmed, and stops before you send to someone whose identity changed. People
+              who have not finished setting up encryption cannot read you. Turning it on here affects this browser only.
+            </p>
+            <button
+              className="tc-pill"
+              type="button"
+              onClick={() => {
+                try {
+                  if (signedOn) signedDevicesOptInStore.remove()
+                  else signedDevicesOptInStore.write('1')
+                  setSignedOn(!signedOn)
+                  setSignedNote(signedOn ? 'Off after a reload.' : 'On after a reload.')
+                } catch {
+                  setSignedNote('This browser refused to store the setting, so nothing changed.')
+                }
+              }}
+            >
+              {signedOn ? 'Turn Signed devices only off' : 'Turn Signed devices only on'}
+            </button>
+            {signedNote && <p className="tc-settings-note tc-tone-warn">{signedNote}</p>}
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">

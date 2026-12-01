@@ -26,11 +26,13 @@ import { generateLoginUrl } from './oidcAuthorize'
 import { detail, reportIgnored } from './report'
 import {
   initCrypto,
+  applyDeviceIsolation,
   observeCryptoIdentity,
   applySilentIdentityAction,
   connectKeyBackup,
 } from './crypto'
 import type { KeyBackupFacts } from './keyBackup'
+import { signedDevicesEnabled } from './signedDevices'
 import { CRYPTO_LOAD_IDLE, type CryptoLoadState } from './cryptoProgress'
 import {
   decideIdentityAction,
@@ -182,6 +184,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     // through a half-initialised client is how a fresh device concludes that
     // no identity exists (E2).
     if (up) {
+      applyDeviceIsolation(c, signedDevicesEnabled())
       await settleIdentity(c)
       // Connect to an EXISTING backup. Strictly non-destructive: this cannot
       // create or replace a version, and replacing one destroys the keys in

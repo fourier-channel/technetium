@@ -1,4 +1,5 @@
 import type { MatrixClient } from 'matrix-js-sdk'
+import { OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api/index.js'
 import {
   CRYPTO_WASM_BYTES,
   CRYPTO_LOAD_IDLE,
@@ -197,6 +198,19 @@ export async function initCrypto(client: MatrixClient, report: Report): Promise<
     console.error('[crypto] initRustCrypto failed', err)
     return false
   }
+}
+
+// Signed devices only (N10, held: signedDevices.ts). Room keys go only to
+// devices their owner cross-signed, and only those devices' messages decrypt.
+// Set once, right after the engine comes up and before the first sync, so no
+// key is ever shared under the looser default first. Off means the SDK's
+// default stays (every device, warnings only); nothing is set at all.
+export function applyDeviceIsolation(client: MatrixClient, signedOnly: boolean): boolean {
+  if (!signedOnly) return false
+  const crypto = client.getCrypto()
+  if (!crypto) return false
+  crypto.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode())
+  return true
 }
 
 // ---------------------------------------------------------------------------
