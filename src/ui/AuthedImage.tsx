@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useClient } from '../client/clientContextValue'
-import { fetchEncryptedMediaSrc, fetchMediaSrc, type ThumbSize } from '../client/media'
+import { fetchEncryptedMediaSrc, fetchMediaSrc, mediaRecovery, type ThumbSize } from '../client/media'
+import { healableStatus } from '../client/mediaRecovery'
 import { useFileVersion } from './useFileVersion'
 import type { EncryptedFileInfo } from '../client/encryptedFile'
 import { reportIgnored } from '../client/report'
@@ -77,8 +78,9 @@ export function AuthedImage({
   const { client } = useClient()
   const [src, setSrc] = useState<string | null>(null)
   // The failure, once the retries are spent: its HTTP status, or null when the
-  // request got no answer. Drawn as a MediaErrorCard (boo.52).
-  const [error, setError] = useState<{ status: number | null } | null>(null)
+  // request got no answer. Drawn as a MediaErrorCard (boo.52). `gen` is the
+  // media recovery generation it failed at: the card heals once that moves on.
+  const [error, setError] = useState<{ status: number | null; gen: number } | null>(null)
   // "Try again" on the card: a new attempt is a new effect run with a fresh
   // retry budget.
   const [attempt, setAttempt] = useState(0)
@@ -92,6 +94,17 @@ export function AuthedImage({
   // refetches under its new URL the moment the replacement lands (useFileVersion.ts).
   const version = useFileVersion(file ? null : mxc)
   const boxRef = useRef<HTMLSpanElement | null>(null)
+  // The source this card has already healed once, so it never heals twice for
+  // one failure (tc-media-retry). A ref, read only in the effect: a state here
+  // would re-run the heal effect and cancel the heal it just started.
+  const healedRef = useRef<string | null>(null)
+  const sourceKey = file?.url ?? `${mxc}#${width ?? ''}`
+  // Names WHICH request shape failed. "An image did not load" does not say
+  // whether the gateway's sized path broke or the whole media route did, and
+  // those are very different faults. The width is in the scope because the
+  // gateway snaps to a fixed size list, so one misconfigured size fails alone
+  // -- invisible when every failure logs the same line.
+  const failureScope = width ? `media: thumbnail w=${width}` : 'media: original'
 
   useEffect(() => {
     if (!lazy || near) return
@@ -123,13 +136,6 @@ export function AuthedImage({
   useEffect(() => {
     if (!client || !near) return
     let cancelled = false
-
-    // Names WHICH request shape failed. "An image did not load" does not say
-    // whether the gateway's sized path broke or the whole media route did, and
-    // those are very different faults. The width is in the scope because the
-    // gateway snaps to a fixed size list, so one misconfigured size fails alone
-    // -- invisible when every failure logs the same line.
-    const failureScope = width ? `media: thumbnail w=${width}` : 'media: original'
 
     // Reset for the new mxc off the effect body (a microtask -- not a synchronous
     // setState-in-effect) so the previous image clears before the new one loads.
@@ -166,7 +172,7 @@ export function AuthedImage({
       // and body in this error precisely so this line can carry them (D-tp16).
       (err) => {
         reportIgnored(failureScope, err)
-        setError({ status: mediaErrorStatus(err) })
+        setError({ status: mediaErrorStatus(err), gen: mediaRecovery.generation() })
       },
     )
     void run.value.then(({ src: resolved, revoke }) => {
@@ -176,6 +182,7 @@ export function AuthedImage({
         return
       }
       revokeRef.current = revoke
+      healedRef.current = null
       setSrc(resolved)
     })
 
@@ -189,7 +196,56 @@ export function AuthedImage({
     }
     // file.url identifies the ciphertext; the key travels with it, so a changed
     // file object means different bytes and must refetch.
-  }, [client, mxc, file, mimetype, width, roomId, near, version, attempt])
+  }, [client, mxc, file, mimetype, width, roomId, near, version, attempt, failureScope])
+
+  // The heal (tc-media-retry). A failure whose status could change -- no
+  // answer, a server error, a refusal a fresh token might lift -- tries ONCE
+  // more by itself, when the page's media recovery moves past the generation
+  // it failed at: the gate answered again (mediaRecovery.ts). The card stays up
+  // while it tries, so nothing flickers, and a heal that fails puts the new
+  // answer on the card and leaves it there with its "Try again"
+  // (fail-loudly-no-fallbacks). A refused token is renewed by the fetch itself,
+  // once per burst for the whole page, never once per picture.
+  useEffect(() => {
+    if (!client || !error || !healableStatus(error.status)) return
+    if (healedRef.current === sourceKey) return
+    let cancelled = false
+    let started = false
+    const heal = () => {
+      if (cancelled || started) return
+      started = true
+      healedRef.current = sourceKey
+      const fetched = file
+        ? fetchEncryptedMediaSrc(client, file, mimetype ?? undefined, roomId)
+        : fetchMediaSrc(client, mxc, width, roomId)
+      fetched.then(
+        ({ src: resolved, revoke }) => {
+          if (cancelled) {
+            revoke()
+            return
+          }
+          revokeRef.current?.()
+          revokeRef.current = revoke
+          healedRef.current = null
+          setError(null)
+          setSrc(resolved)
+        },
+        (err: unknown) => {
+          if (cancelled) return
+          reportIgnored(`${failureScope} (heal)`, err)
+          setError({ status: mediaErrorStatus(err), gen: mediaRecovery.generation() })
+        },
+      )
+    }
+    const unsubscribe = mediaRecovery.subscribe(heal)
+    // Recovered between the failure and this effect: heal now, off the effect
+    // body (G-tc01).
+    if (mediaRecovery.generation() > error.gen) queueMicrotask(heal)
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [client, error, sourceKey, file, mimetype, mxc, width, roomId, failureScope])
 
   // The box this image occupies, and the single authority for it: the
   // placeholder and the loaded picture must agree exactly or the row resizes

@@ -4,6 +4,7 @@ import { decryptAttachment, type EncryptedFileInfo } from './encryptedFile'
 import { createLimiter } from './concurrency'
 import { BOORU_MEDIA_SERVER, booruMediaUrl } from './booruRef'
 import { MediaFetchError } from './mediaError'
+import { createMediaRecovery, renewAgain, type Renewal } from './mediaRecovery'
 
 // ---------------------------------------------------------------------------
 // Media. ONE path, for every mxc, every size, every caller.
@@ -186,15 +187,80 @@ export function blobCacheStats(): { size: number; held: number } {
 // tab waking from the background sends a token past its five-minute life, the
 // gate answers 403 ("the token sees no room"), and AuthedImage's retries all
 // send the same dead token. One SDK call runs the SDK's refresh (early when it
-// knows the expiry, on M_UNKNOWN_TOKEN when it does not). Asked at most once
-// per token: a burst of refusals shares the one call, and a token that is
-// fine is not asked about again on every genuine refusal.
-let renewal: { token: string; done: Promise<void> } | null = null
+// knows the expiry, on M_UNKNOWN_TOKEN when it does not).
+//
+// Once per BURST, not once per token for ever (tc-media-retry): a burst of
+// refusals shares the one call, and the same token is asked about again only
+// once that call settled RENEW_AGAIN_MS ago (mediaRecovery.renewAgain). Keyed
+// by token alone, a renewal that ran while the auth service was down -- and so
+// changed nothing -- was remembered for the rest of the token's life, and every
+// later refusal skipped the renewal that would by then have worked.
+let renewal: (Renewal & { done: Promise<void> }) | null = null
 function renewOnce(client: MatrixClient, token: string): Promise<void> {
-  if (renewal?.token !== token) {
-    renewal = { token, done: client.whoami().then(() => {}, () => {}) }
+  if (renewAgain(renewal, token, Date.now())) {
+    const r: Renewal & { done: Promise<void> } = {
+      token,
+      settledAt: null,
+      done: client.whoami().then(
+        () => { r.settledAt = Date.now() },
+        () => { r.settledAt = Date.now() },
+      ),
+    }
+    renewal = r
   }
-  return renewal.done
+  return renewal!.done
+}
+
+// One recovery stream for the whole page (mediaRecovery.ts): every media
+// answer is noted here, a transient failure arms one probe, and a failure card
+// heals once when the generation moves on.
+export const mediaRecovery = createMediaRecovery({
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
+})
+if (typeof window !== 'undefined') {
+  // Back online: ask now rather than at the probe's next step.
+  window.addEventListener('online', () => mediaRecovery.nudge())
+}
+
+// The probe: the same request, with whatever token is current, its body
+// discarded. It reports only the status the gate answered.
+function probeOf(client: MatrixClient, url: string) {
+  return () =>
+    mediaLimiter.run(async () => {
+      const token = client.getAccessToken()
+      if (!token) return null
+      try {
+        const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+        await resp.body?.cancel().catch(() => {})
+        return resp.status
+      } catch {
+        return null
+      }
+    })
+}
+
+// The one request both paths make: the token as a Bearer; on a refusal, one
+// renewal (shared by the burst) and one retry, only when the renewal produced
+// a NEW token -- an unchanged token means the refusal was a real one. The
+// final answer, or the lack of one, goes to the recovery stream.
+async function fetchWithRenewal(client: MatrixClient, url: string, token: string): Promise<Response> {
+  let resp: Response
+  try {
+    resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (resp.status === 401 || resp.status === 403) {
+      await renewOnce(client, token)
+      const fresh = client.getAccessToken()
+      if (fresh && fresh !== token) {
+        resp = await fetch(url, { headers: { Authorization: `Bearer ${fresh}` } })
+      }
+    }
+  } catch (err) {
+    mediaRecovery.noteAnswer(null, probeOf(client, url))
+    throw err
+  }
+  mediaRecovery.noteAnswer(resp.status, probeOf(client, url))
+  return resp
 }
 
 // Fetch an mxc with the client's token and return an object URL for the bytes.
@@ -237,16 +303,7 @@ export async function fetchMediaSrc(
   let pending = inFlight.get(key)
   if (!pending) {
     pending = mediaLimiter.run(async () => {
-      let resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      if (resp.status === 401 || resp.status === 403) {
-        // One refresh, then one retry -- only when the refresh produced a NEW
-        // token. An unchanged token means the refusal was a real one.
-        await renewOnce(client, token)
-        const fresh = client.getAccessToken()
-        if (fresh && fresh !== token) {
-          resp = await fetch(url, { headers: { Authorization: `Bearer ${fresh}` } })
-        }
-      }
+      const resp = await fetchWithRenewal(client, url, token)
       if (!resp.ok) {
         // Keep the body. Discarding it is why a media failure could only ever
         // be diagnosed from the browser's network tab.
@@ -316,7 +373,9 @@ export async function fetchEncryptedMediaSrc(
   if (!token) throw new Error('no access token available for media fetch')
 
   return mediaLimiter.run(async () => {
-    const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    // The same renewal on a refusal as a plain picture: an encrypted one in a
+    // DM is refused by a dead token just the same, and had no renewal at all.
+    const resp = await fetchWithRenewal(client, url, token)
     if (!resp.ok) {
       const detail = await resp.text().catch(() => '')
       throw new MediaFetchError(resp.status, `encrypted media fetch failed (${resp.status}) :: ${detail.slice(0, 200)}`)

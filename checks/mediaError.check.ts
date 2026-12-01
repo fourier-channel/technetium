@@ -84,10 +84,10 @@ console.log('\n-- wiring, on source --')
   check('and no plain Error for an HTTP failure is left',
     !/throw new Error\([^)]*resp\.status/.test(media))
   const ai = code('src/ui/AuthedImage.tsx')
-  check('AuthedImage keeps the status of the failure', /setError\(\{ status: mediaErrorStatus\(err\) \}\)/.test(ai))
+  check('AuthedImage keeps the status of the failure', /setError\(\{ status: mediaErrorStatus\(err\), gen: mediaRecovery\.generation\(\) \}\)/.test(ai))
   check('and draws the card in the picture\'s box, with a retry',
     /<MediaErrorCard status=\{error\.status\} box=\{box\} onRetry=\{\(\) => setAttempt\(\(n\) => n \+ 1\)\} \/>/.test(ai))
-  check('a retry is a new fetch', /\[client, mxc, file, mimetype, width, roomId, near, version, attempt\]/.test(ai))
+  check('a retry is a new fetch', /\[client, mxc, file, mimetype, width, roomId, near, version, attempt, failureScope\]/.test(ai))
   check('the avatar fallback still wins', /if \(fallback !== undefined\) return <>\{fallback\}<\/>/.test(ai))
   const lb = code('src/ui/Lightbox.tsx')
   check('the lightbox reports the failure and keeps its status',

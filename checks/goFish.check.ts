@@ -166,7 +166,8 @@ console.log('\n-- the inline sites now go through goFish.ts --')
   check('AuthedImage has no inline backoff left', !/\*\* attemptsRef|retryTick|attemptsRef|MEDIA_MAX_RETRIES/.test(ai))
   // boo.52: the fallback is now the error card, which reads the status.
   check('AuthedImage gives up by reporting once and showing the error card',
-    /\(err\) => \{\s*reportIgnored\(failureScope, err\)\s*setError\(\{ status: mediaErrorStatus\(err\) \}\)\s*\}/.test(ai))
+    // tc-media-retry: the card also records the recovery generation it failed at.
+    /\(err\) => \{\s*reportIgnored\(failureScope, err\)\s*setError\(\{ status: mediaErrorStatus\(err\), gen: mediaRecovery\.generation\(\) \}\)\s*\}/.test(ai))
   check('AuthedImage cancels the run in its cleanup', /run\.cancel\(\)/.test(ai))
   const app = code('src/App.tsx')
   check('openRoomById goes through withRetry', /const openRoomById[\s\S]{0,400}withRetry\(/.test(app))
