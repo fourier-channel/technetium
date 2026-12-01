@@ -82,6 +82,15 @@ export function Sidebar({
         ref={navScrollRef}
         className="tc-scroll"
         style={{
+          // The scroller is the containing block of everything in the list
+          // (tc.157). Without it, an absolutely positioned element in the tree
+          // -- the room list's visually hidden live region, at the very end --
+          // took the panel above as its box, sat below the last room outside
+          // this scroller's clip, and in Chromium stretched the whole page by
+          // the list's height, so the window scrolled into empty space once
+          // the full list loaded. Held by checks/roomListContained.check.ts
+          // and tools/visual/longlist.mjs.
+          position: 'relative',
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',

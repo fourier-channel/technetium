@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- tc.157: mounts the REAL Sidebar (and through it the real NavTree) in the
+     app's own screen shell, over a fake space that grows from 5 rooms to 300
+     the way the full room list arrives after the first answer. Then asks the
+     window to scroll to the bottom and reports window.scrollY, the document's
+     scrollHeight and innerHeight: a long list must scroll inside its own pane
+     and never stretch the page. Served by a dev server;
+     tools/visual/longlist.mjs drives it in Playwright Chromium and Firefox.
+     Proves the layout in that engine for this tree; nothing against a live
+     homeserver. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: var(--cpd-color-bg-canvas-default, #1b1a17); }</style>
+</head>
+<body>
+<div id="root"></div>
+<pre id="result" hidden>running</pre>
+<script type="module" src="./longlist-react.tsx"></script>
+</body>
+</html>
