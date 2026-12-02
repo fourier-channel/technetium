@@ -208,7 +208,7 @@ export function NavTree({
                 height: 6,
                 borderRadius: '50%',
                 background: 'var(--cpd-color-bg-accent-rest, #3390ff)',
-                animation: reduced ? undefined : 'navStaleDot 1s ease-in-out infinite',
+                animation: reduced ? undefined : 'navStaleDot 1s ease-in-out 3',
               }}
             />
             Syncing your rooms{'…'}
@@ -217,14 +217,16 @@ export function NavTree({
       </div>
       <style>{`
         @keyframes navStalePulse { 0%,100% { opacity: 0.5; } 50% { opacity: 0.62; } }
-        @keyframes navStaleDot { 0%,100% { opacity: 0.35; } 50% { opacity: 1; } }
+        @keyframes navStaleDot { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
         @keyframes navJoinRipple {
           0%   { background: var(--cpd-color-bg-action-primary-rest); }
           100% { background: transparent; }
         }
         .nav-join-ripple { animation: navJoinRipple 900ms ease-out 1; }
         /* Toggle pills (animations sine wave / sound speaker): glow on, dim off;
-           the animations wave flows on hover while on, to show what it does. */
+           the animations wave flows on hover while on, to show what it does --
+           three periods, then still. One period is exactly one wavelength, so
+           the end is the same picture as the start. */
         .tc-pill {
           display: inline-flex; align-items: center; justify-content: center;
           height: 24px; min-width: 36px; padding: 0 9px; border-radius: 999px;
@@ -240,7 +242,7 @@ export function NavTree({
         }
         .tc-wave { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
         @keyframes tcWaveFlow { from { transform: translateX(0); } to { transform: translateX(-12px); } }
-        .tc-pill-on:hover .tc-wave { animation: tcWaveFlow 0.9s linear infinite; }
+        .tc-pill-on:hover .tc-wave { animation: tcWaveFlow 0.9s linear 3; }
         /* Staged descent: each row drops in, delayed by its depth (--stage). */
         @keyframes navStageIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
         .nav-stage { animation: navStageIn 420ms ease-out var(--stage, 0ms) both; }
@@ -300,12 +302,11 @@ export function NavTree({
           background: radial-gradient(circle, rgba(212,196,160,0.55) 0%, rgba(212,196,160,0.16) 45%, transparent 70%);
           animation: epiPoof 520ms ease-out calc(2020ms + var(--stage, 0ms)) forwards;
         }
-        /* The travelling bright band. Only OPACITY moves: the bright glyph is a
-           second copy stacked on the dim one, and it fades in and out. It used
-           to animate color and text-shadow, which are paint properties running
-           forever on every letter of every pinging room name -- the shape of
-           the incident in infinite-animations-cost-a-core, and enforced now by
-           checks/cssAnimations.check.ts. */
+        /* The travelling bright band. It walks across a pinging room's name
+           three times when the ping arrives, then the name rests in its
+           orange (Developer, 2026-12-02: no infinite animations). Only OPACITY
+           moves: the bright glyph is a second copy stacked on the dim one, and
+           it fades in and out, so no letter repaints colour or text-shadow. */
         @keyframes roomLetterPulse { 0%, 40%, 60%, 100% { opacity: 0; } 50% { opacity: 1; } }
         .room-pulse-letter {
           position: relative;
@@ -320,9 +321,9 @@ export function NavTree({
           color: var(--tc-unread-bright);
           text-shadow: 0 0 8px rgba(255,190,120,0.85), 0 0 2px rgba(255,150,40,0.6);
           opacity: 0;
-          animation: roomLetterPulse 1600ms linear infinite;
+          animation: roomLetterPulse 1600ms linear 3;
         }
-        /* Reduced motion stops both loops where they stand. The pulse is not
+        /* Reduced motion stops both where they stand. The pulse is not
            even rendered under reduce (RoomName draws it only when animate),
            but a rule that only works because of a React decision elsewhere is
            one refactor from being wrong (checks/reducedMotionAudit.check.ts). */
@@ -1018,7 +1019,8 @@ function RoomName({
 
   if (ping && animate) {
     // Letter-by-letter traveling pulse: each glyph shares one keyframe, staggered
-    // by its index so a bright band walks across the name at a moderate pace.
+    // by its index so a bright band walks across the name at a moderate pace,
+    // three times, then rests.
     const chars = [...label]
     return (
       <span style={{ ...ROOM_NAME_ROW, fontWeight: 600 }}>
@@ -1031,7 +1033,7 @@ function RoomName({
                 className="room-pulse-letter"
                 // The bright copy is drawn by a pseudo-element reading this
                 // attribute, so the travelling band can be an opacity animation
-                // rather than an infinite repaint of colour and text-shadow.
+                // rather than a repaint of colour and text-shadow.
                 data-ch={ch === ' ' ? '\u00a0' : ch}
                 style={{ animationDelay: `${i * 90}ms` }}
               >

@@ -110,8 +110,8 @@ export function UserLine({
         <span
           className={pulse ? 'tc-honor tc-honor-pulse' : 'tc-honor'}
           // The pulsing copy is a pseudo-element reading this attribute, so the
-          // pulse animates OPACITY and never repaints colour -- the standing
-          // rule after one infinite box-shadow idled a core at 45%.
+          // pulse animates OPACITY and never repaints colour. It runs three
+          // times and rests (index.css, .tc-honor-pulse).
           data-glyph={honorific}
           style={{
             width: `calc(var(--mod-userline-honor-w) * ${scale})`,

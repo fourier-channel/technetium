@@ -75,10 +75,9 @@
 
 /* --- Send ----------------------------------------------------------------- */
 /* GREEN, and it GLOWS -- but the glow is STATIC paint, not an animation.
-   An infinite animation here would idle a core for nothing; the standing rule
-   is that an infinite animation may touch transform and opacity only, and a
-   box-shadow is exactly what that rule was written about. Painted once, it
-   costs nothing and still reads as lit. */
+   A box-shadow animation would repaint on every frame it ran, and an
+   animation that never ends is ruled out altogether (Developer, 2026-12-02).
+   Painted once, it costs nothing and still reads as lit. */
 .tc-composer-send {
   height: var(--tc-composer-h);
   background: color-mix(in srgb, var(--mod-ok-fg) 22%, var(--mod-surface-2));

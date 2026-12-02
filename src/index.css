@@ -3124,17 +3124,21 @@ code {
 .tc-ticker--collapsed .tc-ticker-toggle { position: static; transform: none; }
 
 /* DM strip: the waiting pulse. The inline static ring is the reduced-motion
-   base; this animates it. Ping pulses faster and hotter.
+   base; this animates it. Ping pulses faster.
+   It pulses three times when the DM becomes unread, and again when it becomes
+   a ping, then rests fully lit for as long as the state lasts (Developer,
+   2026-12-02: no infinite animations). Ping is its own keyframes name so that
+   the change of state restarts the pulse; a changed duration alone would not.
    The glow is a STATIC box-shadow on a pseudo-element and only its OPACITY
-   moves. It used to animate the box-shadow itself, on an element that is lit
-   for as long as a DM sits unread -- which is the exact shape of the incident
-   in infinite-animations-cost-a-core: a paint property, animated forever,
-   costing a style recalc and a repaint on the main thread every frame, and
-   invisible on a quiet day because nothing was unread. The same halo measured
-   at a ninth of the cost drawn this way. */
+   moves: a paint property animated here would be main-thread work on every
+   frame of the pulse. */
 @keyframes tcDmPulse {
-  0%, 100% { opacity: 0.35; }
-  50%      { opacity: 1; }
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+@keyframes tcDmPing {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
 }
 .tc-dm-waiting { position: relative; }
 .tc-dm-waiting::after {
@@ -3147,9 +3151,9 @@ code {
   border-radius: inherit;
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--tc-unread), 0 0 16px 4px rgba(255, 150, 40, 0.8);
-  animation: tcDmPulse 1.7s ease-in-out infinite;
+  animation: tcDmPulse 1.7s ease-in-out 3;
 }
-.tc-dm-waiting--ping::after { animation-duration: 1s; }
+.tc-dm-waiting--ping::after { animation: tcDmPing 1s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) {
   .tc-dm-waiting::after { animation: none; opacity: 1; }
 }
@@ -4592,10 +4596,9 @@ code {
    easings do not overshoot, and the most a shape reaches past its box is the
    row's --tc-clear (checks/bubbleShape.check.ts).
 
-   Every animation here is FINITE and one-shot, which is the whole of why it is
-   allowed to touch box-shadow at all. The org rule from
-   infinite-animations-cost-a-core is that an INFINITE animation may touch
-   transform and opacity and nothing else.
+   Every animation here is FINITE and one-shot, which is why it may touch
+   box-shadow at all: its cost ends with it. No animation runs forever
+   (Developer, 2026-12-02).
    --------------------------------------------------------------------------- */
 .tc-bubble-ink {
   position: relative;
@@ -4736,11 +4739,11 @@ code {
    side by side in one expression and cannot drift apart. What is here is the
    part CSS has to own: the honorific's pulse, and the panel's display switch.
 
-   THE PULSE IS OPACITY ONLY, on a second copy of the glyph drawn by a
-   pseudo-element. Animating the glyph's own colour would be an infinite paint
-   animation on every online moderator in the list -- the exact shape of
-   infinite-animations-cost-a-core, and checks/cssAnimations.check.ts now fails
-   a build that tries it. Dimming the glyph itself was the other obvious
+   THE PULSE brightens the glyph three times when it appears, then rests
+   steady (Developer, 2026-12-02: no infinite animations). It is OPACITY ONLY,
+   on a second copy of the glyph drawn by a pseudo-element: animating the
+   glyph's own colour would repaint every online moderator in the list on
+   every frame of the pulse. Dimming the glyph itself was the other obvious
    version and it reads as fading rather than as a pulse; a bright copy fading
    IN over a steady one reads as the glyph brightening.
    --------------------------------------------------------------------------- */
@@ -4760,7 +4763,7 @@ code {
   /* A static halo. Only the opacity below moves. */
   text-shadow: 0 0 7px currentColor, 0 0 2px currentColor;
   opacity: 0;
-  animation: tcHonorPulse 2600ms ease-in-out infinite;
+  animation: tcHonorPulse 2600ms ease-in-out 3;
 }
 @keyframes tcHonorPulse {
   0%, 100% { opacity: 0; }

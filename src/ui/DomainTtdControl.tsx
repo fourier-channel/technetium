@@ -95,7 +95,8 @@ export function DomainTtdControl({ ttd, onChange }: { ttd: number; onChange: (n:
             }}
           />
           {draft === '' && (
-            // Blinking `#` cursor shown over the empty field.
+            // A `#` cursor over the empty field: it blinks five times, then
+            // stays shown (no infinite animations, 2026-12-02).
             <span
               style={{
                 position: 'absolute',
@@ -105,7 +106,7 @@ export function DomainTtdControl({ ttd, onChange }: { ttd: number; onChange: (n:
                 pointerEvents: 'none',
                 fontWeight: 700,
                 color: 'var(--cpd-color-text-secondary)',
-                animation: reduced ? undefined : 'domainTtdBlink 1s step-end infinite',
+                animation: reduced ? undefined : 'domainTtdBlink 1s step-end 5',
               }}
             >
               #

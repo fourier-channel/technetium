@@ -1,22 +1,30 @@
-// An INFINITE animation may touch transform and opacity, and nothing else.
+// No animation runs forever (Developer, 2026-12-02). A motion plays a fixed
+// count when its state appears and then rests showing that state.
 //
-// Org rule, paid for in fourier-sampling and recorded as
-// infinite-animations-cost-a-core: its curation surface idled at 45% of a core
-// per open tab -- a full style recalc and a layout on EVERY frame -- and the
-// whole of it was one `infinite` animation of box-shadow on the health lamps.
-// box-shadow is a paint property: it cannot be composited, so every frame is
-// main-thread work for as long as the page is open. The same halo drawn as a
-// static box-shadow on a pseudo-element whose OPACITY animates measured 5%.
+// Why: an infinite animation costs CPU for as long as the page is open, and
+// the costly states are the rare ones, so nobody measures them. fourier-sampling's
+// curation surface idled at 45% of a core per tab on one infinite box-shadow
+// lamp (memory infinite-animations-cost-a-core); chanbooru measured one hyped
+// tag pill under a resting pointer at 31% of a core in Firefox, and its page
+// fell to about 1% once every motion ended. Even an opacity-only loop costs a
+// core at idle in Firefox; only an end reaches zero.
 //
-// transform and opacity are the two properties a compositor can run without
-// touching layout or paint. A FINITE animation may animate anything, because
-// its cost is bounded by its duration -- which is why the bubble animators are
-// allowed to move clip-path and background.
+// What this check enforces, read from the sources whether or not anything is on
+// screen:
+//   1. no `infinite` anywhere except the named entries below;
+//   2. every motion ruled to end is still WORN somewhere with a count, so a
+//      name nobody uses does not pass trivially;
+//   3. what is still infinite touches transform and opacity only, the two
+//      properties a compositor runs without layout or paint. A finite
+//      animation may animate anything: its cost ends with it.
 //
-// Why a check and not a habit: the sampling incident hid for months because the
-// animation only ran while a lamp was RED. The expensive state is the rare one,
-// so nobody measures it, and a census of what is animating on a good day finds
-// nothing. Reading the stylesheet finds it whether or not it is on screen.
+// The named entries, and the rule that keeps them honest: each must still be
+// infinite, or it FAILS and is deleted, so the list cannot outlive what it
+// names.
+//   EXEMPT  bounded by something other than the page being open; the entry
+//           says by what.
+//   HELD    still infinite only until the Developer rules on it (loaders: a
+//           finite loader stops while still loading). Not exemptions.
 //
 // The scanner -- which sources, which keyframes, which lines run forever -- is
 // checks/_cssAnim.ts, shared with reducedMotionAudit.check.ts.
@@ -31,13 +39,10 @@ const check = (name: string, cond: boolean, extra?: unknown) => {
 // The two a compositor can run on its own.
 const COMPOSITABLE = new Set(['transform', 'opacity'])
 
-// The named deviations, each with the reason it is one.
-//
-// An allowlist weakens a rule unless it is itself checked, so this one is: an
-// entry that no longer corresponds to a real violation FAILS, which is what
-// stops the list outliving the thing it excuses. The bar for adding an entry is
-// not "this was hard to fix" -- it is that the animation's exposure is bounded
-// by something other than the page being open, and the entry says by what.
+// Exempt from both rules: still infinite AND not compositable. The bar for an
+// entry is not "this was hard to fix" -- it is that the animation's exposure is
+// bounded by something other than the page being open, and the entry says by
+// what.
 const EXEMPT: Record<string, string> = {
   'uitransform-ants':
     'Marching ants on a selection outline: stroke-dashoffset is the only way to '
@@ -46,6 +51,23 @@ const EXEMPT: Record<string, string> = {
     + 'with something selected -- it does not exist on the ordinary surface, '
     + 'which is what the rule is about. One small SVG rect.',
 }
+
+// Infinite until the Developer rules on them (coordinator, 2026-12-02). They
+// must still touch transform and opacity only.
+const HELD: Record<string, string> = {
+  'tc-ticker-crawl': 'the ticker crawl: whether a ticker may stop is a Developer call',
+  tcBootSweep: 'loader: a finite loader stops while still loading',
+  tcMediaWait: 'loader: a picture still waiting would stop saying so',
+  bootBar: 'loader: the boot screen bar',
+  keysIndeterminate: 'loader: keys arriving',
+}
+
+// Ruled to end, each worn with a fixed count.
+const ENDS = [
+  'mod-sweep', 'mod-hype-move', 'mod-hype-spin', 'mod-hype-sparkle', 'mod-lamp-swirl',
+  'tcDmPulse', 'tcDmPing', 'tcHonorPulse', 'navStaleDot', 'roomLetterPulse', 'domainTtdBlink',
+  'tcWaveFlow',
+]
 
 const text = readSources('src')
 const files = [...text.keys()]
@@ -88,19 +110,26 @@ console.log('\n-- every infinite animation resolves to keyframes --')
   check('no unresolved `infinite` declaration', unresolved.length === 0, unresolved)
 }
 
+console.log('\n-- nothing runs forever but the named entries --')
+{
+  const stray = infinite.filter((u) => !EXEMPT[u.name] && !HELD[u.name])
+  check('every infinite animation is EXEMPT or HELD by name', stray.length === 0,
+    stray.map((u) => `${u.name} (${u.file}:${u.line}) -- give it a count`))
+  for (const name of Object.keys(HELD)) {
+    check(`HELD ${name} is still infinite (else delete the entry)`,
+      infinite.some((u) => u.name === name))
+  }
+}
+
 console.log('\n-- the motions ruled to end, end --')
 {
-  // Developer, 2026-12-02: no infinite animations; hype motion and the lamp
-  // swirl run a fixed count and stop. chanbooru measured a resting pointer
-  // keeping one hyped pill jiggling at 31% of a core in Firefox. Each name must
-  // still be WORN somewhere with a count -- a name nobody wears would pass the
-  // first half trivially.
-  const ENDS = ['mod-sweep', 'mod-hype-move', 'mod-hype-spin', 'mod-hype-sparkle', 'mod-lamp-swirl']
+  // A count in a stylesheet (`animation: name 1s ease 3;`) or in an inline
+  // style string (`'name 1s ease 3'`).
   for (const name of ENDS) {
     const forever = infinite.filter((u) => u.name === name)
+    const re = new RegExp(`(animation:\\s*|['"\`])${name}\\s[^;'"\`]*\\s\\d+(\\s+alternate)?\\s*[;'"\`]`)
     const counted = [...text].flatMap(([file, src]) => uncomment(src).split('\n')
-      .filter((l) => new RegExp(`animation:\\s*${name}\\s[^;]*\\s\\d+(\\s+alternate)?\\s*;`).test(l))
-      .map(() => file))
+      .filter((l) => re.test(l)).map(() => file))
     check(`${name} runs a fixed count and ends`, forever.length === 0 && counted.length > 0,
       { forever: forever.map((u) => `${u.file}:${u.line}`), countedIn: counted })
   }
