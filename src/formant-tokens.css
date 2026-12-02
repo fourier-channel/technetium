@@ -315,15 +315,15 @@
    *   none of them; a ring in the activity orange and a lift shadow; the
    *   border to --mod-raise-edge of the pill's own colour; and a sweep --
    *   a static gradient on a pseudo-element 220% wide, offset -60%, whose
-   *   TRANSFORM runs from -40% to +40% for as long as the pointer stays.
+   *   TRANSFORM runs from -40% to +40% and back once, then rests.
    *   A pill that is not painted by category also takes the slate ground
    *   and white ink; one that is (artist, character, copyright) keeps its
    *   colour, which is what was measured and is the right reading -- the
    *   identifying kinds stay identifiable while lifted.
    *
-   * The sweep is transform and opacity only, as the infinite-animation rule
-   * requires (see TAG HYPE below); background-position would repaint every
-   * frame. A consumer wears it on ::before, because a hyped pill already
+   * The sweep ENDS, like every motion here (see TAG HYPE below), and while it
+   * runs it is transform and opacity only; background-position would repaint
+   * every frame. A consumer wears it on ::before, because a hyped pill already
    * spends ::after on its sparkle. The ground is a cool slate on purpose: it
    * is the one place the vocabulary steps off the warm surfaces, and that
    * step is what reads as "this one, under your hand". */
@@ -421,10 +421,10 @@
    * one surface. Spectrum shares --mod-auto-fg by name: it IS the autotagger
    * the provenance orange has always meant. Hydra is the brand green.
    *
-   * THE SWIRL IS TRANSFORM-ONLY. A rotating conic gradient is a static paint
-   * turned on its own layer, which is the one kind of infinite animation this
-   * file permits (the lamp incident: an infinite box-shadow idled a core at
-   * 45%). Under prefers-reduced-motion it holds still as a half-and-half. */
+   * THE SWIRL TURNS ONCE AND RESTS as a half-and-half (no animation runs
+   * forever, see TAG HYPE below). It is transform-only: a rotating conic
+   * gradient is a static paint turned on its own layer. Under
+   * prefers-reduced-motion it does not turn at all. */
   --mod-lamp-spectrum:     var(--mod-auto-fg);
   --mod-lamp-hydra:        #3fa34d;
   --mod-lamp-manual:       #ffffff;
@@ -521,7 +521,7 @@
   --mod-hl-ring:        0 0 0 1px var(--mod-active-fg);
 
   /* Motion. Every one of these ENDS: a transition or a forwards animation,
-   * never an infinite one (an infinite animation costs a core at idle). A
+   * as every animation here does (see TAG HYPE below). A
    * control answers in 0.12s, a highlight settles in 0.15s, a diagram stroke
    * draws in 0.28s and each next stroke starts 28ms after the last, so a path
    * reads as travelled, in order. */
@@ -604,17 +604,22 @@
  * drifts exactly the way a hex does, and drift is the one thing this file
  * exists to prevent. A consumer still chooses WHICH element wears it.
  *
- * IT OBEYS THE INFINITE-ANIMATION RULE. Standing org rule, paid for once: an
- * infinite animation may touch TRANSFORM and OPACITY and nothing else. The
- * incident was `lamp-alarm`, an infinite box-shadow on a health lamp, measured
- * at 45.2% of a core with a style recalc and layout on every frame; box-shadow
- * is a paint property and cannot be composited. The fix that measured 5.1% for
- * the same look was a STATIC shadow on a pseudo-element whose opacity animates,
- * and that is the shape the sparkle below uses.
+ * NO ANIMATION RUNS FOREVER (Developer, 2026-12-02). A consumer wears every
+ * keyframe here with a fixed count, so the motion plays when its state appears
+ * and then rests showing the state; chanbooru and Technetium run the jiggle
+ * and sparkle four times, the spin three, the sweep there and back once, the
+ * lamp swirl once. Even an opacity-only loop costs a core at idle in Firefox:
+ * chanbooru measured one hyped pill under a resting pointer at 31% of a core,
+ * and about 1% once every motion had ended. Only an end reaches zero.
  *
- * So: no box-shadow, no filter, no background-position, no width. Transform for
- * the jitter and the bounce, opacity and transform for the sparkle. Both are
- * compositable, which is why this can run forever on a pill in a chat log.
+ * While it runs it stays compositable. The earlier incident was `lamp-alarm`,
+ * an infinite box-shadow on a health lamp, measured at 45.2% of a core with a
+ * style recalc and layout on every frame; box-shadow is a paint property and
+ * cannot be composited. The same look measured 5.1% as a STATIC shadow on a
+ * pseudo-element whose opacity animates, and that is the shape the sparkle
+ * below uses. So: no box-shadow, no filter, no background-position, no width.
+ * Transform for the jitter and the bounce, opacity and transform for the
+ * sparkle.
  *
  * ONE KEYFRAME FOR JITTER AND BOUNCE, not two animations. Two animations on one
  * element that both drive `transform` do not compose -- the later one wins and
@@ -635,7 +640,7 @@
    * around wildly on various axes, slowing back down to its 'dormant' state
    * of slightly jiggling when taken off mouseover." Three states, then:
    * dormant is mod-hype-move above; hovered is mod-hype-spin, a fast tumble
-   * on all three axes that runs for as long as the pointer stays; leaving is
+   * on all three axes that plays a fixed count under the pointer; leaving is
    * mod-hype-spin-down, one finite tumble that eases out and ENDS AT REST --
    * its last frame is the identity, so the jiggle takes over with no snap.
    * Each state sets `animation` wholesale: two animations on one element
@@ -703,7 +708,7 @@
   100% { transform: perspective(var(--mod-hype-depth)) rotateX(720deg) rotateY(720deg) rotateZ(0deg); }
 }
 
-/* MOTION IS A PREFERENCE, and an infinite one most of all. A surface that
+/* MOTION IS A PREFERENCE. A surface that
    honours prefers-reduced-motion inherits that here rather than remembering to
    write it -- the tag stays legible and simply stops moving. */
 @media (prefers-reduced-motion: reduce) {
