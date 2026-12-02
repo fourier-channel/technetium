@@ -4,7 +4,7 @@ import { fetchMediaSrc, parseMxc } from './media'
 import { isBooruMxc } from './booruRef'
 import { createLimiter } from './concurrency'
 import { reportIgnored } from './report'
-import { ensureBooruSession, renewOnReturn } from './booruSession'
+import { ensureBooruSession, recheckBooruSession, renewOnReturn } from './booruSession'
 import {
   applyBlocklistEdit,
   applyBlocklistRead,
@@ -427,6 +427,25 @@ async function withBooruSession<T>(run: () => Promise<T>): Promise<T> {
   return run()
 }
 
+/**
+ * One read of a post's tags, through the session -- and a plain not-found
+ * asked about once (2026-12-02). The sidecar is not a door the booru opens
+ * to a signed-out reader, so a reader whose gate cookie has died under the
+ * exchange memo is answered with the members-only not-found, which reads
+ * exactly like "no such post": the picture showed no tags and nothing said
+ * why. So a plain not-found asks the booru whether this browser is still
+ * signed in (recheckBooruSession: shared, and answered from the last "linked"
+ * for a few seconds, so a screen of pictures costs one ask). If the cookie
+ * had died it is replaced once and the post read once more; if it is still
+ * linked, the not-found was the answer.
+ */
+async function readBooruPool(postId: number): ReturnType<typeof fetchBooruPool> {
+  const live = await withBooruSession(() => fetchBooruPool(postId))
+  if (live !== null) return live
+  const reach = await recheckBooruSession(fetchClient?.getAccessToken() ?? null)
+  return reach === 'recovered' ? withBooruSession(() => fetchBooruPool(postId)) : null
+}
+
 export function refreshBooruTags(mediaId: string, force = false): void {
   const postId = sets.get(mediaId)?.postId
   if (postId === undefined) return
@@ -452,7 +471,7 @@ export function refreshBooruTags(mediaId: string, force = false): void {
       // It also narrows what this client holds: the tag_string here is the
       // union of the buckets the VIEWER may see, where /posts/:id.json hands
       // out the denormalised one, private creator tags included.
-      withBooruSession(() => fetchBooruPool(postId)),
+      readBooruPool(postId),
     )
     .then((live) => {
       if (!live) return
@@ -578,7 +597,7 @@ export async function editBooruTags(mediaId: string, edit: TagEdit): Promise<voi
   // never seen the server, so read once -- and only in that case.
   let seen = before.tagString
   if (seen === undefined) {
-    const live = await booruLimiter.run(() => withBooruSession(() => fetchBooruPool(postId)))
+    const live = await booruLimiter.run(() => readBooruPool(postId))
     if (live === WITHHELD || live === JAILED) {
       if (live === JAILED) jail(mediaId)
       else withhold(mediaId)

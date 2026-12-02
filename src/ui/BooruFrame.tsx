@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
-import { ensureBooruSession } from '../client/booruSession'
+import { ensureBooruSession, recheckBooruSession, renewOnReturn } from '../client/booruSession'
 import { rereadBlocklist, rereadOnScreen } from '../client/useMediaTags'
 
 // The dead space, filled. Before a room is picked the main pane used to say
@@ -32,19 +32,63 @@ export function BooruFrame() {
   const [session, setSession] = useState<SessionState>('pending')
   const [generation, setGeneration] = useState(0)
   const awaitingReturn = useRef(false)
+  // Whether the sign-in offer is up, for the handlers below (G-tc01: read in
+  // handlers, never in render).
+  const offered = useRef(false)
+  const show = useCallback((s: SessionState) => {
+    offered.current = s === 'failed'
+    setSession(s)
+  }, [])
 
   // Zero-click (operator ruling 2026-09-06): trade the Matrix token for the
   // booru's cookie BEFORE the frame loads, so its first load is signed in.
   // The exchange settles asynchronously, so no setState runs in the effect
   // body itself (G-tc01); the frame waits for the answer either way, and
   // the sign-in button is only offered when the exchange was refused.
+  //
+  // An exchange that answered "ok" once is remembered per token, and the
+  // cookie it set can die under that memo (the gate's sessions do not survive
+  // its restart). So before the frame's first load, ask the booru whether the
+  // cookie still resolves; if not, forget the memo and exchange once more
+  // (booruSession.ts, recheckBooruSession), and only then load the frame.
   useEffect(() => {
     let cancelled = false
-    ensureBooruSession(client?.getAccessToken() ?? null).then((ok) => {
-      if (!cancelled) setSession(ok ? 'ok' : 'failed')
-    })
+    const token = client?.getAccessToken() ?? null
+    ensureBooruSession(token)
+      .then(async (ok): Promise<SessionState> => {
+        if (!ok) return 'failed'
+        const reach = await recheckBooruSession(token)
+        // 'unknown': the booru could not be asked; the exchange said yes.
+        return reach === 'refused' ? 'failed' : 'ok'
+      })
+      .then((s) => { if (!cancelled) show(s) })
     return () => { cancelled = true }
-  }, [client])
+  }, [client, show])
+
+  // The same question after the frame has loaded: every page the reader opens
+  // in it fires the frame's load, and returning to this tab after a minute
+  // away asks too. A cookie that died since (the booru answers a signed-out
+  // reader with its members-only not-found page) is replaced ONCE, and the
+  // frame reloads signed in; a second refusal in the same episode shows the
+  // sign-in offer instead of trying again. An offer still up when the answer
+  // turns to linked (the reader signed in elsewhere, or the token refresh
+  // re-exchanged first) is taken down and the frame reloaded, because what
+  // it shows was drawn for a reader the booru did not know.
+  const recheck = useCallback((): Promise<void> => {
+    return recheckBooruSession(client?.getAccessToken() ?? null).then((reach) => {
+      if (reach === 'recovered' || (reach === 'linked' && offered.current)) {
+        show('ok')
+        setGeneration((g) => g + 1)
+      } else if (reach === 'refused') {
+        show('failed')
+      } else if (reach === 'unknown') {
+        // G-tc05: nothing was decided, and the next load asks again.
+        console.warn('[booru] could not ask the booru whether its session is still yours')
+      }
+    })
+  }, [client, show])
+
+  useEffect(() => renewOnReturn(recheck), [recheck])
 
   // The blocklist is edited in this frame, and opening a room unmounts it:
   // read the list again on the way out, so a tag blocked here is gone from
@@ -93,6 +137,7 @@ export function BooruFrame() {
           allow="fullscreen"
           referrerPolicy="strict-origin-when-cross-origin"
           data-session={session}
+          onLoad={() => { void recheck() }}
         />
       )}
     </div>

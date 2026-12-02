@@ -18,7 +18,7 @@ import { planSessionEnd, type SessionEndReason } from './sessionEnd'
 import { executePurge } from './browserPurge'
 import { clearOidcState, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
 import { booruCsrfToken, resetBooruCsrf } from './booruCsrf'
-import { renewOnReturn, resetBooruSession } from './booruSession'
+import { renewOnReturn, resetBooruRecovery, resetBooruSession } from './booruSession'
 import { BOORU_ORIGIN } from './booruUrl'
 import { DEVICE_LOCK_CHANNEL, acquireDeviceLock, deviceLockName, type LockManagerLike } from './deviceLock'
 import { compareDevice, ForeignTokensError } from './sessionIdentity'
@@ -468,6 +468,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         // Whatever the servers said, the memos are of a session that is gone:
         // the next login exchanges and fetches its booru token afresh.
         resetBooruSession()
+        resetBooruRecovery()
         resetBooruCsrf()
         setSignOut({ phase: 'done', failures })
         return failures

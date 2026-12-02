@@ -198,7 +198,7 @@ console.log('== the teardown, read from source')
     body.indexOf("setStatus('awaiting_login')") < body.indexOf('signOutServerSide(creds'))
   check('the server half runs only when the plan says so', /if \(!plan\.signOutServerSide\) return Promise\.resolve\(\[\]\)/.test(body))
   check('mx_oidc_ state is cleared from session storage when the plan says so', /if \(plan\.clearOidcState\)[\s\S]*clearOidcState\(window\.sessionStorage\)/.test(body))
-  check('the booru memos are dropped after it, whatever happened', /resetBooruSession\(\)\s*\n\s*resetBooruCsrf\(\)/.test(body))
+  check('the booru memos are dropped after it, whatever happened', /resetBooruSession\(\)\s*\n\s*resetBooruRecovery\(\)\s*\n\s*resetBooruCsrf\(\)/.test(body))
   const purge = ctx.slice(ctx.indexOf('const purge = async'), ctx.indexOf('// The server has rejected'))
   check('purge WAITS for the server half before purging and reloading (a reload cancels it)',
     /const serverFailures = await endSession\('purge'\)/.test(purge) && purge.indexOf('await endSession') < purge.indexOf('executePurge('))
