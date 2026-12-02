@@ -3836,6 +3836,24 @@ code {
 .tc-pulltab[data-open='true'][data-pull='down'], .tc-pulltab[data-open='true'][data-pull='up'] { height: 20px; }
 .tc-pulltab[data-open='true'][data-pull='left'], .tc-pulltab[data-open='true'][data-pull='right'] { width: 20px; }
 .tc-pulltab:hover { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--tc-pulltab-ink) 55%, transparent); }
+/* A phone's chat sits between its side tabs, never under them (Developer,
+   2026-12-02: the tabs covered the booru's own arrows): the gutter is the
+   closed sideways tab's width, here and under a coarse pointer below. With
+   the tabs turned off, a strip to start a swipe from, since the booru's frame
+   keeps every gesture that starts on it. checks/panelSwipe compares these. */
+.tc-main[data-gutter='tabs'] { margin-inline: 16px; }
+.tc-main[data-gutter='swipe'] { margin-inline: 12px; }
+/* Swipe between a phone's panels (ui/panelSwipe.ts): the browser keeps
+   vertical pan and pinch zoom, and a sideways move comes to the page. On the
+   shell and every element in it, because a vertical scroller is where the
+   browser decides a touch and would otherwise take the sideways move as its
+   own. A sideways scroller, and all inside it, is handed its own pan back:
+   the browser reads touch-action only from the finger up to the nearest box
+   that can scroll, so that box decides. Zero specificity, so
+   any element's own touch-action (a divider's none) still wins. */
+:where([data-swipe='on'], [data-swipe='on'] *) { touch-action: pan-y pinch-zoom; }
+:where([data-swipe='on']) :is(pre, .tc-qq-roots, [data-swipe='off']),
+:where([data-swipe='on']) :is(pre, .tc-qq-roots, [data-swipe='off']) * { touch-action: auto; }
 /* TOUCH (threadStrip.ts PULLTAB_TOUCH_*; operator, 2026-10-10): the sideways
    tabs drawn deeper, and every tab's press area 44px deep, reaching into the
    screen the way it pulls and 6px past each end -- a ::before, so nothing
@@ -3843,6 +3861,7 @@ code {
 @media (pointer: coarse) {
   .tc-pulltab[data-pull='left'], .tc-pulltab[data-pull='right'] { width: 24px; }
   .tc-pulltab[data-open='true'][data-pull='left'], .tc-pulltab[data-open='true'][data-pull='right'] { width: 28px; }
+  .tc-main[data-gutter='tabs'] { margin-inline: 24px; }
   .tc-pulltab::before { content: ''; position: absolute; }
   .tc-pulltab[data-pull='right']::before { left: 0; top: -6px; bottom: -6px; width: 44px; }
   .tc-pulltab[data-pull='left']::before { right: 0; top: -6px; bottom: -6px; width: 44px; }
@@ -5677,6 +5696,9 @@ select.tc-input { padding-right: 4px; }
 .tc-io-mode:focus-visible { outline: 2px solid var(--mod-accent); outline-offset: 1px; }
 .tc-io-bubbles { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .tc-io-bubbles legend { padding: 0; }
+.tc-io-phone { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.tc-io-phone legend { padding: 0; }
+.tc-io-check:has(input:disabled) { cursor: default; }
 .tc-io-bubbles:disabled > :not(legend):not(.tc-settings-note) { opacity: 0.45; }
 .tc-io-check { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
 .tc-io-check .tc-settings-note { display: inline; margin: 0; }

@@ -10,6 +10,7 @@ import {
   TONE_LABEL,
   clampSpacing,
   normalizeHex,
+  phoneNav,
   samePrefs,
   type ChatMode,
 } from '../client/interfacePrefs'
@@ -28,6 +29,7 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
   const { prefs, update } = useInterfacePrefs(client)
   const bubbles = prefs.mode === 'bubbles'
   const atDefaults = samePrefs(prefs, DEFAULT_PREFS)
+  const nav = phoneNav(prefs)
 
   return (
     <div className="tc-io">
@@ -130,6 +132,45 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
             {prefs.spacing}px{prefs.spacing === SPACING_DEFAULT ? ' (default)' : ''}
           </output>
         </div>
+      </fieldset>
+
+      <fieldset className="tc-io-phone">
+        <legend className="tc-settings-head">Phone navigation</legend>
+        <p className="tc-settings-note">
+          On a screen that shows one panel at a time: how you move between the rooms, the chat and the members. At least one stays on.
+        </p>
+        <label className="tc-io-check">
+          <input
+            id="tc-io-swipe"
+            type="checkbox"
+            checked={nav.swipe}
+            disabled={nav.swipe && !nav.tabs}
+            onChange={(e) => {
+              const swipe = e.target.checked
+              update((p) => ({ ...p, swipe, panelTabs: swipe ? p.panelTabs : true }))
+            }}
+          />
+          <span>
+            Swipe between panels
+            <span className="tc-settings-note"> -- slide a finger sideways to bring in the next panel.</span>
+          </span>
+        </label>
+        <label className="tc-io-check">
+          <input
+            id="tc-io-tabs"
+            type="checkbox"
+            checked={nav.tabs}
+            disabled={nav.tabs && !nav.swipe}
+            onChange={(e) => {
+              const panelTabs = e.target.checked
+              update((p) => ({ ...p, panelTabs, swipe: panelTabs ? p.swipe : true }))
+            }}
+          />
+          <span>
+            Tabs on the panel edges
+            <span className="tc-settings-note"> -- the small tabs at the sides of the screen. Wider screens always show them.</span>
+          </span>
+        </label>
       </fieldset>
 
       <div className="tc-io-reset">

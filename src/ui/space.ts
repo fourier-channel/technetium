@@ -705,26 +705,85 @@ export function dismiss(s: Space, id: PanelId, mode: OverflowMode = DEFAULT_OVER
   return n
 }
 
-// The room list and the member list come back the way the reflow took them
-// (operator, 2026-09-29: on a phone "user list, room list, nothing shows").
-// A one-slot screen presents them as the one panel up. A wider screen that
-// shed them first tries to carve their old place out of the chat; if that
-// does not fit -- the reason reflow shed them -- they are presented alone
+// The room list and the member list run the full height of the screen at
+// its two sides; everything between them is the middle (the chat, and
+// whatever is stacked over it or opened beside it).
+//
+// Collapsed on a desktop (Developer, 2026-12-02), a side list's width goes to
+// EVERY panel along its inner edge, so the chat widens into the freed space
+// and nothing else moves (memory no-forced-reflow-law). closePanel cannot do
+// this whenever the middle is divided -- a DM open over the chat, say -- since
+// it needs one neighbour sharing the whole edge, and it leaves the list open.
+export function collapseSide(s: Space, id: 'sidebar' | 'members'): Space {
+  const l = s.leaves[id]
+  if (!l.open) return s
+  const n = clone(s)
+  const t = n.leaves[id]
+  const inner = id === 'sidebar' ? t.x1 : t.x0
+  const along = openLeaves(n).filter((nb) => nb.id !== id && near(id === 'sidebar' ? nb.x0 : nb.x1, inner) && nb.y1 > t.y0 + EPS && nb.y0 < t.y1 - EPS)
+  if (along.length === 0) return s
+  for (const nb of along) {
+    if (id === 'sidebar') nb.x0 = t.x0
+    else nb.x1 = t.x1
+  }
+  t.open = false
+  return validTiling(n) && feasible(n) ? n : s
+}
+
+// Expanded again: at the width it was collapsed at, which the closed leaf
+// still holds, taken back from every panel along the edge it gave it to.
+// Refused -- the caller then tries something smaller -- when that would put
+// anything under its minimum.
+export function expandSide(s: Space, id: 'sidebar' | 'members', width: number): Space {
+  if (s.leaves[id].open || !(width > EPS) || width >= 1) return s
+  const n = clone(s)
+  const t = n.leaves[id]
+  const outer = id === 'sidebar' ? t.x0 : t.x1
+  const along = openLeaves(n).filter((nb) => near(id === 'sidebar' ? nb.x0 : nb.x1, outer) && nb.y1 > t.y0 + EPS && nb.y0 < t.y1 - EPS)
+  if (along.length === 0) return s
+  if (id === 'sidebar') {
+    t.x1 = t.x0 + width
+    for (const nb of along) nb.x0 = t.x1
+  } else {
+    t.x0 = t.x1 - width
+    for (const nb of along) nb.x1 = t.x0
+  }
+  t.open = true
+  return validTiling(n) && feasible(n) ? n : s
+}
+
+// The width a side list comes back at when nothing better is known: the
+// default layout's.
+const SIDE_DEFAULT_WIDTH = { sidebar: 0.18, members: 0.15 } as const
+
+// The room list and the member list come back the way the reflow or the
+// user took them (operator, 2026-09-29: on a phone "user list, room list,
+// nothing shows"). A one-slot screen presents them as the one panel up. A
+// wider screen puts them back beside the middle at the width they had,
+// then at the default width, then carved out of the chat alone; if none of
+// that fits -- the reason reflow shed them -- they are presented alone
 // rather than the tab doing nothing.
 export function bringBackPanel(s: Space, id: 'sidebar' | 'members', mode: OverflowMode): Space {
   if (s.leaves[id].open) return s
   if (singleSlot(s)) return present(s, id, mode)
+  const kept = extent(s.leaves[id], 'x')
+  for (const w of kept > EPS ? [kept, SIDE_DEFAULT_WIDTH[id]] : [SIDE_DEFAULT_WIDTH[id]]) {
+    const n = expandSide(s, id, w)
+    if (n !== s) return n
+  }
   const n = id === 'sidebar' ? openPanel(s, 'sidebar', 'main', 'x', 0.22) : openPanel(s, 'members', 'main', 'x', 0.2, true)
   return n === s ? present(s, id, mode) : n
 }
 
 // Put one back. Alone on screen it dismisses to what it covered (or the
-// chat); beside the chat it closes like any panel.
+// chat); beside the middle it collapses into it, and closes like any panel
+// where that cannot be done.
 export function putAwayPanel(s: Space, id: 'sidebar' | 'members', mode: OverflowMode): Space {
   if (!s.leaves[id].open) return s
   const open = openLeaves(s)
   if (open.length === 1) return dismiss(s, id, mode)
-  return closePanel(s, id)
+  const n = collapseSide(s, id)
+  return n !== s ? n : closePanel(s, id)
 }
 
 // --- what is a layout, and what is only this screen's view of one ---------
@@ -752,13 +811,15 @@ export function isMomentary(prev: Space, next: Space): boolean {
 }
 
 /**
- * A stored layout with one panel open was saved by a phone before the rule
- * above existed. Read on a screen that holds more, it is not the user's
- * layout -- it is the damage -- and the default stands in for it. On a
- * one-slot screen it is harmless and is left alone.
+ * A stored layout with one list open and nothing else was saved by a phone
+ * before the rule above existed. Read on a screen that holds more, it is not
+ * the user's layout -- it is the damage -- and the default stands in for it.
+ * On a one-slot screen it is harmless and is left alone. The chat alone is
+ * NOT damage: a desktop with both side lists collapsed is that layout, chosen
+ * and remembered (Developer, 2026-12-02).
  */
 export function damagedByPhone(stored: Space): boolean {
-  return openLeaves(stored).length === 1 && !singleSlot(stored)
+  return loneAside(stored) && !singleSlot(stored)
 }
 
 // --- the number -----------------------------------------------------------

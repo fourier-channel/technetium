@@ -1,7 +1,7 @@
 // One-slot screens: REPLACE swaps the panel that is up, LAYER covers it and
 // remembers what was underneath (operator ruling 2026-09-06). This is stage
 // two's "crossing" restricted to a screen that can hold exactly one thing.
-import { defaultSpace, setViewport, singleSlot, present, dismiss, reflow, fits, validTiling, serialize, PANEL_IDS, bringBackPanel, putAwayPanel, isMomentary, damagedByPhone, deserialize, moveDivider } from '../src/ui/space.ts'
+import { defaultSpace, setViewport, singleSlot, present, dismiss, reflow, fits, validTiling, serialize, PANEL_IDS, bringBackPanel, putAwayPanel, isMomentary, damagedByPhone, deserialize, moveDivider, openInColumn, openThreadView, closePanel, collapseSide, expandSide } from '../src/ui/space.ts'
 import type { PanelId, Space } from '../src/ui/space.ts'
 
 let failures = 0
@@ -83,6 +83,56 @@ const DESKTOP = { w: 1440, h: 900 }
   check('a saved one-panel layout read on a desktop is recognised as the damage', damagedByPhone(onDesk))
   check('the ordinary desktop layout is not', !damagedByPhone(desk))
   check('on a phone a one-panel layout is harmless and left alone', !damagedByPhone(deserialize(lone, PHONE)!))
+}
+
+// --- desktop collapse: a side list folds into the middle (2026-12-02) -------
+// Developer: the room panel and the member panel can each be collapsed and
+// expanded, remembered, and nothing jumps except into the freed space.
+{
+  const desk = reflow(setViewport(defaultSpace(), DESKTOP))
+  const withDock = openInColumn(desk, 'dock', 0.28)
+  const withBoth = openInColumn(withDock, 'threads', 0.2)
+  const withThread = openThreadView(withBoth, 0.4)
+  const layouts: [string, Space][] = [['plain', desk], ['a DM open', withDock], ['a DM and the thread list open', withBoth], ['a DM, the thread list and a thread open', withThread]]
+  check('the fixture layouts are what they say', withDock.leaves.dock.open && withBoth.leaves.threads.open && withThread.leaves.thread.open, open(withThread))
+  // The gap this closes: closePanel needs one neighbour along the whole edge.
+  check('closePanel alone cannot collapse the room list beside an open DM (why collapseSide exists)', closePanel(withDock, 'sidebar') === withDock)
+  for (const [what, s] of layouts) {
+    for (const id of ['sidebar', 'members'] as const) {
+      const w = s.leaves[id].x1 - s.leaves[id].x0
+      const c = putAwayPanel(s, id, 'replace')
+      check(`${what}: collapsing the ${id} closes it and the layout still tiles and fits`, !c.leaves[id].open && validTiling(c) && fits(c), open(c))
+      const others = open(s).filter((k) => k !== id)
+      check(`${what}: everything else stays open`, others.every((k) => c.leaves[k].open), open(c))
+      // Only the edge it shared moves: nothing's far edge, top or bottom changes.
+      const still = others.every((k) => {
+        const a = s.leaves[k], b = c.leaves[k]
+        const touched = id === 'sidebar' ? Math.abs(a.x0 - s.leaves[id].x1) < 1e-6 : Math.abs(a.x1 - s.leaves[id].x0) < 1e-6
+        const far = id === 'sidebar' ? a.x1 === b.x1 : a.x0 === b.x0
+        return a.y0 === b.y0 && a.y1 === b.y1 && far && (touched ? true : a.x0 === b.x0 && a.x1 === b.x1)
+      })
+      check(`${what}: only edges that met the ${id} move, into its space`, still)
+      check(`${what}: collapsing the ${id} on a desktop is a real change, and saves`, !isMomentary(s, c))
+      const e = bringBackPanel(c, id, 'replace')
+      const w2 = e.leaves[id].x1 - e.leaves[id].x0
+      check(`${what}: expanding it brings it back at the width it had`, e.leaves[id].open && Math.abs(w2 - w) < 1e-9, { w, w2 })
+      check(`${what}: collapse then expand is the identity`, serialize(e) === serialize(s))
+    }
+  }
+  const both = putAwayPanel(putAwayPanel(withDock, 'sidebar', 'replace'), 'members', 'replace')
+  check('both collapsed leaves the middle the whole width', open(both).join() === 'main,dock' && both.leaves.main.x0 === 0 && both.leaves.main.x1 === 1, open(both))
+  const bare = putAwayPanel(putAwayPanel(desk, 'sidebar', 'replace'), 'members', 'replace')
+  check('the chat alone on a desktop is the user\'s layout, not phone damage', open(bare).join() === 'main' && !damagedByPhone(deserialize(serialize(bare), DESKTOP)!))
+  check('and it comes back as the user left it', serialize(deserialize(serialize(bare), DESKTOP)!) === serialize(bare))
+  // Expand refuses what does not fit rather than squeezing a panel under its minimum.
+  const narrowed = putAwayPanel(desk, 'members', 'replace')
+  check('expandSide refuses a width that would crush the chat', expandSide(narrowed, 'members', 0.95) === narrowed)
+  check('expandSide refuses nonsense widths', expandSide(narrowed, 'members', NaN) === narrowed && expandSide(narrowed, 'members', 0) === narrowed && expandSide(narrowed, 'members', -0.1) === narrowed)
+  check('collapseSide of a closed list changes nothing', collapseSide(narrowed, 'members') === narrowed)
+  // A width that no longer fits (the screen narrowed since) falls back to the default.
+  const shrunk = { ...narrowed, leaves: { ...narrowed.leaves, members: { ...narrowed.leaves.members, x0: 0.3 } } }
+  const back = bringBackPanel(shrunk, 'members', 'replace')
+  check('a kept width that no longer fits comes back at the default instead', back.leaves.members.open && Math.abs(back.leaves.members.x1 - back.leaves.members.x0 - 0.15) < 1e-9 && fits(back) && validTiling(back), back.leaves.members)
 }
 
 // --- REPLACE ---------------------------------------------------------------

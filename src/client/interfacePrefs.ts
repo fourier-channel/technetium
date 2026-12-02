@@ -32,6 +32,10 @@ export interface InterfacePrefs {
   colors: Partial<Record<BubbleTone, string>>
   /** The space between messages, in whole pixels (IO10). */
   spacing: number
+  /** On a one-slot screen, a sideways swipe moves between panels (ui/panelSwipe.ts). */
+  swipe: boolean
+  /** On a one-slot screen, the tabs on the panel edges. See phoneNav. */
+  panelTabs: boolean
 }
 
 export const SPACING_MIN = 0
@@ -73,6 +77,8 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   styled: true,
   colors: Object.freeze({}),
   spacing: SPACING_DEFAULT,
+  swipe: true,
+  panelTabs: true,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -96,6 +102,11 @@ export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
     if (typeof content.styled !== 'boolean') return null
     out.styled = content.styled
   }
+  for (const k of ['swipe', 'panelTabs'] as const) {
+    if (content[k] === undefined) continue
+    if (typeof content[k] !== 'boolean') return null
+    out[k] = content[k]
+  }
   if (content.spacing !== undefined) {
     const n = content.spacing
     if (typeof n !== 'number' || !Number.isInteger(n) || n < SPACING_MIN || n > SPACING_MAX) return null
@@ -118,6 +129,8 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
   if (p.mode !== DEFAULT_PREFS.mode) out.mode = p.mode
   if (p.styled !== DEFAULT_PREFS.styled) out.styled = p.styled
   if (p.spacing !== DEFAULT_PREFS.spacing) out.spacing = p.spacing
+  if (p.swipe !== DEFAULT_PREFS.swipe) out.swipe = p.swipe
+  if (p.panelTabs !== DEFAULT_PREFS.panelTabs) out.panelTabs = p.panelTabs
   const colors: Record<string, string> = {}
   for (const t of TONES) if (p.colors[t]) colors[t] = p.colors[t]
   if (Object.keys(colors).length) out.colors = colors
@@ -126,6 +139,7 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
 
 export function samePrefs(a: InterfacePrefs, b: InterfacePrefs): boolean {
   if (a.mode !== b.mode || a.styled !== b.styled || a.spacing !== b.spacing) return false
+  if (a.swipe !== b.swipe || a.panelTabs !== b.panelTabs) return false
   return TONES.every((t) => (a.colors[t] ?? null) === (b.colors[t] ?? null))
 }
 
@@ -180,4 +194,15 @@ export const INTERFACE_VAR_NAMES: readonly string[] = [
 export function shownTone(detected: BubbleTone | null, p: InterfacePrefs): BubbleTone | null {
   if (detected === null) return null
   return p.styled ? detected : 'standard'
+}
+
+/**
+ * How a one-slot screen (a phone) moves between its panels: by swiping, by
+ * the tabs on the panel edges, or both (Developer, 2026-12-02). Never
+ * neither: a panel the user cannot reach is a bug (CLAUDE.md, the one-slot
+ * law), so with swiping off the tabs are on whatever was stored. A wider
+ * screen always has its tabs; this decides nothing there.
+ */
+export function phoneNav(p: InterfacePrefs): { swipe: boolean; tabs: boolean } {
+  return { swipe: p.swipe, tabs: p.panelTabs || !p.swipe }
 }

@@ -20,6 +20,7 @@ import {
   interfaceVars,
   normalizeHex,
   parseInterfacePrefs,
+  phoneNav,
   samePrefs,
   serializeInterfacePrefs,
   shownTone,
@@ -45,6 +46,8 @@ const refused: [string, unknown][] = [
   ['null', null],
   ['an unknown mode', { mode: 'compact' }],
   ['a styled that is not a boolean', { styled: 'yes' }],
+  ['a swipe that is not a boolean', { swipe: 1 }],
+  ['panel tabs as a string', { panelTabs: 'false' }],
   ['a fractional spacing', { spacing: 4.5 }],
   ['a spacing below range', { spacing: SPACING_MIN - 1 }],
   ['a spacing above range', { spacing: SPACING_MAX + 1 }],
@@ -73,7 +76,9 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
         for (const k of [0, 1, 4]) {
           const colors: InterfacePrefs['colors'] = {}
           TONES.slice(0, k).forEach((t, i) => { colors[t] = `#${(0x102030 * (i + 1)).toString(16).padStart(6, '0')}` })
-          samples.push({ mode, styled, spacing, colors })
+          for (const swipe of [true, false])
+            for (const panelTabs of [true, false])
+              samples.push({ mode, styled, spacing, colors, swipe, panelTabs })
         }
   const bad = samples.filter((p) => {
     const back = parseInterfacePrefs(JSON.parse(JSON.stringify(serializeInterfacePrefs(p))))
@@ -84,7 +89,9 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
     const s = serializeInterfacePrefs(p)
     return (p.mode === DEFAULT_PREFS.mode) === !('mode' in s) &&
       (p.styled === DEFAULT_PREFS.styled) === !('styled' in s) &&
-      (p.spacing === DEFAULT_PREFS.spacing) === !('spacing' in s)
+      (p.spacing === DEFAULT_PREFS.spacing) === !('spacing' in s) &&
+      (p.swipe === DEFAULT_PREFS.swipe) === !('swipe' in s) &&
+      (p.panelTabs === DEFAULT_PREFS.panelTabs) === !('panelTabs' in s)
   }))
 }
 check('samePrefs treats a missing colour and no colour alike, and a different one as different',
@@ -136,6 +143,19 @@ console.log('== the stylesheet\'s defaults are the picker\'s defaults (D-tc01)')
   })
   check('the picker opens on the colour each tone is already drawn in', bad.length === 0, bad)
 }
+
+console.log('== phone navigation: swipe, tabs, or both, never neither')
+check('by default a phone has both', phoneNav(DEFAULT_PREFS).swipe && phoneNav(DEFAULT_PREFS).tabs)
+check('each is read back from the event', parseInterfacePrefs({ swipe: false })?.swipe === false && parseInterfacePrefs({ panelTabs: false })?.panelTabs === false)
+check('swipe alone, tabs alone', (() => {
+  const a = phoneNav({ ...DEFAULT_PREFS, panelTabs: false }), b = phoneNav({ ...DEFAULT_PREFS, swipe: false })
+  return a.swipe && !a.tabs && !b.swipe && b.tabs
+})())
+check('with both stored off the tabs stay: a panel is never unreachable', (() => {
+  const n = phoneNav({ ...DEFAULT_PREFS, swipe: false, panelTabs: false })
+  return !n.swipe && n.tabs
+})())
+check('samePrefs sees each of them', !samePrefs({ ...DEFAULT_PREFS, swipe: false }, DEFAULT_PREFS) && !samePrefs({ ...DEFAULT_PREFS, panelTabs: false }, DEFAULT_PREFS))
 
 console.log('== styled off')
 check('every tone is drawn plain when styles are off, and nothing is invented for a line with none',

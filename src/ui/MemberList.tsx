@@ -151,6 +151,9 @@ export function MemberList({
       style={{
         width,
         flexShrink: 0,
+        // The border inside the width: on a phone, where the list is the
+        // whole screen, it was 1px past the edge.
+        boxSizing: 'border-box',
         borderLeft: '1px solid rgba(128,128,128,0.25)',
         display: 'flex',
         flexDirection: 'column',

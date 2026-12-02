@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Room } from 'matrix-js-sdk'
 import { NavTree } from './NavTree'
 import { useSpace } from './spaceContext'
+import { openLeaves } from './space'
 import { useEdgeDrag } from './edgeDrag'
 import { PanelChrome } from './PanelChrome'
 
@@ -58,6 +59,9 @@ export function Sidebar({
   // something and a number nobody reads: without this the sidebar keeps
   // drawing at its last width on a phone and the chat never gets its 320px.
   if (!leaf.open) return null
+  // The list alone on the screen (a phone) has no wall: nothing beside it
+  // takes the width, and the strip sat over its Back and Members tabs.
+  const alone = openLeaves(space).length === 1
 
   return (
     <div
@@ -117,7 +121,7 @@ export function Sidebar({
           absolutely positioned rather than a flex sibling because it overlays
           the sidebar's own scrollbar gutter; the class only has to be told
           which axis it is on. */}
-      <div
+      {!alone && <div
         className="tc-divider"
         data-axis="x"
         data-tone="neutral"
@@ -140,7 +144,7 @@ export function Sidebar({
         }}
       >
         <span className="tc-divider-rail" aria-hidden="true" />
-      </div>
+      </div>}
 
       {menu && (
         <ResizeMenu

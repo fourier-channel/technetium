@@ -22,7 +22,11 @@ import { RetiredOptOutNotice } from './ui/RetiredOptOutNotice'
 import { PullTab } from './ui/PullTab'
 import { BooruFrame } from './ui/BooruFrame'
 import { useSpace } from './ui/spaceContext'
-import { openLeaves } from './ui/space'
+import { openLeaves, singleSlot } from './ui/space'
+import { usePanelSwipe } from './ui/usePanelSwipe'
+import type { PhoneView, SwipeAct } from './ui/panelSwipe'
+import { useInterfacePrefs } from './client/interfaceStore'
+import { phoneNav } from './client/interfacePrefs'
 import { ThreadPanel } from './ui/ThreadPanel'
 import { PersonRouterContext, createPersonRouter } from './ui/personRouter'
 import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
@@ -308,6 +312,26 @@ function App() {
   // list and the user list's Direct Messages section (navShared.ts, L30):
   // both do network work, and a second copy would double it from every tab.
   const navTree = useNavTree(client)
+  // A phone: the screen holds one panel (space.ts singleSlot). How the user
+  // moves between its panels is theirs to choose, under Settings -> Interface
+  // Options, kept in account data (client/interfacePrefs.ts phoneNav): the
+  // tabs on the panel edges, a sideways swipe, or both, and never neither.
+  // A wider screen always shows its tabs and never swipes.
+  const phone = singleSlot(space)
+  const nav = phoneNav(useInterfacePrefs(client).prefs)
+  const showTabs = !phone || nav.tabs
+  const phoneView: PhoneView = !phone
+    ? 'other'
+    : upAlone === 'sidebar' || upAlone === 'members' || upAlone === 'thread'
+      ? upAlone
+      : space.leaves.main.open ? 'main' : 'other'
+  const swipe = usePanelSwipe(phone && nav.swipe, phoneView, (a: SwipeAct) => {
+    if (a === 'openSidebar') openSidebar()
+    else if (a === 'closeSidebar') closeSidebar()
+    else if (a === 'openMembers') openMembers()
+    else if (a === 'closeMembers') closeMembers()
+    else setOpenThread(null)
+  })
   const notifs = useRoomNotifications(client)
   const navShared = useMemo<NavShared>(
     () => ({ nav: { tree: navTree.tree, loading: navTree.loading, stale: navTree.stale }, notifs }),
@@ -385,7 +409,11 @@ function App() {
     )}
     <div className="tc-screen" style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif' }}>
       <BetaBanner />
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
+      <div
+        style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}
+        data-swipe={phone && nav.swipe ? 'on' : undefined}
+        {...swipe}
+      >
       <Sidebar
         selectedRoomId={selectedRoom?.roomId}
         onSelectRoom={selectRoom}
@@ -461,6 +489,12 @@ function App() {
           a panel that slides away to reveal a freshly remounted timeline is not
           a panel, it is a page change wearing an animation. */}
       <main
+        className="tc-main"
+        // On a phone the chat sits between its side tabs, never under them
+        // (Developer, 2026-12-02: they covered the booru's own arrows); with
+        // the tabs off, a strip to start a swipe from, since the booru frame
+        // keeps every gesture that starts on it. index.css holds the widths.
+        data-gutter={phone && space.leaves.main.open ? (showTabs ? 'tabs' : 'swipe') : undefined}
         style={{
           flex: 1,
           display: 'flex',
@@ -651,7 +685,7 @@ function App() {
           (a phone), a slot below the Members tab there; open, inside the view
           on its edge, which on a phone where the thread fills the screen is
           the screen's left edge. */}
-      {lastThread && (() => {
+      {lastThread && showTabs && (() => {
         const g = threadTabGeometry(space.leaves.members.open, membersWidth, DIVIDER_PX, threadPanelWidth, threadPanelReveal.shown)
         const seat = tabAttach(!!openThread, threadPanelReveal.mounted)
         return (
@@ -673,11 +707,16 @@ function App() {
           drag that silently does nothing. */}
       {space.leaves.members.open && (
         <>
-          <ResizeHandle
-            edge={{ id: 'members', axis: 'x', side: 'lo' }}
-            tone={dividerTone(space, 'members')}
-            label="Member list width"
-          />
+          {/* Not while the list is the whole screen: there is nothing beside
+              it to give width to, and on a phone the strip pushed the page
+              7px past the screen's edge. */}
+          {!membersAlone && (
+            <ResizeHandle
+              edge={{ id: 'members', axis: 'x', side: 'lo' }}
+              tone={dividerTone(space, 'members')}
+              label="Member list width"
+            />
+          )}
           <MemberList
             room={selectedRoom}
             onOpenRoom={(roomId) => {
@@ -708,7 +747,34 @@ function App() {
       {/* ONE tab each, flipping in place. These two lists do not slide --
           they are there or not -- so a tab that changes edge in the same
           frame as its list is tracking it. */}
-      {((!space.leaves.sidebar.open && (!upAlone || membersAlone)) || sidebarAlone) && (
+      {/* A desktop folds either list away and back (Developer, 2026-12-02):
+          its tab on its inner edge, flat against the divider, the way the
+          phone's Back sits on the edge of a list that fills the screen. Folded,
+          the list gives its width to what touched it and nothing else moves
+          (space.ts collapseSide); the tab on the screen's edge brings it back
+          at the width it had. Kept in the layout, in account data, like every
+          other change to the space. */}
+      {!phone && space.leaves.sidebar.open && (
+        <PullTab
+          pull="left"
+          open
+          target="sidebar-fold"
+          label="Fold the room list away"
+          onClick={closeSidebar}
+          style={{ right: `calc(100% - ${Math.round((space.leaves.sidebar.x1 - space.leaves.sidebar.x0) * vw)}px)`, top: ROOMS_TAB_TOP }}
+        />
+      )}
+      {!phone && space.leaves.members.open && (
+        <PullTab
+          pull="right"
+          open
+          target="members-fold"
+          label="Fold the member list away"
+          onClick={closeMembers}
+          style={{ left: `calc(100% - ${membersWidth}px)`, top: MEMBERS_TAB_TOP }}
+        />
+      )}
+      {showTabs && ((!space.leaves.sidebar.open && (!upAlone || membersAlone)) || sidebarAlone) && (
         <PullTab
           pull={sidebarAlone ? 'left' : 'right'}
           open={sidebarAlone}
@@ -722,7 +788,7 @@ function App() {
           Messages section (L30), so it always has something in it -- and its
           tab glows while a conversation is waiting, which is how a message
           reaches someone whose user list is put away. */}
-      {((!space.leaves.members.open && (!upAlone || sidebarAlone)) || membersAlone) && (
+      {showTabs && ((!space.leaves.members.open && (!upAlone || sidebarAlone)) || membersAlone) && (
         <MembersPullTab
           pull={membersAlone ? 'right' : 'left'}
           open={membersAlone}
