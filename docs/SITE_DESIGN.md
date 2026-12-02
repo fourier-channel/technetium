@@ -330,9 +330,11 @@ booru is mounted inside it with a sign-in that costs no clicks.
 
 Three things about it that a normal Matrix client does not do:
 
-**Encryption is for direct messages, and it is on by default.** Content rooms
-are unencrypted by design -- the pipeline tags what is posted in them. DMs are
-end-to-end encrypted, with recovery keys, device verification, key backup,
+**Encryption is on by default in direct messages.** Other rooms are
+unencrypted today, with one exception so far, #promotions -- the pipeline tags
+what is posted in them. Encrypting every room is designed; where each part of
+that stands is set out in "Where your data goes, and who can read it", below.
+DMs are end-to-end encrypted, with recovery keys, device verification, key backup,
 encrypted attachments and a panel that says plainly what state your keys are
 in; a browser can turn encryption off, behind the passphrase box in Settings.
 The client runs in one tab per device, and another tab offers to take over
@@ -543,6 +545,89 @@ on every machine reads and writes one memory store, kept in canon.
 Three verdicts, not two: PASS, FAIL, and PARTIAL, and only PASS is a Go. A
 skipped check is named and the run is marked PARTIAL rather than passed, because a gate that quietly covers
 less than it appears to converts "I did not check" into "it passed".
+
+---
+
+## Where your data goes, and who can read it
+
+**The goal:** one line, encrypted, along the whole path. Every piece of what
+you send is readable only by the people it is meant for: not by Cloudflare,
+not by our disks, not by R2, and not by anyone in between. The line is not
+continuous today. The figure below draws it whole and marks each stretch one
+of three ways, so you can see where it is real:
+
+- **Live:** proven on the running system.
+- **Designed:** written down in full, not built.
+- **Proposed:** a direction chosen, not yet designed.
+
+**The path.** A picture leaves your device in Technetium, crosses Cloudflare's
+edge, travels through a Cloudflare Tunnel to our server and reaches Synapse.
+If it was posted where the pipeline reads, it goes through intake: stripped,
+refused if anything that identifies you survives, deduplicated by md5, tagged,
+and rendered at smaller sizes. It is stored once, in R2. The booru and every
+other surface point at that one object. Before anyone sees it, the gates
+decide: the media gate, room membership, rank, creator galleries and timed
+links. Then it travels back through Cloudflare's edge to the person viewing.
+
+**What travels with it, as separate strands.**
+
+- **The picture itself.**
+- **Its metadata.** What identifies the picture, such as its generation data,
+  may stay. Anything that identifies you -- location, device, timestamps -- is
+  removed and discarded on your device before upload, and again at intake; a
+  picture where anything else survives is refused. Intake splits the
+  generation data off and keeps it for the picture's creator, readable by the
+  creator and whoever the creator allows.
+- **Tags.** Made at intake by the taggers and readable by our server, which
+  searches them. The booru shows them to each viewer by rank, and today they
+  are also written back into the room beside the picture.
+- **Your sign-in:** who you are. Our server has to know it to decide
+  anything.
+- **Your address:** your IP address and user agent. Nothing we can encrypt
+  hides an address from whoever delivers the packets, so it travels beside the
+  line, not inside it. Cloudflare sees it on every request and keeps its own
+  record under its own policy. Everything of ours keeps it at most 7 days.
+
+**What is true today.**
+
+- Every connection is encrypted, but that encryption ends at Cloudflare's
+  edge: Cloudflare opens the connection to pass it on, and every byte that is
+  not separately end-to-end encrypted is readable there. The tunnel from
+  Cloudflare to our server is encrypted too; it carries what Cloudflare has
+  already opened.
+- Your sign-in travels inside those connections, in every room.
+- R2 encrypts what it stores with keys Cloudflare holds, so Cloudflare can
+  read what R2 holds.
+- Direct messages are end-to-end encrypted, and so is one community room so
+  far, #promotions. There the picture is encrypted on the sender's device,
+  crosses Cloudflare and rests on Synapse and R2 as ciphertext, and is
+  decrypted only on the devices of the people in the room. Intake cannot read
+  it, nothing sent encrypted has reached the booru, and the media gate hands
+  the ciphertext only to someone joined to the room.
+- Every other room is unencrypted. Cloudflare, our server and R2 can read
+  what is posted there, and intake reads it to strip, tag and post it.
+- Even with all of it encrypted, our server sees who is in which room, who
+  sent something and when, and roughly how large it was. Matrix cannot hide
+  that.
+
+**What is designed.** Every room end-to-end encrypted, not only direct
+messages: the picture and the words, from the sender's device to the members'
+devices, with no tags written into the room.
+
+**What is proposed.**
+
+- Every object in R2 is ciphertext, under a key made for that one picture,
+  which Cloudflare never holds.
+- A key service on our own hardware runs intake in memory, so the readable
+  picture that stripping and tagging need exists nowhere else. It hands out
+  keys by the rules the gates already apply: the gate decides, and the keys
+  follow. Who may see what stays exactly as it is.
+- Direct messages are readable only by the people in them, kept in a bucket
+  of their own, and removed once both people have left.
+- Technetium wraps each request in Oblivious HTTP (RFC 9458), so Cloudflare
+  relays ciphertext it cannot read, your sign-in included. In a browser you
+  still trust the code we serve you; only an installed client removes that
+  trust.
 
 ---
 
