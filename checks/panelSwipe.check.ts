@@ -154,6 +154,14 @@ console.log('== wiring: the shell yields only vertical pan; the gutter is the ta
   const coarseBlock = css.slice(css.indexOf('@media (pointer: coarse) {\n  .tc-pulltab'))
   const gc = Number(/\.tc-main\[data-gutter='tabs'\] \{ margin-inline: (\d+)px; \}/.exec(coarseBlock)?.[1] ?? NaN)
   check('the gutter is the closed tab\'s width, mouse and touch', tabFine > 0 && tabFine === gutFine && tabCoarse > 0 && tabCoarse === gc, { tabFine, gutFine, tabCoarse, gc })
+  // A desktop's fold tabs point out, at a list that may be narrower than
+  // their words; their tips open toward the middle (Chromium, 1280).
+  check('a fold tab\'s tip opens toward the middle, never past the screen\'s edge',
+    /\[data-target\$='-fold'\]\[data-pull='right'\] \.tc-pulltab-tip \{[^}]*right: 100%/.test(css)
+    && /\[data-target\$='-fold'\]\[data-pull='left'\] \.tc-pulltab-tip \{[^}]*left: 100%/.test(css)
+    && /target="sidebar-fold"/.test(app) && /target="members-fold"/.test(app))
+  const nav = readFileSync(new URL('../src/ui/NavTree.tsx', import.meta.url), 'utf8')
+  check('the closed volume row is inert, out of the tab order', /inert=\{!soundEnabled\}/.test(nav))
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }

@@ -383,7 +383,10 @@ export function NavTree({
             transition: 'grid-template-rows 220ms ease',
           }}
         >
-          <div style={{ overflow: 'hidden', minHeight: 0 }}>
+          {/* Closed, the row is clipped to nothing but the slider is still in
+              the page: inert keeps it out of the tab order and away from a
+              screen reader until sound is on. */}
+          <div style={{ overflow: 'hidden', minHeight: 0 }} inert={!soundEnabled}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 2px 1px', fontSize: 10, color: 'var(--cpd-color-text-secondary)' }}>
               <span>Vol</span>
               <input

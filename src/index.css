@@ -3904,6 +3904,12 @@ code {
 .tc-pulltab[data-pull='up'] .tc-pulltab-tip { bottom: 100%; margin-bottom: 4px; left: 50%; transform: translateX(-50%); }
 .tc-pulltab[data-pull='left'] .tc-pulltab-tip { right: 100%; margin-right: 6px; top: 50%; transform: translateY(-50%); }
 .tc-pulltab[data-pull='right'] .tc-pulltab-tip { left: 100%; margin-left: 6px; top: 50%; transform: translateY(-50%); }
+/* A desktop's fold tabs point OUT, toward a list that may be narrower than
+   their words: their tips open toward the middle instead, which is always the
+   wide one. Opening outward, the member list's tip ran past the screen's edge
+   and the whole page scrolled sideways (Chromium, 1280, 2026-12-02). */
+.tc-pulltab[data-target$='-fold'][data-pull='right'] .tc-pulltab-tip { left: auto; margin-left: 0; right: 100%; margin-right: 6px; }
+.tc-pulltab[data-target$='-fold'][data-pull='left'] .tc-pulltab-tip { right: auto; margin-right: 0; left: 100%; margin-left: 6px; }
 .tc-pulltab:hover .tc-pulltab-tip { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .tc-pulltab { transition: none; } }
 
