@@ -20,7 +20,7 @@
 //
 // The scanner -- which sources, which keyframes, which lines run forever -- is
 // checks/_cssAnim.ts, shared with reducedMotionAudit.check.ts.
-import { readSources, scanInfinite, scanKeyframes } from './_cssAnim.ts'
+import { readSources, scanInfinite, scanKeyframes, uncomment } from './_cssAnim.ts'
 
 let failures = 0
 const check = (name: string, cond: boolean, extra?: unknown) => {
@@ -86,6 +86,24 @@ console.log('\n-- every infinite animation resolves to keyframes --')
   // An `infinite` this cannot tie to a keyframes block is NOT a pass. It is a
   // hole in the check, reported as one.
   check('no unresolved `infinite` declaration', unresolved.length === 0, unresolved)
+}
+
+console.log('\n-- the motions ruled to end, end --')
+{
+  // Developer, 2026-12-02: no infinite animations; hype motion and the lamp
+  // swirl run a fixed count and stop. chanbooru measured a resting pointer
+  // keeping one hyped pill jiggling at 31% of a core in Firefox. Each name must
+  // still be WORN somewhere with a count -- a name nobody wears would pass the
+  // first half trivially.
+  const ENDS = ['mod-sweep', 'mod-hype-move', 'mod-hype-spin', 'mod-hype-sparkle', 'mod-lamp-swirl']
+  for (const name of ENDS) {
+    const forever = infinite.filter((u) => u.name === name)
+    const counted = [...text].flatMap(([file, src]) => uncomment(src).split('\n')
+      .filter((l) => new RegExp(`animation:\\s*${name}\\s[^;]*\\s\\d+(\\s+alternate)?\\s*;`).test(l))
+      .map(() => file))
+    check(`${name} runs a fixed count and ends`, forever.length === 0 && counted.length > 0,
+      { forever: forever.map((u) => `${u.file}:${u.line}`), countedIn: counted })
+  }
 }
 
 console.log('\n-- an infinite animation touches transform and opacity only --')

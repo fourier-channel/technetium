@@ -280,7 +280,9 @@
 .mod-pill:hover::before,
 .mod-pill:focus-visible::before {
   opacity: 1;
-  animation: mod-sweep var(--mod-sweep-period) ease-in-out infinite;
+  /* Across and back, then still (Developer, 2026-12-02: every motion ends).
+     The same count as the booru's pills. */
+  animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate;
 }
 .mod-pill:focus-visible {
   outline: 2px solid var(--mod-tag-general-fg);
@@ -340,13 +342,18 @@
 /* The motion itself is CANON (formant tokens.css: mod-hype-move,
    mod-hype-sparkle) so every surface moves identically. This file only decides
    WHICH element wears it.
-   Both animations obey the infinite-animation rule -- transform and opacity
-   only -- so this can run forever in a chat log without a repaint per frame. */
+   Every track ENDS (Developer, 2026-12-02: no infinite animations): the
+   jiggle and the sparkle run four times when the pill appears and the pill
+   rests. A chat log keeps every hyped pill it ever showed, and a motion with
+   no end asks for a frame on every vsync for as long as the page is open --
+   on the booru a resting pointer kept one jiggling at 31% of a core. The
+   counts are the booru's, so a hyped tag moves the same on both. Transform
+   and opacity only, so no track reflows the pills around it; no will-change,
+   because the running animation gets its own layer and a resting pill needs
+   none. */
 .mod-pill--hype {
   position: relative;
-  animation: mod-hype-move var(--mod-hype-period) ease-in-out infinite;
-  /* Its own layer, so the bounce never reflows the pills around it. */
-  will-change: transform;
+  animation: mod-hype-move var(--mod-hype-period) ease-in-out 4;
   /* The sparkle (::after) rides the pill's edge, so the raise's clipping is
      off here and its sweep with it; the spin is this pill's hover. */
   overflow: visible;
@@ -356,8 +363,9 @@
 }
 /* Three states, one animation at a time, ALL CLASSES -- the same contract as
    the booru's post page, from the same canon keyframes. Spinning tumbles on
-   every axis while the class is on; winding down is one eased-out tumble
-   that ends at rest so the jiggle resumes with no snap. NOT :hover: a pill
+   every axis at most three times while the class is on, then rests; winding
+   down is one eased-out tumble that ends at rest, after which the jiggle
+   runs its four again. NOT :hover: a pill
    rotating in 3D leaves its own hit region, hover flickers, and every flicker
    rewrites `animation`, which restarts it. TagPill sets the classes: spin on
    at pointer-enter, wind-down only after the pointer has been away from the
@@ -366,7 +374,7 @@
   animation: mod-hype-spin-down var(--mod-hype-spin-down) cubic-bezier(0.16, 1, 0.3, 1) 1 both;
 }
 .mod-pill--hype.is-spinning {
-  animation: mod-hype-spin var(--mod-hype-spin-period) linear infinite;
+  animation: mod-hype-spin var(--mod-hype-spin-period) linear 3;
 }
 .mod-pill--hype::after {
   content: '';
@@ -381,7 +389,7 @@
   background:
     linear-gradient(to bottom, transparent 42%, currentColor 42%, currentColor 58%, transparent 58%),
     linear-gradient(to right, transparent 42%, currentColor 42%, currentColor 58%, transparent 58%);
-  animation: mod-hype-sparkle var(--mod-hype-period) ease-in-out infinite;
+  animation: mod-hype-sparkle var(--mod-hype-period) ease-in-out 4;
 }
 
 /* prefers-reduced-motion is handled in canon by zeroing the distances, so the
@@ -416,8 +424,7 @@
 /* The motion is CANON (formant: mod-tag-pop-in, mod-tag-pop-out) so a tag pops
    the same way on the booru and in the client. This file only says which pill
    is in which phase, and useTagDiff works out which that is.
-   Both are FINITE -- one run per change -- so they are exempt from the
-   infinite-animation rule. They stay on transform and opacity regardless,
+   Both run once per change and end. They stay on transform and opacity,
    because a pill appearing beside thirty others must not relayout the column. */
 .mod-pill--in {
   animation: mod-tag-pop-in var(--mod-tag-pop-in-dur) var(--mod-tag-pop-ease) both;
@@ -544,13 +551,14 @@
 .mod-pill-dot--spectrum { background: var(--mod-lamp-spectrum); }
 .mod-pill-dot--hydra    { background: var(--mod-lamp-hydra); }
 .mod-pill-dot--manual   { background: var(--mod-lamp-manual); }
-/* The swirl: a conic gradient painted once and ROTATED. Transform only, on
-   its own layer -- the one kind of infinite animation permitted here. Under
-   prefers-reduced-motion canon zeroes the period and it holds half-and-half. */
+/* The swirl: a conic gradient painted once and ROTATED, transform only. It
+   turns once when the dot appears and rests half-and-half, which says "both"
+   as well as the turning did (Developer, 2026-12-02: every motion ends; the
+   booru's dot turns once too). Under prefers-reduced-motion canon zeroes the
+   period and it never turns. */
 .mod-pill-dot--both {
   background: var(--mod-lamp-swirl);
-  animation: mod-lamp-swirl var(--mod-lamp-swirl-period) linear infinite;
-  will-change: transform;
+  animation: mod-lamp-swirl var(--mod-lamp-swirl-period) linear 1;
 }
 
 
