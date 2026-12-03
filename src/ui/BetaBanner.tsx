@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { AnchoredPopup } from './AnchoredPopup'
 import { useHoverPin } from './useHoverPin'
-import { parseReleaseInfo, releaseLabel, type ReleaseState } from '../client/releaseInfo'
+import { useReleaseState } from './useReleaseState'
+import { releaseLabel } from '../client/releaseInfo'
 import { BUG_REPORT } from '../client/bugReport'
 
 // The beta notice: a permanent strip in the shell header, no dismiss -- a notice
@@ -26,22 +27,7 @@ import { BUG_REPORT } from '../client/bugReport'
 export function BetaBanner() {
   const title = useRef<HTMLButtonElement>(null)
   const pin = useHoverPin(title, 'tc-beta-notice')
-  const [build, setBuild] = useState<ReleaseState>(import.meta.env.DEV ? 'dev' : 'checking')
-  useEffect(() => {
-    if (import.meta.env.DEV) return
-    fetch('/release.json', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j: unknown) => {
-        const info = parseReleaseInfo(j)
-        if (!info) console.warn('release.json is not a release record:', j)
-        setBuild(info ?? 'unreadable')
-      })
-      .catch((err: unknown) => {
-        // A missing file falls back to index.html, which is not JSON.
-        console.warn('release.json unreadable:', err)
-        setBuild('unreadable')
-      })
-  }, [])
+  const build = useReleaseState()
   return (
     <div className="tc-beta-strip" role="note" aria-label="Beta notice">
       <button ref={title} type="button" className="tc-beta-title" aria-haspopup="dialog" {...pin.anchor}>

@@ -61,3 +61,33 @@ export function staticBurstPlan(leadMs: number, spanMs: number, sinceLastMs: num
   const span = Math.max(0, Number.isFinite(spanMs) ? spanMs : 0)
   return { atMs: Math.max(0, leadMs), lengthMs: Math.min(STATIC_MAX_MS, span + STATIC_TAIL_MS) }
 }
+
+// ---- the unfold's sound, on trial (Developer, 2026-12-03) --------------------
+//
+// "The unfurl sound effect is too goofy." Three quieter candidates, each ONE
+// short sound as the first row appears, lower than the servo and with no
+// pitch that moves: a filtered noise swish, a soft tick, a felt knock. The
+// Developer hears them on a preview build by name and picks one; until he
+// does, production keeps the servo and nobody else is offered the choice.
+export type UnfoldSound = 'servo' | 'swish' | 'tick' | 'felt'
+
+export const UNFOLD_SOUND_DEFAULT: UnfoldSound = 'servo'
+
+export interface UnfoldCandidate {
+  name: UnfoldSound
+  label: string
+  // How long it sounds, ms, from the first row's arrival.
+  lengthMs: number
+  what: string
+}
+
+export const UNFOLD_CANDIDATES: readonly UnfoldCandidate[] = [
+  { name: 'swish', label: 'Swish', lengthMs: 260, what: 'a soft filtered breath of noise, like paper sliding' },
+  { name: 'tick', label: 'Tick', lengthMs: 70, what: 'a single soft tick, low and dry' },
+  { name: 'felt', label: 'Felt', lengthMs: 180, what: 'a low knock, a felt mallet on wood' },
+]
+
+// What a stored name means. Anything not a name on trial is the default.
+export function parseUnfoldSound(x: unknown): UnfoldSound {
+  return UNFOLD_CANDIDATES.some((c) => c.name === x) ? (x as UnfoldSound) : UNFOLD_SOUND_DEFAULT
+}

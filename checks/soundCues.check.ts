@@ -5,8 +5,10 @@
 import { readFileSync } from 'node:fs'
 import {
   CLANK_MIN_GAP_MS, ICON_LAND_MS, INTRO_START_MS, INTRO_STEP_MS, LOCK_TAIL_MS, MAX_CLANKS,
-  STATIC_MAX_MS, STATIC_MIN_GAP_MS, STATIC_TAIL_MS, staticBurstPlan, unfoldCuePlan,
+  STATIC_MAX_MS, STATIC_MIN_GAP_MS, STATIC_TAIL_MS, UNFOLD_CANDIDATES, UNFOLD_SOUND_DEFAULT,
+  parseUnfoldSound, staticBurstPlan, unfoldCuePlan,
 } from '../src/ui/soundCues.ts'
+import { isTrialBuild } from '../src/client/releaseInfo.ts'
 
 let failures = 0
 function check(name: string, cond: boolean, extra?: unknown) {
@@ -61,7 +63,7 @@ check('the pop reports its own lead and stagger to the listener',
 
 console.log('== silent when sound is off')
 check('the unfold cue plays only with sound on and a volume above 0',
-  /const voiced = soundEnabled && soundVolume > 0 && /.test(nav) && /const plan = voiced \? unfoldCuePlan\(order\.length\) : null/.test(nav) && /if \(plan\) cueRef\.current = playUnfoldCue\(plan, soundVolume\)/.test(nav))
+  /const voiced = soundEnabled && soundVolume > 0 && /.test(nav) && /const plan = voiced \? unfoldCuePlan\(order\.length\) : null/.test(nav) && /if \(plan\) cueRef\.current = playUnfoldSound\(unfoldSound, plan, soundVolume\)/.test(nav))
 check('the static plays only with sound on and a volume above 0',
   /if \(!soundEnabled \|\| !\(soundVolume > 0\) \|\| !client\) return/.test(members) && /usePopEnter\(listRef, orderKey, onPop\)/.test(members))
 check('the bus is silent at volume 0', /if \(!\(volume > 0\)\) return null|if \(volume <= 0\) return null/.test(chime))
@@ -81,6 +83,34 @@ console.log('== synthesized, never a recording')
 check('soundEffects loads nothing: no fetch, no Audio element, no media file, no decodeAudioData',
   !/fetch\(|new Audio\(|decodeAudioData|\.(mp3|ogg|wav|flac|m4a|opus|webm)\b|import\s+\w+\s+from\s+['"][^'"]+\.(mp3|ogg|wav)/.test(fx))
 check('and builds every sound from oscillators and generated noise', /createOscillator\(\)/.test(fx) && /createBuffer\(/.test(fx) && /Math\.random\(\)/.test(fx))
+
+console.log('== the unfold sound on trial: quieter candidates, preview builds only')
+{
+  // The function body for one synthesized sound, from its name to the next
+  // top-level function.
+  const body = (name: string) => (new RegExp(`\nfunction ${name}\\([^]*?\n\\}\n`).exec(fx) ?? [''])[0]
+  check('two or three candidates, each named and described', UNFOLD_CANDIDATES.length >= 2 && UNFOLD_CANDIDATES.length <= 3 &&
+    UNFOLD_CANDIDATES.every((x) => /^[a-z]+$/.test(x.name) && x.label.length > 0 && x.what.length > 0) &&
+    new Set(UNFOLD_CANDIDATES.map((x) => x.name)).size === UNFOLD_CANDIDATES.length)
+  check('each is short: under 300 ms, against the servo\'s seconds',
+    UNFOLD_CANDIDATES.every((x) => x.lengthMs > 0 && x.lengthMs < 300) && unfoldCuePlan(1)!.endMs > 2000)
+  check('each candidate has its own synthesis in soundEffects', UNFOLD_CANDIDATES.every((x) => body(x.name).length > 0))
+  const bends = UNFOLD_CANDIDATES.filter((x) => /\.frequency\.(setValueAtTime|linearRampToValueAtTime|exponentialRampToValueAtTime|setTargetAtTime)|\.detune\.|depth\.connect|wobble/.test(body(x.name)))
+  check('no candidate moves a pitch or a filter: no bend, no sweep, no wobble', bends.length === 0, bends.map((x) => x.name))
+  const high = UNFOLD_CANDIDATES.filter((x) => [...body(x.name).matchAll(/frequency\.value = (\d+)/g)].some((m) => Number(m[1]) > 2500))
+  check('and none reaches above 2.5 kHz', high.length === 0, high.map((x) => x.name))
+  check('a stored name is a candidate, anything else the default',
+    UNFOLD_CANDIDATES.every((x) => parseUnfoldSound(x.name) === x.name) &&
+    [null, undefined, '', 'boing', 'servo ', 42, {}].every((v) => parseUnfoldSound(v) === UNFOLD_SOUND_DEFAULT))
+  check('only a preview or the dev server is a trial build; doubt is not',
+    isTrialBuild('dev') && isTrialBuild({ release: 'r', commit: 'c', version: null }) &&
+    !isTrialBuild({ release: 'r', commit: 'c', version: '2026.12.03.5' }) && !isTrialBuild('checking') && !isTrialBuild('unreadable'))
+  check('production plays the default; only a trial build plays this browser\'s pick',
+    /const unfoldSound: UnfoldSound = trialBuild \? auditioned : UNFOLD_SOUND_DEFAULT/.test(nav) &&
+    /const trialBuild = isTrialBuild\(useReleaseState\(\)\)/.test(nav))
+  check('the chooser renders only on a trial build', /\{trialBuild && \(\s*<div role="radiogroup"/.test(nav))
+  check('the candidates share the servo\'s bus level and its stop', /export function playUnfoldSound[^]*?bus\.gain\.value \*= CUE_LEVEL[^]*?handle = stopper\(c, bus\)/.test(fx))
+}
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\nsound cues: all checks passed')

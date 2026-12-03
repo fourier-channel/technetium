@@ -1,5 +1,5 @@
 import { soundBus } from './notificationChime'
-import type { StaticBurst, UnfoldCue } from '../ui/soundCues'
+import { UNFOLD_CANDIDATES, type StaticBurst, type UnfoldCue, type UnfoldSound } from '../ui/soundCues'
 
 // ---------------------------------------------------------------------------
 // The room list's unfold and the user list's pop, as sound (Developer,
@@ -176,6 +176,110 @@ export function playUnfoldCue(plan: UnfoldCue, volume: number): SoundHandle {
       handle.stop()
     },
   }
+}
+
+// The unfold's quieter candidates (soundCues UNFOLD_CANDIDATES): ONE short
+// sound at `atMs`, the first row's arrival. Every frequency here is fixed for
+// the sound's whole life -- no sweep, no bend; only loudness moves.
+export function playUnfoldSound(name: UnfoldSound, plan: UnfoldCue, volume: number): SoundHandle {
+  if (name === 'servo') return playUnfoldCue(plan, volume)
+  const lengthMs = UNFOLD_CANDIDATES.find((x) => x.name === name)?.lengthMs ?? 0
+  const atMs = plan.clanksMs[0] ?? 0
+  let handle: SoundHandle = SILENT
+  let stopped = false
+  void soundBus(volume, (atMs + lengthMs) / 1000 + 0.2, 'room list sound').then((got) => {
+    if (!got || stopped) {
+      got?.bus.disconnect()
+      return
+    }
+    const { c, bus } = got
+    bus.gain.value *= CUE_LEVEL
+    handle = stopper(c, bus)
+    const at = c.currentTime + 0.02 + atMs / 1000
+    const len = lengthMs / 1000
+    if (name === 'swish') swish(c, bus, at, len)
+    else if (name === 'tick') tick(c, bus, at, len)
+    else felt(c, bus, at, len)
+    setTimeout(() => bus.disconnect(), atMs + lengthMs + 300)
+  })
+  return {
+    stop() {
+      stopped = true
+      handle.stop()
+    },
+  }
+}
+
+// Noise through a wide, low band: it swells and fades like a breath.
+function swish(c: AudioContext, out: AudioNode, at: number, len: number): void {
+  const n = c.createBufferSource()
+  n.buffer = noise(c, len + 0.02, 0)
+  const bp = c.createBiquadFilter()
+  bp.type = 'bandpass'
+  bp.frequency.value = 650
+  bp.Q.value = 0.7
+  const lp = c.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 1600
+  const g = c.createGain()
+  g.gain.setValueAtTime(0, at)
+  g.gain.linearRampToValueAtTime(1.6, at + len * 0.35)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len)
+  n.connect(bp).connect(lp).connect(g).connect(out)
+  n.start(at)
+  n.stop(at + len + 0.02)
+}
+
+// A low sine that dies at once, over a breath of dulled noise.
+function tick(c: AudioContext, out: AudioNode, at: number, len: number): void {
+  const o = c.createOscillator()
+  const g = c.createGain()
+  o.type = 'sine'
+  o.frequency.value = 420
+  g.gain.setValueAtTime(0, at)
+  g.gain.linearRampToValueAtTime(0.35, at + 0.002)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len)
+  o.connect(g).connect(out)
+  o.start(at)
+  o.stop(at + len + 0.01)
+  const n = c.createBufferSource()
+  n.buffer = noise(c, 0.015, 0)
+  const lp = c.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 2400
+  const ng = c.createGain()
+  ng.gain.setValueAtTime(0.08, at)
+  ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.015)
+  n.connect(lp).connect(ng).connect(out)
+  n.start(at)
+}
+
+// A soft-edged low knock: a dulled triangle with a slow attack, and a thud of
+// low noise under it.
+function felt(c: AudioContext, out: AudioNode, at: number, len: number): void {
+  const o = c.createOscillator()
+  const lp = c.createBiquadFilter()
+  const g = c.createGain()
+  o.type = 'triangle'
+  o.frequency.value = 165
+  lp.type = 'lowpass'
+  lp.frequency.value = 600
+  g.gain.setValueAtTime(0, at)
+  g.gain.linearRampToValueAtTime(0.45, at + 0.006)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len)
+  o.connect(lp).connect(g).connect(out)
+  o.start(at)
+  o.stop(at + len + 0.01)
+  const n = c.createBufferSource()
+  n.buffer = noise(c, 0.05, 0)
+  const nl = c.createBiquadFilter()
+  nl.type = 'lowpass'
+  nl.frequency.value = 400
+  const ng = c.createGain()
+  ng.gain.setValueAtTime(0.2, at)
+  ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.05)
+  n.connect(nl).connect(ng).connect(out)
+  n.start(at)
 }
 
 // Radio static: band-passed noise with crackles, opening and closing quickly.
