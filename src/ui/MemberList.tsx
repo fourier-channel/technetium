@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import type { Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { startDm } from '../client/dm'
@@ -15,6 +15,8 @@ import { useMembers } from '../client/useMembers'
 import { compareByStanding, honorificFor, maxPower, shownHonorific, type MergedMember } from '../client/members'
 import { useFlipList } from './flip'
 import { usePopEnter } from './pop'
+import { playStaticBurst } from '../client/soundEffects'
+import { staticBurstPlan } from './soundCues'
 import { UserLine } from './UserLine'
 import { DmList } from './DmList'
 import { useSpace } from './spaceContext'
@@ -74,7 +76,7 @@ export function MemberList({
   // ask twice and the two cannot disagree between rows.
   const { pref: densityPref, toggle: toggleDensity } = useMemberDensity()
   const reduced = useReducedMotion()
-  const { animationsEnabled } = useRoomListSettings()
+  const { animationsEnabled, soundEnabled, soundVolume } = useRoomListSettings()
   const lowAnimation = reduced || !animationsEnabled
   const density = effectiveDensity(densityPref, lowAnimation)
   const overridden = densityOverridden(densityPref, lowAnimation)
@@ -120,7 +122,21 @@ export function MemberList({
   // real change, so stat-only re-renders don't animate.
   const orderKey = shown.map((m) => m.id).join('|')
   useFlipList(listRef, orderKey)
-  usePopEnter(listRef, orderKey)
+  // The pop's sound: a burst of radio static as the newcomers pop, silent
+  // with sound off (Developer, 2026-12-03; soundCues.ts).
+  const lastStatic = useRef(-Infinity)
+  const onPop = useCallback(
+    (_count: number, leadMs: number, spanMs: number) => {
+      if (!soundEnabled || !(soundVolume > 0)) return
+      const now = Date.now()
+      const plan = staticBurstPlan(leadMs, spanMs, now - lastStatic.current)
+      if (!plan) return
+      lastStatic.current = now
+      playStaticBurst(plan, soundVolume)
+    },
+    [soundEnabled, soundVolume],
+  )
+  usePopEnter(listRef, orderKey, onPop)
 
   // Pending knocks, surfaced to anyone whose power can act on them. This is
   // the missing half of "request access": the knock itself always worked

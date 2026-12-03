@@ -38,11 +38,18 @@ const BUS = 0.6
 let ctx: AudioContext | null = null
 let rest: ReturnType<typeof setTimeout> | undefined
 
-function restLater(c: AudioContext): void {
+// Suspends the context once everything scheduled on it has rung out. `untilS`
+// is the context time the last sound ends; a later sound moves it on, never
+// back, so a short chime cannot cut a long cue off.
+let busyUntilS = 0
+
+function restLater(c: AudioContext, untilS = 0): void {
   if (rest) clearTimeout(rest)
+  busyUntilS = Math.max(busyUntilS, untilS)
+  const leftMs = Math.max(0, (busyUntilS - c.currentTime) * 1000)
   rest = setTimeout(() => {
     void c.suspend().catch((err) => reportIgnored(SCOPE, err))
-  }, REST_AFTER_MS)
+  }, leftMs + REST_AFTER_MS)
 }
 
 async function running(c: AudioContext): Promise<boolean> {
@@ -82,6 +89,7 @@ export async function playChime(kind: ChimeKind, volume: number): Promise<void> 
     const bus = c.createGain()
     bus.gain.value = (Math.min(100, volume) / 100) * BUS
     bus.connect(c.destination)
+    restLater(c, c.currentTime + NOTES[kind].length * NOTE_GAP_S + NOTE_LENGTH_S)
     NOTES[kind].forEach((hz, i) => {
       const at = c.currentTime + i * NOTE_GAP_S
       for (const [ratio, share] of PARTIALS) {
@@ -98,5 +106,28 @@ export async function playChime(kind: ChimeKind, volume: number): Promise<void> 
     })
   } catch (err) {
     reportIgnored(SCOPE, err)
+  }
+}
+
+// The same context, lent to the other sound effects (soundEffects.ts), so the
+// page holds one audio thread and one autoplay rule. Answers a gain node at the
+// slider's volume, connected to the output, with the context kept awake until
+// `lengthS` from now; null when no sound can play, which the caller drops and
+// reports like a chime.
+export async function soundBus(volume: number, lengthS: number, scope: string): Promise<{ c: AudioContext; bus: GainNode } | null> {
+  if (!(volume > 0)) return null
+  try {
+    if (!ctx || !(await running(ctx))) {
+      throw new Error('the browser allows no sound in this tab until it is clicked; later sounds will play')
+    }
+    const c = ctx
+    const bus = c.createGain()
+    bus.gain.value = Math.min(100, volume) / 100
+    bus.connect(c.destination)
+    restLater(c, c.currentTime + lengthS)
+    return { c, bus }
+  } catch (err) {
+    reportIgnored(scope, err)
+    return null
   }
 }

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Room } from 'matrix-js-sdk'
-import { primeChime } from '../client/notificationChime'
+import { playChime, primeChime } from '../client/notificationChime'
+import { playUnfoldCue, type SoundHandle } from '../client/soundEffects'
+import { INTRO_START_MS, INTRO_STEP_MS, unfoldCuePlan } from './soundCues'
 import { useClient } from '../client/clientContextValue'
 import { computeRevealOrder, type TreeNode } from '../client/spaces'
 import type { NavTree as NavTreeShape } from '../client/spaces'
@@ -118,9 +120,28 @@ export function NavTree({
   const introStartedRef = useRef(false)
   const introAbortedRef = useRef(false)
   const introActive = animate && !introDone
+  // The unfold's sound (soundCues.ts), playing while the intro does. Any
+  // interaction that ends the intro early ends the sound with it, and so does
+  // folding the list away mid-way (this component unmounts).
+  const cueRef = useRef<SoundHandle | null>(null)
   const abortIntro = useCallback(() => {
     introAbortedRef.current = true
+    cueRef.current?.stop()
     setIntroDone(true)
+  }, [])
+  // Stopped only on a REAL unmount. StrictMode's rehearsal runs this cleanup
+  // and then the setup again at once, while the intro (guarded by its ref)
+  // does not start a second cue: stopping at once would silence every unfold
+  // in development. So the stop waits a tick and checks the list came back.
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      setTimeout(() => {
+        if (!mountedRef.current) cueRef.current?.stop()
+      }, 0)
+    }
   }, [])
 
   useEffect(() => {
@@ -131,6 +152,10 @@ export function NavTree({
     if (tree.spaces.length === 0 && tree.orphanRooms.length === 0) return
     introStartedRef.current = true
     const order = computeRevealOrder(tree)
+    // Unfolding is a click, so the tab may make a sound; at a page load it has
+    // had none yet, and the cue is dropped and reported (notificationChime.ts).
+    const plan = soundEnabled && soundVolume > 0 ? unfoldCuePlan(order.length) : null
+    if (plan) cueRef.current = playUnfoldCue(plan, soundVolume)
     let i = 0
     const step = () => {
       if (introAbortedRef.current) return
@@ -141,7 +166,7 @@ export function NavTree({
       else setTimeout(() => !introAbortedRef.current && setIntroDone(true), 300)
     }
     setTimeout(step, INTRO_START_MS)
-  }, [animate, tree])
+  }, [animate, tree, soundEnabled, soundVolume])
 
   // Report the smart default width (widest room name rule) to the sidebar.
   useEffect(() => {
@@ -357,7 +382,14 @@ export function NavTree({
             onClick={() => {
               // This click is the gesture a browser wants before it lets a tab
               // make a sound; taking it here means the first chime is heard.
-              if (!soundEnabled) void primeChime()
+              // Turning sound on plays the chime once, as a preview, at the
+              // slider's volume; turning it off plays nothing (Developer,
+              // 2026-12-03).
+              if (!soundEnabled) {
+                void primeChime().then((ok) => {
+                  if (ok) void playChime('unread', soundVolume)
+                })
+              }
               setSoundEnabled(!soundEnabled)
             }}
             title="Notification sound: a chime for new messages and mentions in rooms you are not looking at"
@@ -900,8 +932,8 @@ function collectFavoriteRooms(node: TreeNode, isFavorite: (roomId: string) => bo
 // Intro spawn cadence: ms between each row appearing (its grow-in + reveal), and
 // the initial beat before the first row. The sequence itself (computeRevealOrder)
 // controls the ORDER; these control the pace. Tunable, and fully abortable.
-const INTRO_STEP_MS = 130
-const INTRO_START_MS = 220
+// INTRO_STEP_MS and INTRO_START_MS live in soundCues.ts, which times the
+// unfold's sound to them.
 
 // Fourier reveal wrapper (Ask 2026-07-19, tuned): on a room's first appearance a
 // square-wave PARTIAL SUM of N harmonics (N random-ish per room, 2..5 -> a

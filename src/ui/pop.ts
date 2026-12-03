@@ -77,7 +77,12 @@ const ENTER_LEAD_MS = 90 // let the push open the gap before the newcomer pops
 const ENTER_STEP_MS = 14 // stagger between successive newcomers
 const ENTER_MAX_STAGGER_MS = 260 // cap so a big batch does not cascade forever
 
-export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKey: string): void {
+// `onPop` hears of each scale pop as it is scheduled: how many rows pop, when
+// the first does (ms from now) and how long the stagger runs after it. Not
+// called for the reduced-motion blink.
+export type PopListener = (count: number, leadMs: number, spanMs: number) => void
+
+export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKey: string, onPop?: PopListener): void {
   const seen = useRef<Set<string>>(new Set())
   const primed = useRef(false)
 
@@ -104,6 +109,7 @@ export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKe
     if (fresh.length === 0) return
 
     const reduced = prefersReducedMotion()
+    if (!reduced) onPop?.(fresh.length, ENTER_LEAD_MS, Math.min((fresh.length - 1) * ENTER_STEP_MS, ENTER_MAX_STAGGER_MS))
     let n = 0
     for (const el of fresh) {
       const delay = Math.min(ENTER_LEAD_MS + n++ * ENTER_STEP_MS, ENTER_LEAD_MS + ENTER_MAX_STAGGER_MS)
@@ -134,5 +140,5 @@ export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKe
         { duration: 520, delay, easing: 'ease' },
       )
     }
-  }, [orderKey, containerRef])
+  }, [orderKey, containerRef, onPop])
 }
