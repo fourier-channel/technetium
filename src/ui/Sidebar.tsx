@@ -6,6 +6,8 @@ import { useSpace } from './spaceContext'
 import { openLeaves } from './space'
 import { useEdgeDrag } from './edgeDrag'
 import { PanelChrome } from './PanelChrome'
+import type { Reveal } from './useReveal'
+import { useHeld } from './useFold'
 
 // ---------------------------------------------------------------------------
 // The room-list sidebar: header + NavTree in a resizable, persisted panel.
@@ -24,8 +26,11 @@ export function Sidebar({
   onSelectRoom,
   booruActive,
   onSelectBooru,
+  fold,
 }: {
   header: ReactNode
+  /** The fold's clock, from App: the panel and its fold tab move as one. */
+  fold: Reveal
   selectedRoomId?: string
   onSelectRoom?: (room: Room) => void
   booruActive?: boolean
@@ -58,16 +63,23 @@ export function Sidebar({
   // reflow). Honouring that is the difference between a minimum that means
   // something and a number nobody reads: without this the sidebar keeps
   // drawing at its last width on a phone and the chat never gets its 320px.
-  if (!leaf.open) return null
   // The list alone on the screen (a phone) has no wall: nothing beside it
   // takes the width, and the strip sat over its Back and Members tabs.
-  const alone = openLeaves(space).length === 1
+  const alone = useHeld(leaf.open, openLeaves(space).length === 1)
+  // Folding, it keeps the width it is leaving from (ui/useFold.ts).
+  const shape = useHeld(leaf.open, width)
+  // Gone once the fold has ended (useReveal unmounts on a timer); while it
+  // runs, the tile narrows to 0 and the list, at its own width, slides out
+  // under the clip with its wall leading. Reopened, NavTree mounts afresh and
+  // its intro (and the intro's sound) plays again.
+  if (!fold.mounted) return null
 
   return (
+    <div className="tc-fold-tile" data-side="start" style={{ width: fold.shown ? shape : 0 }}>
     <div
       style={{
         position: 'relative',
-        width,
+        width: shape,
         flexShrink: 0,
         height: '100%',
         display: 'flex',
@@ -162,6 +174,7 @@ export function Sidebar({
           onClose={() => setMenu(null)}
         />
       )}
+    </div>
     </div>
   )
 }

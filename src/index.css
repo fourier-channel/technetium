@@ -3663,6 +3663,27 @@ code {
   .tc-domain-tile, .tc-threadview-tile, .tc-threads-tile { transition: none; }
 }
 
+/* The room list and the member list fold away and back (Developer,
+   2026-12-03; ui/useFold.ts). The tile narrows to 0 while the list inside
+   keeps its width and slides out under the clip, its wall leading: the room
+   list leaves to the left (data-side start), the member list to the right.
+   Each fold tab rides the edge it sits on, over the same 420 ms. Finite, and
+   instant under reduced motion. */
+.tc-fold-tile {
+  flex-shrink: 0;
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  transition: width 420ms var(--tc-panel-ease);
+}
+.tc-fold-tile[data-side='start'] { justify-content: flex-end; }
+.tc-pulltab[data-target='sidebar-fold'] { transition: right 420ms var(--tc-panel-ease), box-shadow 150ms ease; }
+.tc-pulltab[data-target='members-fold'] { transition: left 420ms var(--tc-panel-ease), box-shadow 150ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .tc-fold-tile, .tc-pulltab[data-target='sidebar-fold'], .tc-pulltab[data-target='members-fold'] { transition: none; }
+}
+
 /* --- QuickQueue (tc.152; src/qq/) --------------------------------------
    A tile pulled up from the chat box, above the ticker: it takes its height
    from the chat (the same height transition as the thread strip) and its tab
@@ -3927,7 +3948,10 @@ code {
 /* The clip and the rail a tab rides in (TabRail.tsx). The rail is the area
    the panel moves in, translated by the panel's edge on the panel's duration
    (set inline from its reveal) and easing; transform only, and it ends. */
-.tc-tabclip { position: absolute; z-index: 13; overflow: hidden; pointer-events: none; }
+.tc-tabclip { position: absolute; z-index: 13; overflow: hidden; pointer-events: none; transition: right 420ms var(--tc-panel-ease); }
+/* The thread tab's clip ends at the member list's wall and rides it as the
+   list folds; the tab steps to its edge seat over the same fold. */
+.tc-pulltab[data-target='thread'] { transition: top 420ms var(--tc-panel-ease), box-shadow 150ms ease; }
 .tc-tabrail {
   position: absolute;
   inset: 0;
@@ -3937,6 +3961,7 @@ code {
 }
 .tc-tabrail > .tc-pulltab { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .tc-tabrail { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tc-tabclip, .tc-pulltab[data-target='thread'] { transition: none; } }
 .tc-pulltab-tip {
   position: absolute; white-space: nowrap; font-size: 11px; padding: 2px 8px;
   border-radius: 6px; background: var(--cpd-color-bg-canvas-default, #16181d);

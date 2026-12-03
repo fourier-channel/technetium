@@ -42,6 +42,7 @@ import { createLookStore, lookIO } from './client/lookStore'
 import { nameAttrs } from './client/look'
 import { ThreadList } from './ui/ThreadList'
 import { useReveal } from './ui/useReveal'
+import { FOLD_MS, useHeld } from './ui/useFold'
 import { TTD_DEFAULT } from './client/useDomainMedia'
 import { LightboxProvider } from './ui/Lightbox'
 import { withRetry, type RetryPolicy } from './client/goFish'
@@ -165,6 +166,15 @@ function App() {
   const vw = window.innerWidth
   const threadPanelWidth = Math.round((space.leaves.thread.x1 - space.leaves.thread.x0) * vw) || 380
   const membersWidth = Math.round((space.leaves.members.x1 - space.leaves.members.x0) * vw) || 220
+  // The room list and the member list fold on one clock each (ui/useFold.ts,
+  // Developer 2026-12-03): the panel, its fold tab and the tab that brings it
+  // back all read it, so none of them moves on its own. While folding, each
+  // keeps the width it is leaving from.
+  const sidebarFold = useReveal(space.leaves.sidebar.open, FOLD_MS)
+  const membersFold = useReveal(space.leaves.members.open, FOLD_MS)
+  const sidebarTabW = useHeld(space.leaves.sidebar.open, Math.round((space.leaves.sidebar.x1 - space.leaves.sidebar.x0) * vw))
+  const membersShape = useHeld(space.leaves.members.open, membersWidth)
+  const membersWall = useHeld(space.leaves.members.open, !membersAlone)
   // Column shares, of the column's full height (from the top open tile to
   // the chat's bottom): how the dock, thread list and domain divide it.
   const colTop = Math.min(...(['dock', 'threads', 'main'] as const).filter((k) => space.leaves[k].open).map((k) => space.leaves[k].y0))
@@ -415,6 +425,7 @@ function App() {
         {...swipe}
       >
       <Sidebar
+        fold={sidebarFold}
         selectedRoomId={selectedRoom?.roomId}
         onSelectRoom={selectRoom}
         // The booru row marks what the MAIN pane holds, and with no room
@@ -688,7 +699,9 @@ function App() {
           on its edge, which on a phone where the thread fills the screen is
           the screen's left edge. */}
       {lastThread && showTabs && (() => {
-        const g = threadTabGeometry(space.leaves.members.open, membersWidth, DIVIDER_PX, threadPanelWidth, threadPanelReveal.shown)
+        // On the member list's fold clock: the clip's right edge is the
+        // list's wall, and rides it as the list folds (index.css .tc-tabclip).
+        const g = threadTabGeometry(membersFold.shown, membersShape, DIVIDER_PX, threadPanelWidth, threadPanelReveal.shown)
         const seat = tabAttach(!!openThread, threadPanelReveal.mounted)
         return (
           <TabRail axis="x" offset={g.offset} durationMs={threadPanelReveal.durationMs} clip={{ top: 0, bottom: 0, left: 0, right: g.r0 }}>
@@ -699,7 +712,7 @@ function App() {
               target="thread"
               label={openThread ? (upAlone === 'thread' ? 'Back' : 'Close thread') : 'Thread'}
               onClick={() => setOpenThread(openThread ? null : lastThread)}
-              style={{ right: 0, ...(seat === 'start' && !space.leaves.members.open ? { top: THREAD_TAB_TOP_EDGE } : {}) }}
+              style={{ right: 0, ...(seat === 'start' && !membersFold.shown ? { top: THREAD_TAB_TOP_EDGE } : {}) }}
             />
           </TabRail>
         )
@@ -707,12 +720,12 @@ function App() {
       {/* Closed by reflow when the screen cannot hold it (space.ts). The
           handle goes with it: a divider for a panel that is not there is a
           drag that silently does nothing. */}
-      {space.leaves.members.open && (
-        <>
+      {membersFold.mounted && (
+        <div className="tc-fold-tile" style={{ width: membersFold.shown ? membersShape + (membersWall ? DIVIDER_PX : 0) : 0 }}>
           {/* Not while the list is the whole screen: there is nothing beside
               it to give width to, and on a phone the strip pushed the page
               7px past the screen's edge. */}
-          {!membersAlone && (
+          {membersWall && (
             <ResizeHandle
               edge={{ id: 'members', axis: 'x', side: 'lo' }}
               tone={dividerTone(space, 'members')}
@@ -732,9 +745,9 @@ function App() {
               selectRoom(room)
               if (membersAlone) closeMembers()
             }}
-            width={membersWidth}
+            width={membersShape}
           />
-        </>
+        </div>
       )}
       {/* The room list and the member list, when the layout has closed them
           -- a phone, where only one panel fits (operator, 2026-09-29: "user
@@ -746,9 +759,10 @@ function App() {
           other list's tab -- Back from the room list landed on Members, and
           round again (operator, 2026-09-29). While a thread or a DM fills the
           screen, only its own Back shows. */}
-      {/* ONE tab each, flipping in place. These two lists do not slide --
-          they are there or not -- so a tab that changes edge in the same
-          frame as its list is tracking it. */}
+      {/* ONE tab each. The lists fold over FOLD_MS (Developer, 2026-12-03);
+          the tab on the screen's edge shows once a fold has ended and goes
+          the moment the list is asked back, so it never covers a list in
+          motion. */}
       {/* A desktop folds either list away and back (Developer, 2026-12-02):
           its tab on its inner edge, flat against the divider, the way the
           phone's Back sits on the edge of a list that fills the screen. Folded,
@@ -756,27 +770,30 @@ function App() {
           (space.ts collapseSide); the tab on the screen's edge brings it back
           at the width it had. Kept in the layout, in account data, like every
           other change to the space. */}
-      {!phone && space.leaves.sidebar.open && (
+      {/* Each rides its list's edge as it folds (index.css, the -fold
+          targets), and the tab that brings the list back waits for the fold
+          to end, so no tab sits over a list still on its way out. */}
+      {!phone && sidebarFold.mounted && (
         <PullTab
           pull="left"
           open
           target="sidebar-fold"
           label="Fold the room list away"
           onClick={closeSidebar}
-          style={{ right: `calc(100% - ${Math.round((space.leaves.sidebar.x1 - space.leaves.sidebar.x0) * vw)}px)`, top: ROOMS_TAB_TOP }}
+          style={{ right: `calc(100% - ${sidebarFold.shown ? sidebarTabW : 0}px)`, top: ROOMS_TAB_TOP }}
         />
       )}
-      {!phone && space.leaves.members.open && (
+      {!phone && membersFold.mounted && (
         <PullTab
           pull="right"
           open
           target="members-fold"
           label="Fold the member list away"
           onClick={closeMembers}
-          style={{ left: `calc(100% - ${membersWidth}px)`, top: MEMBERS_TAB_TOP }}
+          style={{ left: `calc(100% - ${membersFold.shown ? membersShape : 0}px)`, top: MEMBERS_TAB_TOP }}
         />
       )}
-      {showTabs && ((!space.leaves.sidebar.open && (!upAlone || membersAlone)) || sidebarAlone) && (
+      {showTabs && ((!space.leaves.sidebar.open && !sidebarFold.mounted && (!upAlone || membersAlone)) || sidebarAlone) && (
         <PullTab
           pull={sidebarAlone ? 'left' : 'right'}
           open={sidebarAlone}
@@ -790,7 +807,7 @@ function App() {
           Messages section (L30), so it always has something in it -- and its
           tab glows while a conversation is waiting, which is how a message
           reaches someone whose user list is put away. */}
-      {showTabs && ((!space.leaves.members.open && (!upAlone || sidebarAlone)) || membersAlone) && (
+      {showTabs && ((!space.leaves.members.open && !membersFold.mounted && (!upAlone || sidebarAlone)) || membersAlone) && (
         <MembersPullTab
           pull={membersAlone ? 'right' : 'left'}
           open={membersAlone}

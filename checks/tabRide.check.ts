@@ -65,7 +65,7 @@ check('thread strip: the tile\'s own height on the tile\'s own reveal',
   /offset=\{threadListReveal\.shown \? threadStripH : '0px'\} durationMs=\{threadListReveal\.durationMs\}/.test(app))
 check('thread view: the tile\'s own width on the tile\'s own reveal',
   /width: threadPanelReveal\.shown \? threadPanelWidth : 0, transitionDuration: `\$\{threadPanelReveal\.durationMs\}ms`/.test(app) &&
-  /threadTabGeometry\(space\.leaves\.members\.open, membersWidth, DIVIDER_PX, threadPanelWidth, threadPanelReveal\.shown\)/.test(app) &&
+  /threadTabGeometry\(membersFold\.shown, membersShape, DIVIDER_PX, threadPanelWidth, threadPanelReveal\.shown\)/.test(app) &&
   /durationMs=\{threadPanelReveal\.durationMs\}/.test(app))
 check('the side changes on the panel\'s reveal: inside while it is on screen',
   /tabAttach\(dockShown, dockReveal\.mounted\)/.test(app) && /tabAttach\(threadListOpen, threadListReveal\.mounted\)/.test(app) &&

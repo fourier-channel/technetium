@@ -72,7 +72,7 @@ check('the room list\'s one tab: Rooms on the left edge while shut, Back on the 
 // Since L30 the tab shows with no room open too: the user list holds the
 // Direct Messages section, so it always has something in it.
 check('the member list\'s one tab: Members on the right edge while shut, Back on the left while it is the screen',
-  /\(\(!space\.leaves\.members\.open && \(!upAlone \|\| sidebarAlone\)\) \|\| membersAlone\)/.test(app) &&
+  /\(\(!space\.leaves\.members\.open && !membersFold\.mounted && \(!upAlone \|\| sidebarAlone\)\) \|\| membersAlone\)/.test(app) &&
   /label=\{membersAlone \? 'Back' : 'Members'\}/.test(app) &&
   /style=\{membersAlone \? \{ left: 0, top: MEMBERS_TAB_TOP \} : \{ right: 0, top: MEMBERS_TAB_TOP \}\}/.test(app))
 {
@@ -85,9 +85,9 @@ check('the member list\'s one tab: Members on the right edge while shut, Back on
 }
 check('a thread filling the phone is closed by its tab, which rides the view\'s left edge -- the screen\'s, there -- and says Back',
   /label=\{openThread \? \(upAlone === 'thread' \? 'Back' : 'Close thread'\) : 'Thread'\}/.test(app) &&
-  /threadTabGeometry\(space\.leaves\.members\.open, membersWidth, DIVIDER_PX, threadPanelWidth, threadPanelReveal\.shown\)/.test(app))
+  /threadTabGeometry\(membersFold\.shown, membersShape, DIVIDER_PX, threadPanelWidth, threadPanelReveal\.shown\)/.test(app))
 check('while a thread or a DM fills the screen, the list tabs stand aside',
-  /\(!space\.leaves\.sidebar\.open && \(!upAlone \|\| membersAlone\)\) \|\| sidebarAlone/.test(app) && /!space\.leaves\.members\.open && \(!upAlone \|\| sidebarAlone\)/.test(app))
+  /\(!space\.leaves\.sidebar\.open && !sidebarFold\.mounted && \(!upAlone \|\| membersAlone\)\) \|\| sidebarAlone/.test(app) && /!space\.leaves\.members\.open && !membersFold\.mounted && \(!upAlone \|\| sidebarAlone\)/.test(app))
 check('choosing a room (or the booru) on the phone\'s room list puts the list away',
   (app.match(/if \(sidebarAlone\) closeSidebar\(\)/g) ?? []).length === 2)
 
