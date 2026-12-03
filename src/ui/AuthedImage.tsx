@@ -278,7 +278,12 @@ export function AuthedImage({
     return (
       <span
         ref={boxRef}
-        className={transparentLoading ? undefined : 'tc-media-ph'}
+        // The sheen says "loading", so it runs only once the picture is
+        // requested: a lazy box far down the scrollback holds its space
+        // still, and its sheen starts when it comes near and the fetch does.
+        // Either way the box goes when the bytes or the error arrive, which is
+        // what ends the sheen (checks/cssAnimations.check.ts, loaders).
+        className={transparentLoading ? undefined : near ? 'tc-media-ph tc-media-ph--loading' : 'tc-media-ph'}
         style={
           fill
             ? { display: 'block', width: '100%', height: '100%' }

@@ -2033,8 +2033,11 @@ code {
    frame, for every waiting image on screen, for as long as any of them was
    still waiting. Same look, as a transform on an overlay: the compositor runs
    it and the main thread never hears about it
-   (infinite-animations-cost-a-core; checks/cssAnimations.check.ts). */
-.tc-media-ph::before {
+   (infinite-animations-cost-a-core; checks/cssAnimations.check.ts).
+   It is a loader: infinite only while a fetch is under way, so it is worn
+   only by --loading, which AuthedImage sets once the picture is requested and
+   which goes with the box when the picture or its error arrives. */
+.tc-media-ph--loading::before {
   content: '';
   position: absolute;
   top: 0;
@@ -2069,7 +2072,7 @@ code {
   100% { transform: translateX(270%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tc-media-ph::before {
+  .tc-media-ph--loading::before {
     animation: none;
     background-image: none;
   }
@@ -3055,22 +3058,64 @@ code {
 }
 
 /* ---- ticker strip (above the chat box) ---------------------------------- */
-/* The track is the two-run crawl; animating to exactly -50% of its own
-   width makes the loop point invisible. Duration is set per delivery by
-   Ticker.tsx (--tc-ticker-ms) so speed stays constant at any length. */
-.tc-ticker {
-  overflow: hidden;
+/* It pops open for an update, crawls three passes and pops closed, unless the
+   user keeps it open (Developer, 2026-12-03; ui/tickerShow.ts decides when).
+   The track is the two-run crawl; each pass moves it exactly -50% of its own
+   width, so a pass ends on the frame it began. Duration is set per update by
+   Ticker.tsx (--tc-ticker-ms) so speed stays constant at any length. The
+   count is TICKER_PASSES and the pop time TICKER_POP_MS (the check compares
+   both with this sheet). */
+.tc-ticker-anchor {
   flex-shrink: 0;
+}
+/* Floating: the anchor takes no height and the strip hangs from it over the
+   timeline's bottom edge, so a pop-up pushes nothing (no-forced-reflow-law). */
+.tc-ticker-anchor--float {
+  position: relative;
+  height: 0;
+  z-index: 5;
+}
+.tc-ticker {
+  position: relative;
+  overflow: hidden;
   border-top: 1px solid var(--mod-line);
   background: var(--cpd-color-bg-subtle-secondary);
+}
+.tc-ticker--float {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform-origin: bottom;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
+  animation: tc-ticker-pop-in 220ms ease-out;
+}
+.tc-ticker--closing {
+  animation: tc-ticker-pop-out 220ms ease-in forwards;
+}
+@keyframes tc-ticker-pop-in {
+  from { transform: scaleY(0); opacity: 0; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+@keyframes tc-ticker-pop-out {
+  from { transform: scaleY(1); opacity: 1; }
+  to { transform: scaleY(0); opacity: 0; }
 }
 .tc-ticker-track {
   display: flex;
   width: max-content;
-  animation: tc-ticker-crawl var(--tc-ticker-ms, 30000ms) linear infinite;
+  animation: tc-ticker-crawl var(--tc-ticker-ms, 30000ms) linear 3;
 }
-.tc-ticker:hover .tc-ticker-track {
+.tc-ticker:hover .tc-ticker-track,
+.tc-ticker:focus-within .tc-ticker-track {
   animation-play-state: paused;
+}
+/* Kept open between updates: still, and the reader scrolls it sideways. */
+.tc-ticker-still {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-right: 80px;
 }
 .tc-ticker-run {
   display: flex;
@@ -3094,34 +3139,28 @@ code {
   to { transform: translateX(-50%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tc-ticker-track { animation: none; }
+  .tc-ticker-track,
+  .tc-ticker--float,
+  .tc-ticker--closing { animation: none; }
 }
-
-/* Ticker collapse: the collapsed strip is a discoverable sliver, and the
-   toggle floats at the strip's right end over the crawl when expanded. */
-.tc-ticker { position: relative; }
-.tc-ticker--collapsed {
-  height: 12px;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
+/* Keep open / Close, at the strip's right end over the crawl. */
 .tc-ticker-toggle {
   position: absolute;
-  right: 2px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 2;
   border: none;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--cpd-color-bg-subtle-secondary);
   color: var(--cpd-color-text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
-  padding: 2px 6px;
+  padding: 3px 8px;
   cursor: pointer;
 }
-.tc-ticker-toggle:hover { color: var(--cpd-color-text-primary); }
-.tc-ticker--collapsed .tc-ticker-toggle { position: static; transform: none; }
+.tc-ticker-toggle:hover,
+.tc-ticker-toggle:focus-visible { color: var(--cpd-color-text-primary); }
 
 /* DM strip: the waiting pulse. The inline static ring is the reduced-motion
    base; this animates it. Ping pulses faster.

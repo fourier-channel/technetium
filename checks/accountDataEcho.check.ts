@@ -1,5 +1,5 @@
-// The ticker's collapse and the layout store write through echoSync (tc.110).
-// Before, each wrote per change with a bare catch: tickerCollapse swallowed a
+// Whether the ticker is kept open, and the layout store, write through echoSync (tc.110).
+// Before, each wrote per change with a bare catch: the ticker's hook swallowed a
 // failure with `.catch(() => {})`, and the layout's drag save and presets save
 // wrote independently with a console.warn. This drives the two writers' OWN
 // specs (ui/tickerEcho.ts, ui/layoutEcho.ts) through makeEchoSync against a
@@ -12,7 +12,7 @@
 // a green below could mean only that the fake never reproduces the bug.
 //
 // WHAT THIS CANNOT SEE: the hooks' React wiring (accountDataEcho.ts,
-// tickerCollapse.ts, spaceState.ts) against a live homeserver -- source checks
+// tickerKept.ts, spaceState.ts) against a live homeserver -- source checks
 // below hold the wiring's shape; the behaviour on a throttled connection is
 // the operator's.
 import { readFileSync } from 'node:fs'
@@ -106,59 +106,60 @@ const realWarn = console.warn
 console.error = (...a: unknown[]) => { reports.push(a.map(String).join(' ')) }
 console.warn = (...a: unknown[]) => { reports.push(a.map(String).join(' ')) }
 
-const collapsed = (c: Record<string, unknown> | undefined) => c?.collapsed === true
+const kept = (c: Record<string, unknown> | undefined) => c?.kept === true
 
 console.log('\n-- 0: control -- the old per-click writer loses the last click on this fake --')
 {
-  const w = world({ collapsed: false })
-  // tickerCollapse.ts before tc.110: one setAccountData per click.
-  const naive = (v: boolean) => { void w.put({ collapsed: v }).catch(() => {}) }
-  naive(true); naive(false) // open, shut, fast
+  const w = world({ kept: false })
+  // the ticker's hook before tc.110: one setAccountData per click.
+  const naive = (v: boolean) => { void w.put({ kept: v }).catch(() => {}) }
+  naive(true); naive(false) // kept, let go, fast
   await w.settle()
-  check('the fake skips the second write and the server ends collapsed, against the last click',
-    collapsed(w.server) === true && w.puts === 1, { server: w.server, puts: w.puts })
+  check('the fake skips the second write and the server ends kept, against the last click',
+    kept(w.server) === true && w.puts === 1, { server: w.server, puts: w.puts })
 }
 
-console.log('\n-- 1: the ticker, folded and unfolded fast --')
+console.log('\n-- 1: the ticker, kept and let go fast --')
 {
-  const w = world({ collapsed: false })
+  const w = world({ kept: false })
   const { sync, seen } = start(w, TICKER_ECHO)
   sync.update(() => true); sync.update(() => false)
   check('the screen shows the last click at once', sync.snapshot() === false)
   check('one write at a time (or none: the store already says it)', w.queued() <= 1, w.queued())
   await w.settle()
-  check('the server ends open, as the last click said', collapsed(w.server) === false, w.server)
+  check('the server ends not kept, as the last click said', kept(w.server) === false, w.server)
   check('and the screen agrees', sync.snapshot() === false)
 
-  const w2 = world({ collapsed: false })
+  const w2 = world({ kept: false })
   const t2 = start(w2, TICKER_ECHO)
   t2.sync.update(() => true); t2.sync.update(() => false); t2.sync.update(() => true)
   check('three clicks: still only one write in flight', w2.queued() === 1, w2.queued())
   await w2.land(); await w2.echo()
   await w2.settle()
-  check('the server ends collapsed after open-shut-open', collapsed(w2.server) === true, w2.server)
-  check('the screen never showed open after the last click', t2.seen.at(-1) === true, t2.seen)
+  check('the server ends kept after keep-let go-keep', kept(w2.server) === true, w2.server)
+  check('the screen never showed let go after the last click', t2.seen.at(-1) === true, t2.seen)
   void seen
 }
 
 console.log('\n-- 2: the ticker, a write that fails --')
 {
-  const w = world({ collapsed: false })
+  const w = world({ kept: false })
   const { sync } = start(w, TICKER_ECHO)
   const before = reports.length
   sync.update(() => true)
   await w.fail()
-  check('the fold is undone on screen', sync.snapshot() === false)
+  check('the keep is undone on screen', sync.snapshot() === false)
   check('and reported, naming the ticker', reports.length > before && reports.slice(before).some((r) => /ticker/.test(r)), reports.slice(before))
 }
 
 console.log('\n-- 3: the ticker reads what is stored --')
 {
-  check('nothing stored is the open ticker', TICKER_ECHO.empty === false)
-  check('collapsed: true reads collapsed', TICKER_ECHO.parse({ collapsed: true }) === true)
-  check('anything else in an object reads open', TICKER_ECHO.parse({ collapsed: 'yes' }) === false && TICKER_ECHO.parse({}) === false)
+  check('nothing stored is not kept', TICKER_ECHO.empty === false)
+  check('kept: true reads kept', TICKER_ECHO.parse({ kept: true }) === true)
+  check('anything else in an object reads not kept', TICKER_ECHO.parse({ kept: 'yes' }) === false && TICKER_ECHO.parse({}) === false)
+  check('the old collapsed content reads not kept, folded or not', TICKER_ECHO.parse({ collapsed: true }) === false && TICKER_ECHO.parse({ collapsed: false }) === false)
   check('a stored non-object is refused for echoSync to report', TICKER_ECHO.parse('x') === null)
-  check('it writes the content the hook declares', json(TICKER_ECHO.content(true)) === json({ collapsed: true }))
+  check('it writes the content the hook declares', json(TICKER_ECHO.content(true)) === json({ kept: true }))
   check('under its own event type', TICKER_ECHO.type === TICKER_EVENT && TICKER_EVENT === 'net.41chan.tc.ticker')
 }
 
@@ -253,7 +254,7 @@ console.log('\n-- 9: the wiring: every writer goes through accountDataEcho, noth
     (wiring.match(/setAccountData\(/g) ?? []).length === 1 && /makeEchoSync<T>\(/.test(wiring))
   check('and it hands every echo of its type to the sync',
     /if \(ev\.getType\(\) === spec\.type\) sync\.onStored\(\)/.test(wiring))
-  for (const [file, spec] of [['ui/tickerCollapse.ts', 'TICKER_ECHO'], ['ui/spaceState.ts', 'LAYOUT_ECHO'], ['client/interfaceStore.ts', 'INTERFACE_ECHO']] as const) {
+  for (const [file, spec] of [['ui/tickerKept.ts', 'TICKER_ECHO'], ['ui/spaceState.ts', 'LAYOUT_ECHO'], ['client/interfaceStore.ts', 'INTERFACE_ECHO']] as const) {
     const src = code(file)
     check(`${file} writes only through accountDataEcho(client, ${spec})`,
       new RegExp(`accountDataEcho\\(client, ${spec}\\)`).test(src) && !/setAccountData\(/.test(src), file)

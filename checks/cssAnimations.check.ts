@@ -21,13 +21,17 @@
 // The named entries, and the rule that keeps them honest: each must still be
 // infinite, or it FAILS and is deleted, so the list cannot outlive what it
 // names.
-//   EXEMPT  bounded by something other than the page being open; the entry
-//           says by what.
-//   HELD    still infinite only until the Developer rules on it (loaders: a
-//           finite loader stops while still loading). Not exemptions.
+//   EXEMPT   bounded by something other than the page being open; the entry
+//            says by what.
+//   LOADERS  infinite while a load runs, and removed when it finishes, on
+//            success and on error, so they end (coordinator relaying the
+//            Developer, 2026-12-03: loaders need no ruling on that condition).
+//            Each entry names the source facts that remove it, and this check
+//            reads them; a loader whose removal it cannot find fails.
 //
 // The scanner -- which sources, which keyframes, which lines run forever -- is
 // checks/_cssAnim.ts, shared with reducedMotionAudit.check.ts.
+import { readFileSync } from 'node:fs'
 import { readSources, scanInfinite, scanKeyframes, uncomment } from './_cssAnim.ts'
 
 let failures = 0
@@ -52,21 +56,44 @@ const EXEMPT: Record<string, string> = {
     + 'which is what the rule is about. One small SVG rect.',
 }
 
-// Infinite until the Developer rules on them (coordinator, 2026-12-02). They
-// must still touch transform and opacity only.
-const HELD: Record<string, string> = {
-  'tc-ticker-crawl': 'the ticker crawl: whether a ticker may stop is a Developer call',
-  tcBootSweep: 'loader: a finite loader stops while still loading',
-  tcMediaWait: 'loader: a picture still waiting would stop saying so',
-  bootBar: 'loader: the boot screen bar',
-  keysIndeterminate: 'loader: keys arriving',
+// Infinite while their load runs; they must still touch transform and opacity
+// only. Each proof is [file under src/, pattern in its code, what it shows].
+const src = (f: string) => uncomment(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
+type Proof = [file: string, re: RegExp, shows: string]
+const LOADERS: Record<string, Proof[]> = {
+  // The top sweep while the first sync runs.
+  tcBootSweep: [
+    ['App.tsx', /const booting = status !== 'ready'/, 'the sweep is shown while status is not ready'],
+    ['App.tsx', /\{booting && \(\s*<div[^]*?className="tc-boot-sweep"/, 'and only then'],
+    ['client/ClientContext.tsx', /await startAndWaitForSync\(c\)\s*\n\s*if \(!stillOurs\(\)\) return\s*\n\s*setStatus\('ready'\)/,
+      'status turns ready when the first sync settles (an error rejects it to the error screen)'],
+    ['client/buildClient.ts', /const first = waitForFirstSync\(/, 'the wait hears every sync state until one decides (checks/firstSync)'],
+  ],
+  // The sheen on a picture's held box.
+  tcMediaWait: [
+    ['index.css', /\.tc-media-ph--loading::before \{[^}]*animation: tcMediaWait/, 'only the --loading box wears it'],
+    ['ui/AuthedImage.tsx', /near \? 'tc-media-ph tc-media-ph--loading' : 'tc-media-ph'/, 'which is set only once the picture is requested'],
+    ['ui/AuthedImage.tsx', /if \(error\) \{[^]*?return <MediaErrorCard[^]*?if \(!src\) \{/, 'and the box gives way to the error card or the picture'],
+  ],
+  // The boot screen's bars, before a client exists.
+  bootBar: [
+    ['App.tsx', /if \(status === 'starting' \|\| \(status === 'syncing' && !client\)\) \{\s*return <BootScreen/,
+      'the boot screen shows only before a client exists; an error is its own screen'],
+  ],
+  // The keys bar when the size is not known yet.
+  keysIndeterminate: [
+    ['onboarding/KeysArrival.tsx', /if \(!shouldShowCryptoBox\(state\)\) return null/, 'the keys box goes when the load is done'],
+    ['client/cryptoProgress.ts', /return state\.phase === 'downloading' \|\| state\.phase === 'installing' \|\| state\.phase === 'failed'/,
+      'done is ready; failed stays to say so'],
+    ['onboarding/KeysArrival.tsx', /pct === null && !failed \? 'keysIndeterminate/, 'and a failed load stops the bar'],
+  ],
 }
 
 // Ruled to end, each worn with a fixed count.
 const ENDS = [
   'mod-sweep', 'mod-hype-move', 'mod-hype-spin', 'mod-hype-sparkle', 'mod-lamp-swirl',
   'tcDmPulse', 'tcDmPing', 'tcHonorPulse', 'navStaleDot', 'roomLetterPulse', 'domainTtdBlink',
-  'tcWaveFlow',
+  'tcWaveFlow', 'tc-ticker-crawl',
 ]
 
 const text = readSources('src')
@@ -112,12 +139,21 @@ console.log('\n-- every infinite animation resolves to keyframes --')
 
 console.log('\n-- nothing runs forever but the named entries --')
 {
-  const stray = infinite.filter((u) => !EXEMPT[u.name] && !HELD[u.name])
-  check('every infinite animation is EXEMPT or HELD by name', stray.length === 0,
+  const stray = infinite.filter((u) => !EXEMPT[u.name] && !LOADERS[u.name])
+  check('every infinite animation is EXEMPT or a LOADER by name', stray.length === 0,
     stray.map((u) => `${u.name} (${u.file}:${u.line}) -- give it a count`))
-  for (const name of Object.keys(HELD)) {
-    check(`HELD ${name} is still infinite (else delete the entry)`,
+  for (const name of Object.keys(LOADERS)) {
+    check(`LOADER ${name} is still infinite (else delete the entry)`,
       infinite.some((u) => u.name === name))
+  }
+}
+
+console.log('\n-- every loader is removed when its load finishes --')
+{
+  for (const [name, proofs] of Object.entries(LOADERS)) {
+    for (const [file, re, shows] of proofs) {
+      check(`${name}: ${shows} (${file})`, re.test(src(file)))
+    }
   }
 }
 

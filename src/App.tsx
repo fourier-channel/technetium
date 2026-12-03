@@ -7,7 +7,7 @@ import { Composer } from './ui/Composer'
 import { Ticker } from './ui/Ticker'
 import { horizonTickerSource } from './ui/tickerSource'
 import { ProvenanceLayer } from './ui/ProvenanceLayer'
-import { useTickerCollapsed } from './ui/tickerCollapse'
+import { useTickerKept } from './ui/tickerKept'
 import { directRoomIds } from './client/dm'
 import { ComposerModeProvider } from './ui/ComposerModeProvider'
 import { TypingBar } from './ui/TypingBar'
@@ -304,7 +304,7 @@ function App() {
     if (!space.leaves.threads.open) queueMicrotask(() => openThreadList())
   }, [client, selectedRoomId, pinsVersion, foldedPins, space.leaves.threads.open, openThreadList])
   // Ticker collapse follows the user via account data. Same hook-order rule.
-  const [tickerCollapsed, setTickerCollapsed] = useTickerCollapsed(client)
+  const [tickerKept, setTickerKept] = useTickerKept(client)
   // Keep the media-tag store fed from room state for every room, so any image
   // anywhere in the tree can resolve its tags without props being threaded.
   useMediaTagSync(client)
@@ -595,14 +595,16 @@ function App() {
                 {/* QuickQueue: pulled up from the chat box, above the ticker
                     (master reference sec 22.1). Held behind its flag. */}
                 {qqAvailable && <QuickQueueDrawer />}
-                {/* The dedicated strip above the chat box. Absent in DMs
-                    entirely (operator ruling 2026-09-05); collapsible
-                    elsewhere, the state riding account data. */}
+                {/* The strip above the chat box. Absent in DMs entirely
+                    (operator ruling 2026-09-05); elsewhere it pops open for
+                    an update and closes, unless the user keeps it open
+                    (Developer 2026-12-03; ui/tickerShow.ts), the choice
+                    riding account data. */}
                 {!(client && selectedRoom && directRoomIds(client).has(selectedRoom.roomId)) && (
                   <Ticker
                     source={TICKER_SOURCE}
-                    collapsed={tickerCollapsed}
-                    onToggle={() => setTickerCollapsed(!tickerCollapsed)}
+                    kept={tickerKept}
+                    onKept={setTickerKept}
                   />
                 )}
                 {/* Undefined unless the domain is open, so an ordinary message

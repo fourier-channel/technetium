@@ -1,5 +1,6 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { useInterfacePrefs } from '../client/interfaceStore'
+import { useTickerKept } from './tickerKept'
 import {
   DEFAULT_PREFS,
   SPACING_DEFAULT,
@@ -27,6 +28,9 @@ const MODES: { id: ChatMode; label: string; detail: string }[] = [
 
 export function InterfaceOptions({ client }: { client: MatrixClient }) {
   const { prefs, update } = useInterfacePrefs(client)
+  // Its own account data, not one of these prefs, so the reset below leaves
+  // it alone: it is the same choice as the ticker's own Keep open / Close.
+  const [tickerKept, setTickerKept] = useTickerKept(client)
   const bubbles = prefs.mode === 'bubbles'
   const atDefaults = samePrefs(prefs, DEFAULT_PREFS)
   const nav = phoneNav(prefs)
@@ -169,6 +173,22 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
           <span>
             Tabs on the panel edges
             <span className="tc-settings-note"> -- the small tabs at the sides of the screen. Wider screens always show them.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="tc-io-ticker">
+        <legend className="tc-settings-head">Ticker</legend>
+        <label className="tc-io-check">
+          <input
+            id="tc-io-ticker-kept"
+            type="checkbox"
+            checked={tickerKept}
+            onChange={(e) => setTickerKept(e.target.checked)}
+          />
+          <span>
+            Keep the ticker open
+            <span className="tc-settings-note"> -- otherwise it opens above the chat box when there is news, crosses a few times, and closes.</span>
           </span>
         </label>
       </fieldset>

@@ -2,6 +2,7 @@ import * as sdk from 'matrix-js-sdk'
 import type { MatrixClient, TokenRefreshFunction } from 'matrix-js-sdk'
 import { Thread, FeatureSupport } from 'matrix-js-sdk'
 import { buildSlidingSync, slidingSyncEnabled } from './slidingSync'
+import { waitForFirstSync } from './firstSync'
 import { cryptoCallbacks } from './secretStorageKey'
 
 export interface BuildClientParams {
@@ -90,26 +91,26 @@ export async function buildClient(params: BuildClientParams): Promise<MatrixClie
 // Drive a client to its first PREPARED sync and resolve. Caller decides what to
 // do with the rooms afterward. Rejects on sync ERROR.
 export function startAndWaitForSync(client: MatrixClient): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    client.once(sdk.ClientEvent.Sync, (s: string) => {
-      if (s === 'PREPARED') resolve()
-      else if (s === 'ERROR') reject(new Error('Sync failed'))
-    })
-    // EXPERIMENTAL: native Simplified Sliding Sync (MSC4186), opt-in via
-    // VITE_SLIDING_SYNC. Windowed room loading -> a far lighter initial sync.
-    // All the fragile internal-SDK wiring is isolated in ./slidingSync. Default
-    // (flag off) is the classic sync below, untouched.
-    if (slidingSyncEnabled()) {
-      // lazyLoadMembers: sliding sync's required_state carries only $ME, so the
-      // SDK must treat each room's roster as PARTIAL and lazy-fetch the rest on
-      // demand (room.loadMembersIfNeeded on open) -- otherwise the member list
-      // shows only self. See src/ui/MemberList.tsx.
-      client.startClient({ slidingSync: buildSlidingSync(client), threadSupport: true, lazyLoadMembers: true })
-      return
-    }
-    // threadSupport is a startClient option (read from clientOpts), NOT a
-    // createClient option -- pass it here so the SDK routes m.thread
-    // replies into Thread timelines instead of the main timeline.
-    client.startClient({ initialSyncLimit: 1, threadSupport: true })
+  // Every state until one decides, not just the first (firstSync.ts says why).
+  const first = waitForFirstSync((onState) => {
+    client.on(sdk.ClientEvent.Sync, onState)
+    return () => { client.off(sdk.ClientEvent.Sync, onState) }
   })
+  // EXPERIMENTAL: native Simplified Sliding Sync (MSC4186), opt-in via
+  // VITE_SLIDING_SYNC. Windowed room loading -> a far lighter initial sync.
+  // All the fragile internal-SDK wiring is isolated in ./slidingSync. Default
+  // (flag off) is the classic sync below, untouched.
+  if (slidingSyncEnabled()) {
+    // lazyLoadMembers: sliding sync's required_state carries only $ME, so the
+    // SDK must treat each room's roster as PARTIAL and lazy-fetch the rest on
+    // demand (room.loadMembersIfNeeded on open) -- otherwise the member list
+    // shows only self. See src/ui/MemberList.tsx.
+    client.startClient({ slidingSync: buildSlidingSync(client), threadSupport: true, lazyLoadMembers: true })
+    return first
+  }
+  // threadSupport is a startClient option (read from clientOpts), NOT a
+  // createClient option -- pass it here so the SDK routes m.thread
+  // replies into Thread timelines instead of the main timeline.
+  client.startClient({ initialSyncLimit: 1, threadSupport: true })
+  return first
 }
