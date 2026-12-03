@@ -4669,3 +4669,21 @@ encrypted DM now plays for the receiver: the listener also hears messages
 when they finish decrypting. Search now includes encrypted conversations over
 the messages this browser has decrypted, and says that this part of the
 search is not complete, instead of answering "No matches".
+
+## 2026-12-03 -- the ticker pops open for news; loaders end with their load
+
+- Developer ruling: the ticker pops open when there is an update, crosses a few times, and pops closed. Keeping it open is the user's choice and the only way it stays. One pure module decides when it shows (ui/tickerShow.ts, checked over every phase). The crawl is three passes, ended by a timer that hover and focus pause. Floating, it covers the timeline's bottom edge and moves nothing; kept, it takes its row. "Keep open" is on the strip and in Interface Options, remembered in account data.
+- Reading, for the Developer to overturn: kept open, it still crosses its passes per update and then rests still, so no user keeps an endless animation. Which update was last shown is not remembered.
+- Loaders: each must be removed when its load finishes, and two were not. The top loading sweep could run forever after a slow first connection: the wait for the first sync heard only the first state, and a failed first request is reported as "reconnecting" before the success. The wait now listens until success or failure. The picture sheen ran on pictures not yet asked for; it now runs only while a picture loads. The boot screen bar and the keys bar already ended.
+- 7033f07 (v2026.12.03). Verified live, Firefox 157: the ticker popped open on the first update, crossed three times (a long line: about 6 minutes in all) and closed. After that, no animation was running and the browser used 0 to 0.6% of a core. Twelve finished entrance animations (member arrivals, room icon reveals) stay listed because they hold their last frame.
+- draft-51: a wait on "the first event" is a wait on the right event only if nothing else can come first. Listen until one decides, then remove the listener.
+
+## 2026-12-03 -- a room at phone width (tcprobe)
+
+- tcprobe joined a test room and read it at 390 px. The timeline, composer and thread strip fit, with no sideways scroll and no page errors. No test post was made.
+- a30d9ad (v2026.12.03.2): with the thread list closed, its tab hangs into the room's title bar. At a phone's width it sat over Load older and search, and on touch its press area took their taps. When the controls would reach under the tab, the bar now grows a band of the tab's depth and the tab hangs in it. Verified live at 390 in Firefox: each of the five header buttons receives its own tap.
+- draft-52: a check that matches an opening tag as one exact string breaks on any new attribute. Match the attribute, not the tag.
+
+## 2026-12-03 -- reset a password from Server settings
+
+- 0e7cd79 (v2026.12.03.3): Server settings can reset someone's password. The administrator signs in again in a separate window that asks for administrator rights; that sign-in is ended when the action ends and is never stored. MAS 1.27.1 was read from source, not probed: an administrator may set a password without the old one, and setting one ends no session. So signing the person out everywhere is its own box, unticked by default. Verified live: the pop-up landing, and that an ordinary account sees no such panel. The administrator's own run is PENDING OPERATOR VERIFICATION.
