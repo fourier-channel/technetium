@@ -16,6 +16,7 @@ import { describePowerError, powerEdit, requiredToSetPower, TIERS } from '../cli
 import { PowerRefused, powerIO, setUserLevel } from '../client/powerWrite'
 import { standingLabel, splitUserId } from '../client/members'
 import { BulkLevels } from './BulkLevels'
+import { PasswordReset } from './PasswordReset'
 import { CreateRoomDialog } from './CreateRoomDialog'
 
 // ---------------------------------------------------------------------------
@@ -54,7 +55,7 @@ export function ServerPermissions({ client }: { client: MatrixClient }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [onlyFindings, setOnlyFindings] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [view, setView] = useState<'rooms' | 'bulk'>('rooms')
+  const [view, setView] = useState<'rooms' | 'bulk' | 'reset'>('rooms')
   // Each room a bulk run writes is a reason to read the facts again, whether
   // or not the bulk view is the one showing (the run outlives it).
   const me = client.getUserId() ?? ''
@@ -88,9 +89,14 @@ export function ServerPermissions({ client }: { client: MatrixClient }) {
         <button type="button" className="tc-pill" aria-pressed={view === 'bulk'} onClick={() => setView('bulk')}>
           Set a level in many rooms
         </button>
+        <button type="button" className="tc-pill" aria-pressed={view === 'reset'} onClick={() => setView('reset')}>
+          Reset a password
+        </button>
       </div>
 
-      {view === 'bulk' ? (
+      {view === 'reset' ? (
+        <PasswordReset client={client} />
+      ) : view === 'bulk' ? (
         <BulkLevels client={client} rows={rows} onWritten={() => setReload((n) => n + 1)} />
       ) : (
       <>

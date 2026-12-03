@@ -50,9 +50,10 @@ export type ListOutcome = PurgeableSession[] | 'no-scope' | 'failed'
 
 interface GqlResponse<T> { data?: T; errors?: { message: string }[] }
 
-type GqlResult<T> = { data: T } | 'unauthorized' | 'failed'
+export type GqlResult<T> = { data: T } | 'unauthorized' | 'failed'
 
-async function gql<T>(issuer: string, source: TokenSource, query: string, variables: Record<string, unknown>): Promise<GqlResult<T>> {
+// Exported for masAdmin.ts, the administrator calls on the same endpoint.
+export async function gql<T>(issuer: string, source: TokenSource, query: string, variables: Record<string, unknown>): Promise<GqlResult<T>> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = source.get()
     if (!token) return 'unauthorized'

@@ -33,8 +33,11 @@ import App from './App.tsx'
 import { ClientProvider } from './client/ClientContext'
 import { CryptoArrivalHost } from './onboarding/CryptoArrivalHost'
 import { SpaceProvider } from './ui/SpaceProvider'
+import { handleStepUpCallback } from './client/adminStepUp'
 
-createRoot(document.getElementById('root')!).render(
+// The administrator step-up's pop-up lands here with its code: it hands the
+// code to the window that asked and closes, and starts no app (adminStepUp.ts).
+if (!handleStepUpCallback()) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ClientProvider>
       <SpaceProvider>

@@ -5138,6 +5138,28 @@ code {
   .tc-bulk-row > label { flex: 1 1 100%; }
   .tc-bulk-say { flex: 1 1 100%; padding-left: 24px; }
 }
+/* Server settings -> Reset a password (PasswordReset.tsx): the answers, and
+   the generated password, shown once, large enough to read out. */
+.tc-reset-say { margin: 0; font-size: 12px; }
+.tc-reset-typed { width: min(240px, 100%); }
+.tc-reset-shown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: var(--mod-radius);
+  background: var(--mod-surface);
+}
+.tc-reset-shown > p { margin: 0; }
+.tc-reset-password {
+  font-family: var(--mod-mono);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  color: var(--mod-ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 
 /* A text or number field in the formant face. */
 .tc-input {
