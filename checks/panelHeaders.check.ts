@@ -55,7 +55,7 @@ check('the dock still says what it is, inside the timeline header',
 check('its edit-mode chrome rides in the same header',
   /headTrail=\{editMode \? <PanelChrome id="dock" inline \/> : undefined\}/.test(dmDock))
 check('the timeline header renders what its host hands it, around the room label',
-  /<header className="tc-panel-head tc-titlebar">\s*\{headLead\}\s*<RoomHeaderInfo/.test(timeline) &&
+  /<header\b[^>]*\bclassName="tc-panel-head tc-titlebar"[^>]*>\s*\{headLead\}\s*<RoomHeaderInfo/.test(timeline) &&
   /\{headTrail\}\s*<\/header>/.test(timeline))
 
 console.log('== the headers that are NOT duplicates keep their content')
@@ -74,7 +74,7 @@ check('the title bar is a declared height, half or less of the 51px it measured'
   Number(/--tc-titlebar-h: (\d+)px/.exec(css)?.[1] ?? 99) <= 26)
 check('every button in the room header is a header pill',
   (() => {
-    const head = /<header className="tc-panel-head tc-titlebar">([\s\S]*?)<\/header>/.exec(timeline)?.[1] ?? ''
+    const head = /<header\b[^>]*\bclassName="tc-panel-head tc-titlebar"[^>]*>([\s\S]*?)<\/header>/.exec(timeline)?.[1] ?? ''
     const buttons = head.match(/<button[\s\S]*?>/g) ?? []
     return buttons.length >= 5 && buttons.every((b) => /className="tc-head-pill"/.test(b) && !/style=/.test(b))
   })())

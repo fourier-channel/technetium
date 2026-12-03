@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { threadsTabBand } from './threadStrip'
 import { ThreadEvent, type IContent, type Room, type MatrixEvent } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { explainUnreadable } from '../client/decryptionState'
@@ -295,12 +296,37 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
     return () => ro.disconnect()
   }, [items.length])
 
+  // The closed Threads tab hangs over this bar (App.tsx). Where the bar's
+  // controls would sit under it, the bar gives the tab a band of its own
+  // above them (threadStrip.ts threadsTabBand). Only the room column has the
+  // tab: the dock's timeline is never passed threadListOpen.
+  const headRef = useRef<HTMLElement | null>(null)
+  const toolsRef = useRef<HTMLDivElement | null>(null)
+  const [measuredBand, setMeasuredBand] = useState(0)
+  const tabOver = threadListOpen === false
+  useEffect(() => {
+    const head = headRef.current
+    const tools = toolsRef.current
+    if (!tabOver || !head || !tools) return
+    const measure = () => {
+      const h = head.getBoundingClientRect()
+      const t = tools.getBoundingClientRect()
+      setMeasuredBand(threadsTabBand(h.width, t.left - h.left, window.matchMedia('(pointer: coarse)').matches))
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(head)
+    ro.observe(tools)
+    return () => ro.disconnect()
+  }, [tabOver])
+  const tabBand = tabOver ? measuredBand : 0
+  const bandAttrs = tabBand === 0 ? {} : { 'data-tab-band': 'on', style: { '--tc-tab-band': `${tabBand}px` } as CSSProperties }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <header className="tc-panel-head tc-titlebar">
+      <header ref={headRef} className="tc-panel-head tc-titlebar" {...bandAttrs}>
         {headLead}
         <RoomHeaderInfo key={room.roomId} client={client} room={room} />
-        <div className="tc-titlebar-tools">
+        <div className="tc-titlebar-tools" ref={toolsRef}>
           {!atStart && (
             <button
               type="button"

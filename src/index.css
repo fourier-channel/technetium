@@ -4447,6 +4447,16 @@ code {
   font-weight: 600;
   line-height: 1;
 }
+/* The closed Threads tab's band (Timeline.tsx, threadStrip.ts threadsTabBand):
+   where the controls would sit under the tab, the bar is that much deeper and
+   its row sits below the band. The controls are raised over the tab's clip
+   (.tc-tabclip, z-index 13), so on touch the tab's 44px press area, which
+   reaches past the band, never takes a tap meant for them. */
+.tc-titlebar[data-tab-band='on'] {
+  height: calc(var(--tc-titlebar-h) + var(--tc-tab-band));
+  padding-top: var(--tc-tab-band);
+}
+.tc-titlebar[data-tab-band='on'] .tc-titlebar-tools { position: relative; z-index: 14; }
 .tc-titlebar-tools {
   display: flex;
   align-items: center;

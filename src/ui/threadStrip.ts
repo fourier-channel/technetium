@@ -148,3 +148,27 @@ export function dmTabBesideTitle(domainPx: number): string {
  * also is, so one slot below it -- a tab length and a gap further down.
  */
 export const THREAD_TAB_TOP_EDGE = `calc(50% + ${SIDE_TAB_SPREAD * 1.5}px)`
+
+/**
+ * The Threads tab, closed, hangs from the chat column's top border this far
+ * right of centre (App.tsx: calc(50% + 40px), the Direct message tab mirrored
+ * left of it), over the room's title bar. On a wide column the bar's middle
+ * is empty under it. On a narrow one -- a phone, or a column squeezed by open
+ * side panels -- the bar's controls (Load older, Search, pins, ...) slid
+ * under the tab: the tab covered them, and on touch its 44px press area took
+ * their taps (seen at 390px wide, 2026-12-03).
+ *
+ * So when the controls would reach under the tab, the bar grows a band of the
+ * tab's own depth above them and the tab hangs in it; the controls stay in
+ * their row below. `toolsLeft` is the controls' left edge from the bar's
+ * left edge, measured; the band depends only on widths, so drawing it moves
+ * nothing sideways and cannot flip itself back. 0 when no band is needed.
+ */
+export const THREADS_TAB_OFFSET = 40
+export const THREADS_TAB_CLEAR = 4
+
+export function threadsTabBand(headWidth: number, toolsLeft: number, coarse: boolean): number {
+  if (!(headWidth > 0)) return 0
+  const reach = headWidth / 2 + THREADS_TAB_OFFSET + PULLTAB_HALF_W + (coarse ? PULLTAB_TOUCH_HIT_SPILL : 0) + THREADS_TAB_CLEAR
+  return toolsLeft < reach ? PULLTAB_CLOSED_H : 0
+}

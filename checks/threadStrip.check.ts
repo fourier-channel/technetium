@@ -177,5 +177,41 @@ console.log('== the strip is not a scroll container, and the header keeps its co
     !!cap && !!tit && Number(cap[1]) > Number(tit[1]) && Number(tit[1]) + 2 * 10 >= 2 * 127 + 110 + 24, [cap?.[1], tit?.[1]])
 }
 
+console.log('== the closed Threads tab never sits over the title bar\'s controls')
+{
+  const { THREADS_TAB_OFFSET, THREADS_TAB_CLEAR, threadsTabBand } = await import('../src/ui/threadStrip.ts')
+  check(`App seats the Threads tab ${THREADS_TAB_OFFSET}px right of centre, as the module says`,
+    acrossApart.includes(THREADS_TAB_OFFSET), acrossApart)
+  // The tab's right edge (with the touch spill) at bar width W.
+  const edge = (W: number, coarse: boolean) => W / 2 + THREADS_TAB_OFFSET + PULLTAB_HALF_W + (coarse ? PULLTAB_TOUCH_HIT_SPILL : 0)
+  // Seen 2026-12-03 at 390px: the controls began at 159px, under the tab.
+  check('at a phone\'s width the controls are under the tab, so the bar grows a band the tab\'s depth',
+    threadsTabBand(358, 159, true) === PULLTAB_CLOSED_H && threadsTabBand(358, 159, false) === PULLTAB_CLOSED_H)
+  check('on a wide column the controls are clear of it, and the bar keeps its height',
+    threadsTabBand(850, 640, false) === 0 && threadsTabBand(850, 640, true) === 0)
+  let edgesOk = true
+  for (const W of [320, 390, 480, 600, 768, 1024, 1600]) {
+    for (const coarse of [false, true]) {
+      const e = edge(W, coarse) + THREADS_TAB_CLEAR
+      // Just clear: no band. One pixel under: a band.
+      if (threadsTabBand(W, Math.ceil(e), coarse) !== 0 || threadsTabBand(W, Math.ceil(e) - 1, coarse) !== PULLTAB_CLOSED_H) edgesOk = false
+    }
+  }
+  check('the band starts exactly where the controls would meet the tab, touch spill included, at every width', edgesOk)
+  check('a touch screen needs the band sooner, by the spill', threadsTabBand(600, Math.ceil(edge(600, false) + THREADS_TAB_CLEAR) + 1, true) === PULLTAB_CLOSED_H)
+  check('an unmeasured bar draws no band', threadsTabBand(0, 0, false) === 0 && threadsTabBand(NaN, 0, true) === 0)
+  const band = /\.tc-titlebar\[data-tab-band='on'\] \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  check('the band is the bar\'s height plus the band, and its row sits below it',
+    /height:\s*calc\(var\(--tc-titlebar-h\) \+ var\(--tc-tab-band\)\)/.test(band) && /padding-top:\s*var\(--tc-tab-band\)/.test(band), band)
+  const clipZ = Number(/\.tc-tabclip \{[^}]*z-index:\s*(\d+)/.exec(css)?.[1])
+  const toolsZ = Number(/\.tc-titlebar\[data-tab-band='on'\] \.tc-titlebar-tools \{[^}]*position:\s*relative;[^}]*z-index:\s*(\d+)/.exec(css)?.[1])
+  check('in the band, the controls sit over the tab\'s clip, so its touch press area cannot take their taps',
+    toolsZ > clipZ, [toolsZ, clipZ])
+  const tl = readFileSync(new URL('../src/ui/Timeline.tsx', import.meta.url), 'utf8')
+  check('Timeline measures only while the tab is over its bar, and never sets state in the effect body',
+    /const tabOver = threadListOpen === false/.test(tl) && /const tabBand = tabOver \? measuredBand : 0/.test(tl) &&
+    /new ResizeObserver\(measure\)/.test(tl))
+}
+
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\nthread strip: all checks passed')
