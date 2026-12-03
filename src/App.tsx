@@ -399,7 +399,6 @@ function App() {
     <RetiredOptOutNotice />
     <NotificationChime
       client={client}
-      notifs={notifs}
       selectedRoomId={selectedRoomId}
       dockRoomId={dockRoom?.roomId ?? null}
       dockOpen={space.leaves.dock.open}

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { startDm } from '../client/dm'
@@ -16,6 +16,7 @@ import { compareByStanding, honorificFor, maxPower, shownHonorific, type MergedM
 import { useFlipList } from './flip'
 import { usePopEnter } from './pop'
 import { playStaticBurst } from '../client/soundEffects'
+import { happenedWhileLive, soundGate } from '../client/soundGate'
 import { staticBurstPlan } from './soundCues'
 import { UserLine } from './UserLine'
 import { DmList } from './DmList'
@@ -125,16 +126,33 @@ export function MemberList({
   // The pop's sound: a burst of radio static as the newcomers pop, silent
   // with sound off (Developer, 2026-12-03; soundCues.ts).
   const lastStatic = useRef(-Infinity)
+  // Read in onPop, after the render that put the rows up (G-tc01). A LAYOUT
+  // effect declared before usePopEnter's, so it is current when that one runs.
+  const membersById = useRef(new Map<string, MergedMember>())
+  useLayoutEffect(() => {
+    membersById.current = new Map(members.map((m) => [m.id, m]))
+  }, [members])
+  //
+  // Only for someone who JOINED while the sync was live: a roster arriving at
+  // load, or the list switching to another room's people, pops rows too, and
+  // that is nobody arriving (client/soundGate.ts).
   const onPop = useCallback(
-    (_count: number, leadMs: number, spanMs: number) => {
-      if (!soundEnabled || !(soundVolume > 0)) return
+    (_count: number, leadMs: number, spanMs: number, ids: readonly string[]) => {
+      if (!soundEnabled || !(soundVolume > 0) || !client) return
       const now = Date.now()
+      const gate = soundGate()
+      const arrived = ids.some((id) => {
+        const m = membersById.current.get(id)
+        return !!m && Object.keys(m.powerByRoom).some((rid) =>
+          happenedWhileLive(gate, client.getRoom(rid)?.getMember(id)?.events.member?.getTs(), now))
+      })
+      if (!arrived) return
       const plan = staticBurstPlan(leadMs, spanMs, now - lastStatic.current)
       if (!plan) return
       lastStatic.current = now
       playStaticBurst(plan, soundVolume)
     },
-    [soundEnabled, soundVolume],
+    [soundEnabled, soundVolume, client],
   )
   usePopEnter(listRef, orderKey, onPop)
 

@@ -57,13 +57,13 @@ check('NavTree takes the intro timing from soundCues, not its own copy',
 check('the icon lands when NavTree\'s dust poof does: its delay is ICON_LAND_MS',
   new RegExp(`animation: epiPoof \\d+ms [a-z-]+ calc\\(${ICON_LAND_MS}ms \\+`).test(nav))
 check('the pop reports its own lead and stagger to the listener',
-  /onPop\?\.\(fresh\.length, ENTER_LEAD_MS, Math\.min\(\(fresh\.length - 1\) \* ENTER_STEP_MS, ENTER_MAX_STAGGER_MS\)\)/.test(pop))
+  /onPop\?\.\(fresh\.length, ENTER_LEAD_MS, Math\.min\(\(fresh\.length - 1\) \* ENTER_STEP_MS, ENTER_MAX_STAGGER_MS\), fresh\.map\(/.test(pop))
 
 console.log('== silent when sound is off')
 check('the unfold cue plays only with sound on and a volume above 0',
-  /const plan = soundEnabled && soundVolume > 0 \? unfoldCuePlan\(order\.length\) : null/.test(nav) && /if \(plan\) cueRef\.current = playUnfoldCue\(plan, soundVolume\)/.test(nav))
+  /const voiced = soundEnabled && soundVolume > 0 && /.test(nav) && /const plan = voiced \? unfoldCuePlan\(order\.length\) : null/.test(nav) && /if \(plan\) cueRef\.current = playUnfoldCue\(plan, soundVolume\)/.test(nav))
 check('the static plays only with sound on and a volume above 0',
-  /if \(!soundEnabled \|\| !\(soundVolume > 0\)\) return/.test(members) && /usePopEnter\(listRef, orderKey, onPop\)/.test(members))
+  /if \(!soundEnabled \|\| !\(soundVolume > 0\) \|\| !client\) return/.test(members) && /usePopEnter\(listRef, orderKey, onPop\)/.test(members))
 check('the bus is silent at volume 0', /if \(!\(volume > 0\)\) return null|if \(volume <= 0\) return null/.test(chime))
 check('folding the list, or touching it mid-intro, stops the cue',
   /cueRef\.current\?\.stop\(\)/.test(nav) && /mountedRef\.current = false\s*setTimeout\(\(\) => \{\s*if \(!mountedRef\.current\) cueRef\.current\?\.stop\(\)/.test(nav))

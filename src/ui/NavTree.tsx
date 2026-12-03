@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Room } from 'matrix-js-sdk'
 import { playChime, primeChime } from '../client/notificationChime'
 import { playUnfoldCue, type SoundHandle } from '../client/soundEffects'
+import { gateOpen, soundGate } from '../client/soundGate'
 import { INTRO_START_MS, INTRO_STEP_MS, unfoldCuePlan } from './soundCues'
 import { useClient } from '../client/clientContextValue'
 import { computeRevealOrder, type TreeNode } from '../client/spaces'
@@ -134,6 +135,14 @@ export function NavTree({
   // does not start a second cue: stopping at once would silence every unfold
   // in development. So the stop waits a tick and checks the list came back.
   const mountedRef = useRef(false)
+  // Whether this list was mounted with the sound gate open, i.e. the user
+  // brought it back. The list a page load builds is not an unfold anybody
+  // asked for, and it says nothing however late its rooms arrive (Developer,
+  // 2026-12-03: a sound at load is "kinda scary"; client/soundGate.ts).
+  const broughtBackRef = useRef(false)
+  useEffect(() => {
+    broughtBackRef.current = gateOpen(soundGate(), Date.now())
+  }, [])
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -152,9 +161,9 @@ export function NavTree({
     if (tree.spaces.length === 0 && tree.orphanRooms.length === 0) return
     introStartedRef.current = true
     const order = computeRevealOrder(tree)
-    // Unfolding is a click, so the tab may make a sound; at a page load it has
-    // had none yet, and the cue is dropped and reported (notificationChime.ts).
-    const plan = soundEnabled && soundVolume > 0 ? unfoldCuePlan(order.length) : null
+    // Voiced only for an unfold the user made, with the gate still open.
+    const voiced = soundEnabled && soundVolume > 0 && broughtBackRef.current && gateOpen(soundGate(), Date.now())
+    const plan = voiced ? unfoldCuePlan(order.length) : null
     if (plan) cueRef.current = playUnfoldCue(plan, soundVolume)
     let i = 0
     const step = () => {

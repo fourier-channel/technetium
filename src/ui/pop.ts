@@ -80,7 +80,7 @@ const ENTER_MAX_STAGGER_MS = 260 // cap so a big batch does not cascade forever
 // `onPop` hears of each scale pop as it is scheduled: how many rows pop, when
 // the first does (ms from now) and how long the stagger runs after it. Not
 // called for the reduced-motion blink.
-export type PopListener = (count: number, leadMs: number, spanMs: number) => void
+export type PopListener = (count: number, leadMs: number, spanMs: number, ids: readonly string[]) => void
 
 export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKey: string, onPop?: PopListener): void {
   const seen = useRef<Set<string>>(new Set())
@@ -109,7 +109,7 @@ export function usePopEnter(containerRef: RefObject<HTMLElement | null>, orderKe
     if (fresh.length === 0) return
 
     const reduced = prefersReducedMotion()
-    if (!reduced) onPop?.(fresh.length, ENTER_LEAD_MS, Math.min((fresh.length - 1) * ENTER_STEP_MS, ENTER_MAX_STAGGER_MS))
+    if (!reduced) onPop?.(fresh.length, ENTER_LEAD_MS, Math.min((fresh.length - 1) * ENTER_STEP_MS, ENTER_MAX_STAGGER_MS), fresh.map((el) => el.dataset.flipId ?? ''))
     let n = 0
     for (const el of fresh) {
       const delay = Math.min(ENTER_LEAD_MS + n++ * ENTER_STEP_MS, ENTER_LEAD_MS + ENTER_MAX_STAGGER_MS)

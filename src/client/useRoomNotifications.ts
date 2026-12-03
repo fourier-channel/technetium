@@ -51,6 +51,22 @@ export function countWhileHidden(on: boolean): void {
   hiddenCounting = on
 }
 
+// Every complete counts answer, as it arrives, with when it was asked for. The
+// state below is SETTLED (an equal answer keeps the old map, so nothing
+// re-renders), which hides that a fresh answer came; the notification chime
+// needs exactly that to know its baseline is current (client/soundGate.ts).
+type CountsListener = (answer: NotifMap, askedAt: number) => void
+const answerListeners = new Set<CountsListener>()
+export function onCountsAnswer(fn: CountsListener): () => void {
+  answerListeners.add(fn)
+  return () => {
+    answerListeners.delete(fn)
+  }
+}
+function tellAnswer(answer: NotifMap, askedAt: number): void {
+  for (const fn of answerListeners) fn(answer, askedAt)
+}
+
 const tabVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible'
 
 // Backstop cadence: catches anything the events did not announce. The
@@ -106,6 +122,7 @@ function useSdkNotifications(client: MatrixClient | null): NotifMap {
         if (!client.isInitialSyncComplete()) return
         const next = computeFromSdk(client)
         setMap((prev) => settleCounts(prev, next))
+        tellAnswer(next, Date.now())
       }, 200)
     }
     // Deferred through the timer, so it is not a synchronous setState.
@@ -167,10 +184,14 @@ function usePolledNotifications(client: MatrixClient | null): NotifMap {
       // Every caller that is not a message has already been turned away.
       if (!mayAskForCounts(tabVisible(), 'message', hiddenCounting)) return
       inFlight = true
-      lastPollAt = Date.now()
+      const askedAt = Date.now()
+      lastPollAt = askedAt
       try {
         const next = await fetchNotificationCounts(mx)
-        if (!cancelled) setMap((prev) => settleCounts(prev, next))
+        if (!cancelled) {
+          setMap((prev) => settleCounts(prev, next))
+          tellAnswer(next, askedAt)
+        }
       } catch (err) {
         // The room list silently showing no unread is precisely the state
         // this whole exercise was spent diagnosing. If it comes back, it says
