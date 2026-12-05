@@ -157,6 +157,7 @@ const staticImports = walk(join(root, 'src')).concat(
 check('nothing imports the bundle statically', staticImports.length === 0, staticImports)
 check('a failed read sets failed, not a kept map', /setSrc\(\{ kind: 'failed'/.test(hook) && !/lastGood/.test(hook))
 check('the layer reads the live map', /useProvenanceMap\(\)/.test(code('src/ui/ProvenanceLayer.tsx')))
+check('a row met again in one box shows its summary once', /first && line\.summary/.test(code('src/ui/ProvenanceLayer.tsx')))
 check('the ticker and the mode share one read', /readHorizonStatus\(\)/.test(code('src/ui/tickerSource.ts')) && /readHorizonStatus\(\)/.test(hook))
 
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`)

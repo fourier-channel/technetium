@@ -168,14 +168,18 @@ function ProvenanceActive({ dwellMs, sheenPreview }: { dwellMs: number; sheenPre
   )
 }
 
-function Line({ line }: { line: ProvLine }) {
+// A row met again in the same box (a later decision on the row that asked
+// for the element) shows its date and link only: its summary is above.
+function Line({ line, seen }: { line: ProvLine; seen: Set<string> }) {
+  const first = !seen.has(line.id)
+  seen.add(line.id)
   const href = horizonHref(line.id)
   return (
     <li>
       {line.date && <span className="tc-prov-date">{line.date}</span>}
       {line.bug && <span className="tc-prov-bug">{line.bug}</span>}
       {href ? <a href={href} target="_blank" rel="noreferrer">{line.text}</a> : line.text}
-      {line.summary && <span className="tc-prov-summary">{line.summary}</span>}
+      {first && line.summary && <span className="tc-prov-summary">{line.summary}</span>}
     </li>
   )
 }
@@ -196,6 +200,7 @@ export function ProvenanceBox({ provKey, canWiden, source }: { provKey: string; 
     )
   }
   const answer = provenanceFor(source.map, provKey)
+  const seen = new Set<string>()
   return (
     <>
       <p className="tc-prov-key">{provKey}</p>
@@ -204,19 +209,19 @@ export function ProvenanceBox({ provKey, canWiden, source }: { provKey: string; 
           {answer.origin && (
             <>
               <p className="tc-prov-head">Asked for</p>
-              <ul className="tc-prov-list"><Line line={answer.origin} /></ul>
+              <ul className="tc-prov-list"><Line line={answer.origin} seen={seen} /></ul>
             </>
           )}
           {answer.decisions.length > 0 && (
             <>
               <p className="tc-prov-head">Decided since</p>
-              <ul className="tc-prov-list">{answer.decisions.map((l) => <Line key={l.id + (l.date ?? '')} line={l} />)}</ul>
+              <ul className="tc-prov-list">{answer.decisions.map((l) => <Line key={l.id + (l.date ?? '')} line={l} seen={seen} />)}</ul>
             </>
           )}
           {answer.fixes.length > 0 && (
             <>
               <p className="tc-prov-head">Fixed</p>
-              <ul className="tc-prov-list">{answer.fixes.map((l) => <Line key={l.id + (l.bug ?? '') + (l.date ?? '')} line={l} />)}</ul>
+              <ul className="tc-prov-list">{answer.fixes.map((l) => <Line key={l.id + (l.bug ?? '') + (l.date ?? '')} line={l} seen={seen} />)}</ul>
             </>
           )}
         </>
@@ -238,7 +243,7 @@ export function ProvenanceBox({ provKey, canWiden, source }: { provKey: string; 
             No roadmap row names this element yet. These rows changed the file it is drawn by
             ({answer.files.join(', ')}); this is an inference from the files, not a record.
           </p>
-          <ul className="tc-prov-list tc-prov-candidates">{answer.rows.map((l) => <Line key={l.id} line={l} />)}</ul>
+          <ul className="tc-prov-list tc-prov-candidates">{answer.rows.map((l) => <Line key={l.id} line={l} seen={seen} />)}</ul>
         </>
       )}
       {answer.kind === 'none' && (
