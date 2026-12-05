@@ -50,15 +50,15 @@ flushSync(() =>
       <div className="h-row">
         <div className="h-static">
           <p className="h-label">recorded (fixture map)</p>
-          <div className="tc-prov-box"><ProvenanceBox provKey="ticker" canWiden={false} map={map} /></div>
+          <div className="tc-prov-box"><ProvenanceBox provKey="ticker" canWiden={false} source={{ kind: 'ready', map }} /></div>
         </div>
         <div className="h-static">
           <p className="h-label">inferred (fixture map)</p>
-          <div className="tc-prov-box"><ProvenanceBox provKey="ticker.item" canWiden map={map} /></div>
+          <div className="tc-prov-box"><ProvenanceBox provKey="ticker.item" canWiden source={{ kind: 'ready', map }} /></div>
         </div>
         <div className="h-static">
-          <p className="h-label">the shipped map today</p>
-          <div className="tc-prov-box"><ProvenanceBox provKey="composer" canWiden={false} /></div>
+          <p className="h-label">horizon unreadable</p>
+          <div className="tc-prov-box"><ProvenanceBox provKey="composer" canWiden={false} source={{ kind: 'failed', reason: 'horizon could not be read: no answer came back' }} /></div>
         </div>
       </div>
       <div style={{ width: 600 }} id="ticker-ok"><Ticker source={staticTickerSource(items)} collapsed={false} /></div>

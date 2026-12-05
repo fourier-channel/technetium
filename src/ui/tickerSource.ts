@@ -5,11 +5,11 @@
 import { reportIgnored } from '../client/report'
 import {
   HORIZON_POLL_MS,
-  HORIZON_STATUS_URL,
   horizonFailureItems,
   horizonFailureReason,
   horizonTickerItems,
 } from '../client/horizonFeed'
+import { readHorizonStatus } from '../client/horizonStatus'
 
 export type TickerItem = {
   /** Stable identity within one delivery; keys the rendered run. */
@@ -82,8 +82,7 @@ export function pollingTickerSource(
  * words). Unlike pollingTickerSource this one FAILS LOUDLY (operator,
  * 2026-11-28, P4): a failed read is reported and put on the strip itself,
  * ahead of the last good items, which are marked as possibly out of date.
- * Nothing is sent but the request: no cookie (credentials omitted), no
- * identity, and the file is public.
+ * The read itself is client/horizonStatus.ts, shared with provenance mode.
  */
 export function horizonTickerSource(): TickerSource {
   return {
@@ -92,13 +91,7 @@ export function horizonTickerSource(): TickerSource {
       let lastGood: TickerItem[] = []
       const pull = async () => {
         try {
-          const res = await fetch(HORIZON_STATUS_URL, {
-            headers: { Accept: 'application/json' },
-            cache: 'no-store',
-            credentials: 'omit',
-          })
-          if (!res.ok) throw Object.assign(new Error(`horizon status.json answered ${res.status}`), { status: res.status })
-          const items = horizonTickerItems(await res.json())
+          const items = horizonTickerItems(await readHorizonStatus())
           lastGood = items
           if (alive) onItems(items)
         } catch (err) {

@@ -85,17 +85,21 @@ export function pickKey(chain: readonly string[], widen: number): { key: string;
 }
 
 // ---------------------------------------------------------------------------
-// WHAT THE BOX SAYS (spec sec 3.3, 3.4). The map from key to rows is written
-// by the roadmap exporter (canon tools/status-export.py, spec sec 4); until it
-// is, the map is empty and every box says so plainly rather than inventing a
-// history. Each line carries the row's Public line, never anything else.
+// WHAT THE BOX SAYS (spec sec 3.3, 3.4). The map from key to rows is the
+// canon bundle joined to horizon's live items (client/provenanceBundle.ts);
+// where it names nothing for a key the box says so plainly rather than
+// inventing a history. Each line carries the row's Public line, never
+// anything else.
 // ---------------------------------------------------------------------------
 
 export interface ProvLine {
   // Roadmap id (tc.154); the horizon anchor is keyed on it.
   id: string
   date?: string
+  // The row's Public title, the line's link text.
   text: string
+  // The row's Public summary, shown under the title.
+  summary?: string
   // A fix may show its bug id (operator, 2026-11-28, P7).
   bug?: string
 }
@@ -108,15 +112,28 @@ export interface ProvRecord {
   // which sentences of that piece's description apply (spec sec 3.4).
   inheritsFrom?: string
   highlight?: readonly (readonly [number, number])[]
-  // The description of the piece, for a box that shows an inference.
+  // The description the highlight spans index: the summary of the row that
+  // declared the inheritance (canon bundle described_by), else the piece's own.
   description?: string
+  // No UI keys line names this key, but rows whose Codebase lines name the
+  // file that declares it are candidates (spec sec 4), shown marked inferred.
+  candidates?: ProvLine[]
+  files?: readonly string[]
 }
 
 export type ProvenanceMap = Readonly<Record<string, ProvRecord>>
 
+// Where the box's words stand. There is no stale state: a failed read
+// discards the map and the box says why (operator, 2026-11-28, P4).
+export type ProvSource =
+  | { kind: 'loading' }
+  | { kind: 'ready'; map: ProvenanceMap }
+  | { kind: 'failed'; reason: string }
+
 export type ProvAnswer =
   | { kind: 'recorded'; key: string; origin: ProvLine | null; decisions: ProvLine[]; fixes: ProvLine[] }
   | { kind: 'inferred'; key: string; from: string; description: string; highlight: readonly (readonly [number, number])[] }
+  | { kind: 'candidates'; key: string; rows: ProvLine[]; files: readonly string[] }
   | { kind: 'none'; key: string; mapEmpty: boolean }
 
 const byDateAsc = (a: ProvLine, b: ProvLine) => (a.date ?? '').localeCompare(b.date ?? '')
@@ -134,16 +151,20 @@ export function provenanceFor(map: ProvenanceMap, key: string): ProvAnswer {
     }
   }
   if (rec?.inheritsFrom && Object.hasOwn(map, rec.inheritsFrom)) {
-    const parent = map[rec.inheritsFrom]
-    if (parent.description) {
+    const description = rec.description ?? map[rec.inheritsFrom].description
+    if (description) {
       return {
         kind: 'inferred',
         key,
         from: rec.inheritsFrom,
-        description: parent.description,
-        highlight: validSpans(rec.highlight ?? [], parent.description.length),
+        description,
+        highlight: validSpans(rec.highlight ?? [], description.length),
       }
     }
+  }
+  if (rec?.candidates?.length) {
+    // Newest origin first: the latest row to touch the file is the likeliest.
+    return { kind: 'candidates', key, rows: [...rec.candidates].sort(byDateAsc).reverse(), files: rec.files ?? [] }
   }
   return { kind: 'none', key, mapEmpty: Object.keys(map).length === 0 }
 }

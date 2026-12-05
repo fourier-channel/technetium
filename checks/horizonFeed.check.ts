@@ -1,5 +1,6 @@
 // Checks for the goal ticker's feed (tc.155; src/client/horizonFeed.ts, read
-// by horizonTickerSource in src/ui/tickerSource.ts).
+// by horizonTickerSource in src/ui/tickerSource.ts, through the one read in
+// src/client/horizonStatus.ts).
 //
 // Proven here, with no DOM and no request: a status file shaped like
 // horizon's export becomes one crawl item per milestone, counted with the
@@ -89,7 +90,7 @@ for (const err of [new Error('https://41chan.net/x'), { status: '404' }, { statu
 
 console.log('horizon feed: on source')
 const src = code('src/ui/tickerSource.ts')
-check('the file is read without cookies', /credentials: 'omit'/.test(src))
+check('the file is read without cookies', /credentials: 'omit'/.test(code('src/client/horizonStatus.ts')) && /readHorizonStatus\(\)/.test(src))
 check('every failure is reported', /reportIgnored\('ticker: horizon', err\)/.test(src))
 check('the status file is horizon\'s', HORIZON_STATUS_URL === 'https://41chan.net/horizon/status.json')
 const app = code('src/App.tsx')

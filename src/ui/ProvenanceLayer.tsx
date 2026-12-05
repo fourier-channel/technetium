@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnchoredPopup } from './AnchoredPopup'
 import { useProvenance, setProvenanceOn } from './provenancePref'
-import { PROVENANCE_MAP } from '../client/provenanceMap'
+import { useProvenanceMap } from './useProvenanceMap'
 import {
   highlightRuns,
   horizonHref,
@@ -9,7 +9,7 @@ import {
   pickKey,
   provenanceFor,
   type ProvLine,
-  type ProvenanceMap,
+  type ProvSource,
 } from '../client/provenanceMode'
 import './provenance.css'
 
@@ -52,6 +52,7 @@ function keyedChain(start: Element | null): HTMLElement[] {
 
 function ProvenanceActive({ dwellMs, sheenPreview }: { dwellMs: number; sheenPreview: boolean }) {
   const [open, setOpen] = useState<Open | null>(null)
+  const source = useProvenanceMap()
   const anchorRef = useRef<HTMLElement | null>(null)
   const chainEls = useRef<HTMLElement[]>([])
 
@@ -140,10 +141,13 @@ function ProvenanceActive({ dwellMs, sheenPreview }: { dwellMs: number; sheenPre
       <button
         type="button"
         className="tc-prov-badge"
-        title="Provenance mode is on. Click to turn it off."
+        title={source.kind === 'failed'
+          ? `Provenance mode is on, but ${source.reason}. Click to turn it off.`
+          : 'Provenance mode is on. Click to turn it off.'}
+        data-state={source.kind}
         onClick={() => setProvenanceOn(false)}
       >
-        Provenance mode
+        Provenance mode{source.kind === 'failed' ? ': no data' : source.kind === 'loading' ? ': reading' : ''}
       </button>
       {open && picked && (
         <AnchoredPopup
@@ -157,7 +161,7 @@ function ProvenanceActive({ dwellMs, sheenPreview }: { dwellMs: number; sheenPre
           className="tc-prov-box"
           takeFocus={false}
         >
-          <ProvenanceBox provKey={picked.key} canWiden={picked.depth < open.chain.length - 1} />
+          <ProvenanceBox provKey={picked.key} canWiden={picked.depth < open.chain.length - 1} source={source} />
         </AnchoredPopup>
       )}
     </>
@@ -171,14 +175,27 @@ function Line({ line }: { line: ProvLine }) {
       {line.date && <span className="tc-prov-date">{line.date}</span>}
       {line.bug && <span className="tc-prov-bug">{line.bug}</span>}
       {href ? <a href={href} target="_blank" rel="noreferrer">{line.text}</a> : line.text}
+      {line.summary && <span className="tc-prov-summary">{line.summary}</span>}
     </li>
   )
 }
 
-// Exported for the visual harness, which hands it a fixture map; the app
-// always reads the one map.
-export function ProvenanceBox({ provKey, canWiden, map = PROVENANCE_MAP }: { provKey: string; canWiden: boolean; map?: ProvenanceMap }) {
-  const answer = provenanceFor(map, provKey)
+// Exported for the visual harness, which hands it a fixture source; the app
+// hands it the one live map (useProvenanceMap).
+export function ProvenanceBox({ provKey, canWiden, source }: { provKey: string; canWiden: boolean; source: ProvSource }) {
+  if (source.kind !== 'ready') {
+    return (
+      <>
+        <p className="tc-prov-key">{provKey}</p>
+        <p className="tc-prov-note" data-state={source.kind}>
+          {source.kind === 'loading'
+            ? 'Reading the roadmap from horizon...'
+            : `Nothing can be shown: ${source.reason}. It is tried again every few minutes; nothing older is shown in its place.`}
+        </p>
+      </>
+    )
+  }
+  const answer = provenanceFor(source.map, provKey)
   return (
     <>
       <p className="tc-prov-key">{provKey}</p>
@@ -215,10 +232,19 @@ export function ProvenanceBox({ provKey, canWiden, map = PROVENANCE_MAP }: { pro
           </p>
         </>
       )}
+      {answer.kind === 'candidates' && (
+        <>
+          <p className="tc-prov-note">
+            No roadmap row names this element yet. These rows changed the file it is drawn by
+            ({answer.files.join(', ')}); this is an inference from the files, not a record.
+          </p>
+          <ul className="tc-prov-list tc-prov-candidates">{answer.rows.map((l) => <Line key={l.id} line={l} />)}</ul>
+        </>
+      )}
       {answer.kind === 'none' && (
         <p className="tc-prov-note">
           {answer.mapEmpty
-            ? 'Nothing is recorded for any element yet: the map from the roadmap to the interface has not been written.'
+            ? 'Nothing is recorded for any element yet: no roadmap row names a piece of the interface.'
             : 'Nothing is recorded for this element.'}
         </p>
       )}
