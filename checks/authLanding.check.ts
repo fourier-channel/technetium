@@ -20,6 +20,12 @@ check('and from the tree', !existsSync(new URL('../src/onboarding/GuidedFlow.tsx
   !existsSync(new URL('../src/onboarding/FourierChan.tsx', import.meta.url)))
 check('Create account asks for the register page, Log in for the login page',
   /onClick=\{\(\) => onProceed\('create'\)\}/.test(landing) && /onClick=\{\(\) => onProceed\(\)\}/.test(landing))
+// Login walk 4b (2026-12-05): Fourier's bubble says Click "Create Account";
+// the button a newcomer looks for must carry those exact words.
+{
+  const quoted = /Click \\?"([^"\\]+)\\?"/.exec(src('onboarding/fourierIntro.ts'))?.[1]
+  check('the door Fourier names is the door on screen', !!quoted && new RegExp(`>\\s*${quoted}\\s*</Button>`).test(landing), quoted)
+}
 check('App hands the intent to login', /<AuthLanding onProceed=\{\(intent\) => login\(intent\)\} \/>/.test(src('App.tsx')))
 const authz = src('client/oidcAuthorize.ts')
 check('the authorize request carries prompt=create only when asked',

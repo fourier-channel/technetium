@@ -10,7 +10,7 @@ import type { TreeNode } from '../client/spaces'
 import { useRoomListSettings, nextDmFilter } from './roomListSettings'
 import { useReducedMotion } from './reducedMotion'
 import { useNavShared } from './navShared'
-import { DM_AVATAR, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, dmStripRooms, dmTitle, dmWaitingRooms } from './dmStrip'
+import { DM_AVATAR, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, dmSectionOpen, dmStripRooms, dmTitle, dmWaitingRooms, type DmFold } from './dmStrip'
 import { EpicycleReveal, RoomIcon } from './RoomIcon'
 import { RoomContextMenu } from './RoomContextMenu'
 import { UserPicker } from './UserPicker'
@@ -60,12 +60,14 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
   const { animationsEnabled, isMutedNow, isFavorite, dmFilter, setDmFilter } = useRoomListSettings()
   const reduced = useReducedMotion()
   const animate = animationsEnabled && !reduced
-  const [dmOpen, setDmOpen] = useState(false)
+  const [dmFold, setDmFold] = useState<DmFold | null>(null)
   const [dmRevealKey, setDmRevealKey] = useState(0)
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number; conversation: boolean } | null>(null)
   const [inviteNode, setInviteNode] = useState<TreeNode | null>(null)
   const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const rooms = nav.tree?.orphanRooms ?? []
+  const waitingIds = dmWaitingRooms(rooms, notifs, isMutedNow).map((n) => n.roomId)
+  const dmOpen = dmSectionOpen(dmFold, waitingIds)
   // Which rooms are DMs, asked of the server's own verdict first (isDirect:
   // the create event's stamp, then m.direct). Recomputed each render: a memo
   // keyed on the client would never see a new DM.
@@ -114,12 +116,10 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
       >
         <button
           type="button"
-          onClick={() =>
-            setDmOpen((o) => {
-              if (!o) setDmRevealKey((k) => k + 1) // replay icon reveals on open
-              return !o
-            })
-          }
+          onClick={() => {
+            if (!dmOpen) setDmRevealKey((k) => k + 1) // replay icon reveals on open
+            setDmFold({ open: !dmOpen, waitingAtClick: waitingIds })
+          }}
           style={{
             display: 'flex',
             alignItems: 'center',

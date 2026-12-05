@@ -214,3 +214,26 @@ export function dmWaitingRooms(rooms: TreeNode[], notifs: NotifMap, isMutedNow: 
       (n.membership === 'invite' || (notifs.get(n.roomId)?.total ?? 0) > 0),
   )
 }
+
+// ---------------------------------------------------------------------------
+// WHETHER THE DIRECT MESSAGES SECTION IS OPEN (login walk item 14,
+// 2026-12-05). A newcomer landed in a content room with the section folded
+// and nothing saying Fourier had written. So the section unfolds by itself
+// while a conversation is waiting (dmWaitingRooms), and the person's own
+// click always wins: folded by hand, it stays folded for what was waiting
+// then, and unfolds again only for a conversation that starts waiting after
+// the fold. Deliberately not remembered across loads (ux-coherence): what
+// is waiting is the opinion, and it is read fresh every time.
+// ---------------------------------------------------------------------------
+
+export interface DmFold {
+  // The person's last click, and what was waiting when they made it.
+  open: boolean
+  waitingAtClick: readonly string[]
+}
+
+export function dmSectionOpen(fold: DmFold | null, waitingIds: readonly string[]): boolean {
+  if (fold === null) return waitingIds.length > 0
+  if (fold.open) return true
+  return waitingIds.some((id) => !fold.waitingAtClick.includes(id))
+}

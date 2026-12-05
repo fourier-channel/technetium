@@ -49,8 +49,11 @@ export function AuthLanding({ onProceed }: { onProceed: (intent?: 'create') => v
 
         <p style={tagline}>A Discord-shaped home for 41chan.</p>
         <div style={actions}>
+          {/* "Create Account", capitalised: the words Fourier's bubble above
+              tells a newcomer to click (onboarding/fourierIntro.ts, generated
+              from the Sign-In Map) and MAS's own button on the next page. */}
           <Button kind="primary" onClick={() => onProceed('create')}>
-            Create account
+            Create Account
           </Button>
           <Button kind="ghost" onClick={() => onProceed()}>
             Log in

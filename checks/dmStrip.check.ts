@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  dmFaceBox, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, isCircular, DM_AVATAR, DM_BADGE_CAP, DM_BADGE_REACH, DM_RING, DM_TILE,
+  dmFaceBox, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, dmSectionOpen, isCircular, DM_AVATAR, DM_BADGE_CAP, DM_BADGE_REACH, DM_RING, DM_TILE,
 } from '../src/ui/dmStrip.ts'
 
 let failures = 0
@@ -93,6 +93,18 @@ console.log('\n-- the count beside a long room name --')
   check('the count is a sibling of the name, after it, in every unread branch',
     (fn.match(/<\/FourierReveal>\s*\{count\}/g) ?? []).length === 2)
   check('no ellipsis span holds the count', !/ROOM_NAME_TEXT\}>[^<]*\{count\}/.test(fn) && !/\.\.\.ell/.test(fn))
+}
+
+console.log('-- the section unfolds while a conversation waits (login walk 14) --')
+check('nothing waiting, no click: folded', dmSectionOpen(null, []) === false)
+check('a conversation waiting, no click: unfolded', dmSectionOpen(null, ['!a']) === true)
+check('opened by hand: stays open with nothing waiting', dmSectionOpen({ open: true, waitingAtClick: [] }, []) === true)
+check('folded by hand over what waited: stays folded', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a']) === false)
+check('folded by hand, a NEW conversation waits: unfolds', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a', '!b']) === true)
+check('folded by hand, the old one read, the same one again later: stays folded', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a']) === false)
+{
+  const dl = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src/ui/DmList.tsx'), 'utf8')
+  check('DmList derives the fold from dmSectionOpen, not a bare boolean', /const dmOpen = dmSectionOpen\(dmFold, waitingIds\)/.test(dl) && !/useState\(false\)[^\n]*\n?[^\n]*dmOpen|setDmOpen/.test(dl))
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
