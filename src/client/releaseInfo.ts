@@ -28,9 +28,3 @@ export function releaseLabel(s: ReleaseState): string {
   if (s === 'unreadable') return 'Build unknown: this release carries no release.json'
   return s.version === null ? `Preview build ${s.commit} (not yet a release)` : `Version ${s.version} (${s.commit})`
 }
-
-// A build testers try things on: the dev server, or a preview not yet
-// promoted. 'checking' and 'unreadable' are neither: doubt resolves to off.
-export function isTrialBuild(s: ReleaseState): boolean {
-  return s === 'dev' || (typeof s === 'object' && s.version === null)
-}

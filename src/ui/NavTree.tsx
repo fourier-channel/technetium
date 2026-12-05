@@ -3,10 +3,7 @@ import type { Room } from 'matrix-js-sdk'
 import { playChime, primeChime } from '../client/notificationChime'
 import { playUnfoldSound, type SoundHandle } from '../client/soundEffects'
 import { gateOpen, soundGate } from '../client/soundGate'
-import { INTRO_START_MS, INTRO_STEP_MS, UNFOLD_CANDIDATES, UNFOLD_SOUND_DEFAULT, unfoldCuePlan, type UnfoldSound } from './soundCues'
-import { useReleaseState } from './useReleaseState'
-import { isTrialBuild } from '../client/releaseInfo'
-import { setUnfoldSoundTrial, useUnfoldSoundTrial } from './unfoldSoundPref'
+import { INTRO_START_MS, INTRO_STEP_MS, unfoldCuePlan } from './soundCues'
 import { useClient } from '../client/clientContextValue'
 import { computeRevealOrder, type TreeNode } from '../client/spaces'
 import type { NavTree as NavTreeShape } from '../client/spaces'
@@ -107,11 +104,6 @@ export function NavTree({
   const { nav: { tree, loading, stale }, notifs } = useNavShared()
   const { animationsEnabled, setAnimationsEnabled, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume } =
     useRoomListSettings()
-  // The unfold's sound is on trial (soundCues UNFOLD_CANDIDATES): a trial
-  // build plays the one this browser picked, production the default.
-  const trialBuild = isTrialBuild(useReleaseState())
-  const auditioned = useUnfoldSoundTrial()
-  const unfoldSound: UnfoldSound = trialBuild ? auditioned : UNFOLD_SOUND_DEFAULT
   const reduced = useReducedMotion()
   const animate = animationsEnabled && !reduced
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -172,7 +164,7 @@ export function NavTree({
     // Voiced only for an unfold the user made, with the gate still open.
     const voiced = soundEnabled && soundVolume > 0 && broughtBackRef.current && gateOpen(soundGate(), Date.now())
     const plan = voiced ? unfoldCuePlan(order.length) : null
-    if (plan) cueRef.current = playUnfoldSound(unfoldSound, plan, soundVolume)
+    if (plan) cueRef.current = playUnfoldSound(plan, soundVolume)
     let i = 0
     const step = () => {
       if (introAbortedRef.current) return
@@ -183,7 +175,7 @@ export function NavTree({
       else setTimeout(() => !introAbortedRef.current && setIntroDone(true), 300)
     }
     setTimeout(step, INTRO_START_MS)
-  }, [animate, tree, soundEnabled, soundVolume, unfoldSound])
+  }, [animate, tree, soundEnabled, soundVolume])
 
   // Report the smart default width (widest room name rule) to the sidebar.
   useEffect(() => {
@@ -449,34 +441,6 @@ export function NavTree({
               />
               <span style={{ width: 30, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{soundVolume}%</span>
             </div>
-            {/* The unfold's sound, on trial: preview builds only. A click
-                plays that candidate once and keeps it for this browser's
-                unfolds, so it can be heard both ways by name. */}
-            {trialBuild && (
-              <div role="radiogroup" aria-label="Room list sound (trial)" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, padding: '6px 2px 1px', fontSize: 10, color: 'var(--cpd-color-text-secondary)' }}>
-                <span title="On trial in preview builds only: pick the sound the room list makes as it unfolds">Unfold</span>
-                {[{ name: 'servo' as const, label: 'Servo', what: 'the current sound' }, ...UNFOLD_CANDIDATES].map((cand) => (
-                  <button
-                    key={cand.name}
-                    type="button"
-                    role="radio"
-                    aria-checked={unfoldSound === cand.name}
-                    title={`${cand.label}: ${cand.what}`}
-                    className={unfoldSound === cand.name ? 'tc-pill tc-pill-on' : 'tc-pill'}
-                    style={{ fontSize: 10, height: 18, minWidth: 0, padding: '0 7px' }}
-                    onClick={() => {
-                      setUnfoldSoundTrial(cand.name)
-                      const plan = unfoldCuePlan(3)
-                      void primeChime().then((ok) => {
-                        if (ok && plan && soundVolume > 0) playUnfoldSound(cand.name, plan, soundVolume)
-                      })
-                    }}
-                  >
-                    {cand.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>

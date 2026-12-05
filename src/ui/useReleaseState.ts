@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { parseReleaseInfo, type ReleaseState } from '../client/releaseInfo'
 
 // Which release this page was served from (client/releaseInfo.ts), read ONCE
-// per page and shared: the beta notice shows it, and a preview build shows
-// what is on trial only to testers (version null) and never to production.
-// The same bytes serve both, so this is the only way a build can tell.
+// per page and shared: the beta notice shows it. A preview and production
+// serve the same bytes, so this is the only way a build can tell which it is.
 
 let pending: Promise<ReleaseState> | null = null
 
