@@ -5846,7 +5846,28 @@
    "bug": null
   }
  ],
- "keys": {},
+ "keys": {
+  "ticker": {
+   "origin": {
+    "row": "tc.114",
+    "date": "2026-09-04"
+   },
+   "decisions": [
+    {
+     "row": "tc.114",
+     "date": "2026-10-09"
+    },
+    {
+     "row": "tc.114",
+     "date": "2026-11-27"
+    }
+   ],
+   "fixes": [],
+   "inherits": null,
+   "described_by": null,
+   "spans": []
+  }
+ },
  "files": {
   "checks/_cssAnim.ts": [
    "tc.113"
@@ -5914,13 +5935,9 @@
   "checks/spaceOverflow.check.ts": [
    "tc.60"
   ],
-  "checks/tickerBooruSource.check.ts": [
-   "tc.114"
-  ],
   "src/App.tsx": [
    "tc.91",
    "tc.155",
-   "tc.114",
    "tc.111"
   ],
   "src/client/accountDataEcho.ts": [
@@ -6466,8 +6483,7 @@
    "tc.110"
   ],
   "src/ui/tickerSource.ts": [
-   "tc.155",
-   "tc.114"
+   "tc.155"
   ],
   "src/ui/uitransform/SelectionOverlay.tsx": [
    "tc.99"

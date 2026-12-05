@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-11-28T05:15:00Z",
-  "hydrated_hash": "sha256c:ea70248033b89a25c9900498bf0de445d7cf9e19c79c19a27c1233b17aa732ad",
+  "hydrated_at": "2026-12-05T05:18:39Z",
+  "hydrated_hash": "sha256c:7b92746d070fe987ab2a6cb6d5683a2d4e1c450e70ca77e4a4a380f6502151da",
   "pinned": null,
   "source": "coherence://brain/canon-provenance.json"
 }
