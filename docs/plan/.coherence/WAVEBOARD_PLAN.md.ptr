@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-06T08:34:37Z",
-  "hydrated_hash": "sha256c:ece271dc09a29474a2ae664e081d7e93ba4e1dd7ed236bc40334881cd626b67b",
+  "hydrated_at": "2026-12-06T09:18:41Z",
+  "hydrated_hash": "sha256c:609c63c2cdb59545f286713d404984e17f363011c58f0a793ce6783a95093453",
   "pinned": null,
   "source": "coherence://brain/WAVEBOARD_PLAN.md"
 }
