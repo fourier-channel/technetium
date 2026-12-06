@@ -210,6 +210,7 @@ export function NavTree({
     <NavDragContext.Provider value={navDrag}>
     <nav
       data-prov="room-list"
+      data-sound-slot="unfold"
       style={{
         fontFamily: 'var(--tc-ui-font)',
         fontSize: 13,
@@ -402,6 +403,7 @@ export function NavTree({
               setSoundEnabled(!soundEnabled)
             }}
             title="Notification sound: a chime for new messages and mentions in rooms you are not looking at"
+            data-sound-slot="chime"
             className={soundEnabled ? 'tc-pill tc-pill-on' : 'tc-pill'}
           >
             <svg width="18" height="16" viewBox="0 0 18 16">

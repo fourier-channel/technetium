@@ -401,7 +401,7 @@ export function MemberList({
         </div>
       )}
 
-      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '2px 4px' }}>
+      <div ref={listRef} data-sound-slot="user-list" style={{ flex: 1, overflowY: 'auto', padding: '2px 4px' }}>
         <div style={{ fontSize: 11, color: 'var(--cpd-color-text-secondary)', padding: '2px 8px' }}>
           {shown.length} {shown.length === 1 ? 'member' : 'members'}
         </div>

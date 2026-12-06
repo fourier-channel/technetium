@@ -26,5 +26,8 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  // src/vendor holds other repos' modules byte for byte, each typed by a
+  // .d.ts beside it; their own repos check them, not this one.
+  "include": ["src"],
+  "exclude": ["src/vendor/**/*.js"]
 }

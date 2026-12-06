@@ -82,18 +82,15 @@ check('soundEffects loads nothing: no fetch, no Audio element, no media file, no
   !/fetch\(|new Audio\(|decodeAudioData|\.(mp3|ogg|wav|flac|m4a|opus|webm)\b|import\s+\w+\s+from\s+['"][^'"]+\.(mp3|ogg|wav)/.test(fx))
 check('and builds its noise on the spot', /createBuffer\(/.test(fx) && /Math\.random\(\)/.test(fx))
 
-console.log('== the unfold is silent for now (Developer, 2026-12-05)')
+console.log('== the unfold has no built-in sound (Developer, 2026-12-05)')
 {
-  const play = (/\nexport function playUnfoldSound\([^]*?\n\}\n/.exec(fx) ?? [''])[0]
-  check('the hook is there: playUnfoldSound takes the plan and the volume', /^\nexport function playUnfoldSound\(plan: UnfoldCue, volume: number\): SoundHandle/.test(play))
-  check('and plays nothing: no voice is set, so it returns the silent handle',
-    /const UNFOLD_VOICE = null as UnfoldVoice \| null/.test(fx) && /return UNFOLD_VOICE === null \? SILENT : UNFOLD_VOICE\(plan, volume\)/.test(play))
-  check('it opens no sound bus of its own', !/soundBus\(|createOscillator|createBufferSource/.test(play))
   const gone = ['servo whine', 'function clank(', 'function swish(', 'function tick(', 'function felt(', 'playUnfoldCue']
     .filter((w) => fx.includes(w) || nav.includes(w))
   check('none of Servo, Swish, Tick or Felt is left in the tree', gone.length === 0, gone)
   check('the trial chooser and its store are gone',
     !existsSync(new URL('../src/ui/unfoldSoundPref.ts', import.meta.url)) && !/radiogroup" aria-label="Room list sound|unfold_sound_trial|isTrialBuild/.test(nav))
+  // What the hook plays instead (a slot's patch, or silence) is
+  // checks/soundPicker.check.ts.
 }
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }

@@ -7,6 +7,7 @@ import { Composer } from './ui/Composer'
 import { Ticker } from './ui/Ticker'
 import { horizonTickerSource } from './ui/tickerSource'
 import { ProvenanceLayer } from './ui/ProvenanceLayer'
+import { SoundPickerHost } from './ui/SoundPickerHost'
 import { useTickerKept } from './ui/tickerKept'
 import { directRoomIds } from './client/dm'
 import { ComposerModeProvider } from './ui/ComposerModeProvider'
@@ -836,6 +837,7 @@ function App() {
       {/* Provenance mode (tc.154): nothing at all unless the host offers it
           and this browser turned it on. */}
       <ProvenanceLayer />
+      <SoundPickerHost />
     </RoomListSettingsProvider>
     </LightboxProvider>
     </ProfilePanelContext.Provider>

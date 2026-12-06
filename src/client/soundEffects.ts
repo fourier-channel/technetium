@@ -1,4 +1,6 @@
 import { soundBus } from './notificationChime'
+import { playPatch } from './patchVoice'
+import { slotPatch } from './soundSlots'
 import type { StaticBurst, UnfoldCue } from '../ui/soundCues'
 
 // ---------------------------------------------------------------------------
@@ -36,28 +38,26 @@ function noise(c: AudioContext, seconds: number, cracklesPerS: number): AudioBuf
   return buf
 }
 
-// The room list's unfold makes NO sound (Developer, 2026-12-05: "Promote
-// Technetium with the unfold silent for now."). The servo and the three
-// candidates tried on preview builds (Swish, Tick, Felt) are gone; none of
-// them was chosen.
-//
-// The hook stays: NavTree still asks for the unfold's sound at the moment the
-// user brings the list back, through the sound gate, with the plan's clock
-// (soundCues unfoldCuePlan: when each row arrives, when the last icon lands).
-// A sound is dropped in by giving UNFOLD_VOICE a function of that plan and the
-// volume, on its own soundBus below the chime's level, whose handle fades the
-// bus out on stop() (git show aa844a3 has the last one that did). Sounds are
-// ours, never stock and never anyone's recording (memory
-// ui-sounds-are-ours-not-stock).
-type UnfoldVoice = (plan: UnfoldCue, volume: number) => SoundHandle
-const UNFOLD_VOICE = null as UnfoldVoice | null
-
+// The room list's unfold has no built-in sound (Developer, 2026-12-05:
+// "Promote Technetium with the unfold silent for now."); the servo and the
+// Swish/Tick/Felt trial are gone. The hook stays: NavTree asks for the
+// unfold's sound when the user brings the list back with the sound gate open,
+// and it plays the unfold slot's patch (client/soundSlots.ts) as the first row
+// arrives -- the one the sound picker has chosen on a dev or preview host, or
+// the one shipped in client/shippedSounds.ts. With neither, it is silent.
 export function playUnfoldSound(plan: UnfoldCue, volume: number): SoundHandle {
-  return UNFOLD_VOICE === null ? SILENT : UNFOLD_VOICE(plan, volume)
+  const patch = slotPatch('unfold')
+  return patch === null ? SILENT : playPatch(patch, volume, plan.clanksMs[0] ?? 0, 'room list sound')
 }
 
 // Radio static: band-passed noise with crackles, opening and closing quickly.
 export function playStaticBurst(plan: StaticBurst, volume: number): void {
+  // The user list slot's patch, when one is chosen or shipped, in place of it.
+  const patch = slotPatch('user-list')
+  if (patch !== null) {
+    playPatch(patch, volume, plan.atMs, 'user list sound')
+    return
+  }
   const lengthS = plan.lengthMs / 1000
   void soundBus(volume, (plan.atMs + plan.lengthMs) / 1000 + 0.1, 'user list sound').then((got) => {
     if (!got) return
