@@ -188,12 +188,23 @@ The engine is today's soundbench (desk-soundbench), moving to 41chan. Its
 move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
 2026-12-06 on vesper, `~/soundbench-handoff/`). What this design takes from it:
 
-- **Feasibility is not yet proven.** The YouTube probe from 41chan waits on
-  one command the Developer allows. If YouTube refuses a datacenter address,
-  the levers (a PO-token provider, an account cookie that risks a Google
-  account, or fetching from a residential box such as devwin) each change who
-  can read what, so they are the Developer's call. Dropped files
-  (mp4/mp3/wav) need no YouTube and can be built either way.
+- **YouTube refuses 41chan (probe, 2026-12-06, on the Developer's yes).**
+  yt-dlp 2026.12.06 with yt-dlp-ejs 0.9.0, run as nobody from /dev/shm,
+  metadata only, on one public video, exited 1: "Sign in to confirm you're
+  not a bot." No stream URL came back and no media byte was fetched;
+  nothing was left installed. So fetching YouTube from 41chan's own address
+  is OUT as designed. Dropped files (mp4/mp3/wav) are unaffected. How a
+  YouTube clip is fetched is open point k, and each option changes who can
+  read what:
+  - (a) a dedicated Google account's cookie on the box: that account risks
+    a ban, and a credential sits on 41chan (held through fourier-secrets);
+  - (b) a PO-token provider: the same datacenter address, not proven to
+    pass;
+  - (c) fetch from a residential address (devwin, on the offsite hydra
+    worker's pattern) with 41chan doing the cut: depends on devwin being up,
+    and YouTube sees the Developer's home address;
+  - (d) untested and cheap: the same probe over 41chan's IPv6 address, or
+    with another player client. One more probe, on his yes.
 - **The engine never writes to R2.** It streams the clip back to the client
   that asked; the client posts it as an ordinary attachment (section 3). In
   an encrypted room the client encrypts it first, so R2 holds only
@@ -341,3 +352,4 @@ it open:
 | h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
 | i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
 | j | Counsel review | before the stock API launches; the two questions in section 10 |
+| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin (section 9) |
