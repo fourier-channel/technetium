@@ -147,9 +147,11 @@ passes on its votes (screening, not curation: section 11a).
 `post_flag` with a reason. A moderator's decision jails or deletes the post;
 the gate refuses it within its cache window (about three minutes); every
 event referencing the mxc goes dead at once, because there is only the one
-object. The clip's source (the YouTube URL and time range) is kept on the
-post's `source` field, so a takedown can find every clip of one work by
-search. Whether a given clip is allowed is the Developer's call, not the
+object. Where a clip came from (the YouTube video id and time range) is
+its clip reference -- `net.41chan.clip` on the Matrix event, the booru's
+`post_clip_references` row -- never the post's `source`, which stays the
+mxc (post #325); a takedown finds every clip of one work by reading those
+rows (chanbooru f6b2b2bc8, post #424; a metatag is possible later). Whether a given clip is allowed is the Developer's call, not the
 mechanism's.
 
 ## 6. Privacy
