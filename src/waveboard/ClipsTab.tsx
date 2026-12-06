@@ -8,24 +8,34 @@ import {
 } from './relayJob'
 import {
   clampQuality, cutUrl, estimateBytes, formatBytes, HEIGHTS, MAX_CLIP_BYTES, parseTime,
-  QUALITY_DEFAULT, QUALITY_RANGE, relayUrl, sizeRefusal, type ClipQuality,
+  QUALITY_RANGE, relayUrl, sizeRefusal, type ClipQuality,
 } from './clipSettings'
+import { CLIP_PREFS_DEFAULT } from './clipPrefs'
+import type { MadeClip } from './clipPost'
+import { useClipPrefs } from './useClipPrefs'
 
 // The Clips tab (ledger D9): a YouTube link and the slice to take, sound or
 // video, quality capped by size with a live estimate, and the clip played
-// back here. The relay job is src/waveboard/relayJob.ts; every fetch from
-// YouTube is the extension's, through its allowlist. Posting the clip into
-// the chat is the next slice: today the tab makes and plays it.
+// back here, then posted where the panel was opened (the host's onPost: the
+// composer's one send path, src/waveboard/clipPost.ts). The relay job is
+// src/waveboard/relayJob.ts; every fetch from YouTube is the extension's,
+// through its allowlist.
 //
-// NOT REMEMBERED YET: kind and quality reset each time the panel opens. They
-// are user state and will be kept in account data with the posting slice
-// (ledger D9); until then a fresh panel is the explicit default.
+// REMEMBERED: sound or video and the quality, in account data
+// (clipPrefs.ts), until the person resets them here. NOT remembered: the
+// link and the slice, which belong to one clip.
 
 type Run =
   | { state: 'idle' }
   | { state: 'running', progress: JobProgress }
   | { state: 'failed', reason: string }
-  | { state: 'done', url: string, kind: ClipKind, bytes: number, mime: string }
+  | { state: 'done', url: string, clip: MadeClip, bytes: number, mime: string }
+
+type Post =
+  | { state: 'idle' }
+  | { state: 'posting' }
+  | { state: 'posted' }
+  | { state: 'failed', reason: string }
 
 function progressText(p: JobProgress): string {
   if (p.stage === 'connecting') return 'Connecting to the clip engine…'
@@ -34,15 +44,18 @@ function progressText(p: JobProgress): string {
   return 'Cutting the clip…'
 }
 
-export function ClipsTab() {
+export function ClipsTab({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> } = {}) {
   const { client } = useClient()
   const [hasExt, setHasExt] = useState<boolean | null>(null)
   const [link, setLink] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [kind, setKind] = useState<ClipKind>('audio')
-  const [quality, setQuality] = useState<ClipQuality>(QUALITY_DEFAULT)
+  const [prefs, setPrefs] = useClipPrefs(client)
+  const { kind, quality } = prefs
+  const setKind = (k: ClipKind) => setPrefs((p) => ({ ...p, kind: k }))
+  const setQuality = (q: ClipQuality) => setPrefs((p) => ({ ...p, quality: q }))
   const [run, setRun] = useState<Run>({ state: 'idle' })
+  const [post, setPost] = useState<Post>({ state: 'idle' })
 
   useEffect(() => {
     let live = true
@@ -70,6 +83,7 @@ export function ClipsTab() {
     if (!video || begin === null || end === null) return
     const token = client?.getAccessToken() ?? null
     if (!token) { setRun({ state: 'failed', reason: 'You are signed out. Sign in again to make clips.' }); return }
+    setPost({ state: 'idle' })
     const onProgress = (p: JobProgress) => setRun({ state: 'running', progress: p })
     onProgress({ stage: 'connecting' })
     try {
@@ -89,12 +103,33 @@ export function ClipsTab() {
         throw new JobError(resp.status === 429 ? 'You have made the most clips allowed this hour. Try again later.' : text || `The clip engine answered ${resp.status}.`)
       }
       const blob = await resp.blob()
-      setRun({ state: 'done', url: URL.createObjectURL(blob), kind, bytes: blob.size, mime: blob.type })
+      setRun({
+        state: 'done',
+        url: URL.createObjectURL(blob),
+        clip: { id: crypto.randomUUID(), kind, blob, video, begin: plan.begin, end: plan.end },
+        bytes: blob.size,
+        mime: blob.type,
+      })
     } catch (e) {
       console.error('[tc] waveboard: clip failed:', e)
       setRun({ state: 'failed', reason: e instanceof Error ? e.message : String(e) })
     }
   }
+
+  const postIt = async () => {
+    if (run.state !== 'done' || !onPost) return
+    setPost({ state: 'posting' })
+    try {
+      await onPost(run.clip)
+      setPost({ state: 'posted' })
+    } catch (e) {
+      setPost({ state: 'failed', reason: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  const sameAsDefault = kind === CLIP_PREFS_DEFAULT.kind
+    && quality.audio_kbps === CLIP_PREFS_DEFAULT.quality.audio_kbps
+    && quality.video_kbps === CLIP_PREFS_DEFAULT.quality.video_kbps
+    && quality.height === CLIP_PREFS_DEFAULT.quality.height
 
   const est = seconds > 0 ? estimateBytes(kind, seconds, quality) : 0
   const label = { display: 'grid', gap: 4, fontSize: 12 } as const
@@ -153,8 +188,14 @@ export function ClipsTab() {
           </label>
         </>
       )}
-      <div className="tc-waveboard-estimate" style={{ fontSize: 12, opacity: 0.8 }}>
-        {est > 0 ? `About ${formatBytes(est)} of ${formatBytes(MAX_CLIP_BYTES)}` : `Up to ${formatBytes(MAX_CLIP_BYTES)} per clip`}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+        <div className="tc-waveboard-estimate" style={{ fontSize: 12, opacity: 0.8, flex: 1 }}>
+          {est > 0 ? `About ${formatBytes(est)} of ${formatBytes(MAX_CLIP_BYTES)}` : `Up to ${formatBytes(MAX_CLIP_BYTES)} per clip`}
+        </div>
+        <button type="button" className="tc-pill" disabled={sameAsDefault} title="Sound, video and quality are remembered on every device until you reset them"
+          onClick={() => setPrefs(() => CLIP_PREFS_DEFAULT)}>
+          Reset settings
+        </button>
       </div>
       {refusal && <div className="tc-tone-warn" style={{ fontSize: 12 }}>{refusal}</div>}
       <button type="button" className="tc-pill" disabled={!ready} onClick={() => { void make() }}>
@@ -164,10 +205,23 @@ export function ClipsTab() {
       {run.state === 'failed' && <div className="tc-tone-warn" aria-live="polite" style={{ fontSize: 12 }}>{run.reason}</div>}
       {run.state === 'done' && (
         <div className="tc-waveboard-result" style={{ display: 'grid', gap: 6 }}>
-          {run.kind === 'audio'
+          {run.clip.kind === 'audio'
             ? <audio controls src={run.url} style={{ width: '100%' }} />
-            : <video controls src={run.url} style={{ width: '100%', maxHeight: 200 }} />}
-          <div style={{ fontSize: 12, opacity: 0.8 }}>{formatBytes(run.bytes)}, {run.mime || 'unknown type'}. Posting it into the chat comes next.</div>
+            : (
+              <video controls src={run.url} style={{ width: '100%', maxHeight: 200 }}
+                onLoadedMetadata={(e) => {
+                  const v = e.currentTarget
+                  const clip = { ...run.clip, w: v.videoWidth, h: v.videoHeight }
+                  setRun({ ...run, clip })
+                }} />
+            )}
+          <div style={{ fontSize: 12, opacity: 0.8 }}>{formatBytes(run.bytes)}, {run.mime || 'unknown type'}.</div>
+          {onPost && (
+            <button type="button" className="tc-pill" disabled={post.state === 'posting' || post.state === 'posted'} onClick={() => { void postIt() }}>
+              {post.state === 'posting' ? 'Posting…' : post.state === 'posted' ? 'Posted' : 'Post clip'}
+            </button>
+          )}
+          {post.state === 'failed' && <div className="tc-tone-warn" aria-live="polite" style={{ fontSize: 12 }}>{post.reason}</div>}
         </div>
       )}
     </div>

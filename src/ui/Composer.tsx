@@ -25,6 +25,7 @@ import {
 import { describeSendFailure } from '../client/sendFailure'
 import { EmojiPicker } from './EmojiPicker'
 import { WaveboardPanel } from '../waveboard/WaveboardPanel'
+import { CLIP_MIME, clearEngineClip, clipContent, clipFileName, type MadeClip } from '../waveboard/clipPost'
 import { waveboardEnabled, waveboardSurfaceFor } from '../waveboard/waveboard'
 import { useComposerMode, type ComposerMode } from './composerMode'
 import { eventPreview } from '../client/eventPreview'
@@ -375,6 +376,36 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
 
   const removeAttachment = (id: string) => {
     setAttachments((prev) => removePendingAttachment(prev, id, uploadStashRef.current))
+  }
+
+  // A clip made in the Waveboard Clips tab, posted here (src/waveboard/
+  // clipPost.ts): the same send path as a picture -- encrypted in an encrypted
+  // room, into this thread when there is one, resumable -- with the engine's
+  // format check in place of the picture strip. Throws the user's sentence.
+  const postClip = async (clip: MadeClip) => {
+    if (!client) throw new Error('You are signed out. Sign in again to post clips.')
+    // The clip's own id: pressing Post again after a failure resumes what
+    // already landed rather than uploading the bytes twice.
+    const id = clip.id
+    const file = new File([clip.blob], clipFileName(clip), { type: CLIP_MIME[clip.kind] })
+    try {
+      await sendAttachment({
+        id,
+        file,
+        encrypt: room.hasEncryptionStateEvent(),
+        stash: uploadStashRef.current,
+        io: { uploadContent: (body, opts) => client.uploadContent(body, opts), makeThumbnail },
+        clear: clearEngineClip,
+        sendEvent: (up) => client.sendMessage(
+          room.roomId,
+          threadId ?? null,
+          clipContent({ clip, contentUri: up.contentUri, encrypted: up.encrypted, size: up.size }) as unknown as Parameters<typeof client.sendMessage>[2],
+        ),
+      })
+    } catch (err) {
+      console.error('[tc] waveboard: clip post failed:', err)
+      throw new Error(describeAttachmentFailure(err), { cause: err })
+    }
   }
 
   // Build an m.image content object, optionally captioned (MSC2530) and always
@@ -825,6 +856,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
               surface={waveboardSurfaceFor({ dm, threadId })}
               onEmoji={insertEmoji}
               onClose={() => setEmojiOpen(false)}
+              onPostClip={postClip}
             />
           ) : (
             <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />

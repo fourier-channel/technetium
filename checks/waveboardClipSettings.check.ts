@@ -46,7 +46,7 @@ check('default origin is the gated media host', relayUrl() === 'wss://mxc.41chan
 console.log('5. wiring')
 const tab = readFileSync(new URL('../src/waveboard/ClipsTab.tsx', import.meta.url), 'utf8')
 const panel = readFileSync(new URL('../src/waveboard/WaveboardPanel.tsx', import.meta.url), 'utf8')
-check('panel mounts the Clips tab', /tab === 'clips' && <ClipsTab \/>/.test(panel))
+check('panel mounts the Clips tab', /tab === 'clips' && <ClipsTab onPost=\{onPostClip\} \/>/.test(panel))
 check('the cut carries the Bearer', /Authorization: `Bearer \$\{token\}`/.test(tab))
 check('the session cookie is ensured before the socket', tab.indexOf('ensureBooruSession(token)') > 0 && tab.indexOf('ensureBooruSession(token)') < tab.indexOf('planSlice('))
 check('every YouTube fetch goes through the extension', /planSlice\([\s\S]*?\}, extensionRelay, onProgress\)/.test(tab) && /fetchPlanned\(plan, extensionRelay/.test(tab) && !/fetch\(['"`]https:\/\/[a-z.]*youtube/.test(tab))

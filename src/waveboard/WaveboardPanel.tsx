@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { EmojiPicker } from '../ui/EmojiPicker'
 import { ClipsTab } from './ClipsTab'
+import type { MadeClip } from './clipPost'
 import { FLOATING_STYLE } from '../ui/pickerBox'
 import { WAVEBOARD_TAB_LABEL, waveboardTabs, type WaveboardSurface, type WaveboardTab } from './waveboard'
 
@@ -16,10 +17,13 @@ export function WaveboardPanel({
   surface,
   onEmoji,
   onClose,
+  onPostClip,
 }: {
   surface: WaveboardSurface
   onEmoji: (emoji: string) => void
   onClose: () => void
+  /** Posts a made clip where this panel was opened (the host's send path). */
+  onPostClip?: (clip: MadeClip) => Promise<void>
 }) {
   const tabs = waveboardTabs()
   const [tab, setTab] = useState<WaveboardTab>(tabs[0])
@@ -75,7 +79,7 @@ export function WaveboardPanel({
         ))}
       </div>
       {tab === 'emoji' && <EmojiPicker embedded onPick={onEmoji} onClose={onClose} />}
-      {tab === 'clips' && <ClipsTab />}
+      {tab === 'clips' && <ClipsTab onPost={onPostClip} />}
     </div>
   )
 }

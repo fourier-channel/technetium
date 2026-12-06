@@ -77,6 +77,8 @@ import { useLook } from './lookContext'
 import { messageBodyHandlers } from './messageLinks'
 import { ANIM_MS, playsFor, type LinePlays, type LookAnim } from '../client/look'
 import { useRoomListSettings } from './roomListSettings'
+import { ClipPlayer } from './ClipPlayer'
+import { clipOf, type ClipView } from '../waveboard/clipPost'
 
 // How many pages of history a click-to-jump will paginate before giving up.
 const MAX_JUMP_PAGES = 8
@@ -722,6 +724,7 @@ function BubbleRow({
 
   const body = rowBody(item, client, openProfile, {
     gallery: (cells) => <GalleryBody cells={cells} layout={layout ?? 'grid'} thread={thread} />,
+    clip: (view) => <ClipPlayer view={view} roomId={roomId} />,
     encrypted: (content, encFile) => {
       // Encrypted picture. No thumbnail exists on this server for encrypted
       // media and none can (H3), so this is the full-size download, decrypted
@@ -1070,6 +1073,7 @@ function IrcRow({
   const caption = hasCaption(captionSource) ? renderMessageBody(captionSource) : null
 
   const body = rowBody(item, client, openProfile, {
+    clip: (view) => <ClipPlayer view={view} roomId={roomId} compact />,
     gallery: (gcells) => {
       const present = gcells.map(lightboxItem)
       const items = present.filter((x): x is LightboxItem => x !== null)
@@ -1259,6 +1263,8 @@ interface RowMedia {
    *  text, drawn as the plain branch would draw it, for a row that has no
    *  caption slot of its own. */
   booru: (ref: BooruRef, content: IContent, words: ReactNode) => ReactNode
+  /** A sound or video message (m.audio / m.video), a Waveboard clip or anyone's. */
+  clip: (view: ClipView) => ReactNode
 }
 
 function rowBody(
@@ -1276,6 +1282,7 @@ function rowBody(
     const mxc = typeof content.url === 'string' ? content.url : ''
     const encFile = encryptedFileOf(content)
     const ref = parseBooruRef(content)
+    const clip = clipOf(content as Record<string, unknown>)
     // item.content, not event.getContent(): the effective content with the
     // winning edit applied (S1) -- which is how @sample's edit adding the
     // post_id reaches a booru reference. isReply strips the spec's "> "
@@ -1304,6 +1311,9 @@ function rowBody(
       body = media.encrypted(content, encFile)
     } else if (content.msgtype === 'm.image' && parseMxc(mxc)) {
       body = media.image(mxc, content)
+    } else if (clip) {
+      // Before the booru reference: a clip is played, never drawn as a picture.
+      body = media.clip(clip)
     } else if (ref) {
       // Hand the tag store the post this picture names, so the live read,
       // the blocklist and the withheld pop apply to it (seedBooruRef).

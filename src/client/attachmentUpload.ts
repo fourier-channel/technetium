@@ -115,8 +115,14 @@ export async function sendAttachment(args: {
   stash: UploadStash
   io: AttachmentIo
   sendEvent: (upload: ReadyUpload) => Promise<unknown>
+  // What clears the file before anything is made from it. A picture is
+  // stripped (identityStrip.ts, the default); a Waveboard clip, made by
+  // 41chan's engine and never on the person's device, is checked to be the
+  // engine's format instead (src/waveboard/clipPost.ts clearEngineClip).
+  clear?: (file: File) => Promise<{ file: File }>
 }): Promise<void> {
   const { id, encrypt, stash, io, sendEvent } = args
+  const clear = args.clear ?? stripFile
   let entry = stash.get(id)
   if (!entry || entry.encrypt !== encrypt) {
     entry = { encrypt }
@@ -127,7 +133,7 @@ export async function sendAttachment(args: {
   // the thumbnail. Only when something is still to be made from it: a retry
   // whose uploads all landed only re-sends the event.
   const needsBytes = !entry.main || (encrypt && !entry.thumbInfo)
-  const file = needsBytes ? (await stage('prepare', () => stripFile(args.file))).file : args.file
+  const file = needsBytes ? (await stage('prepare', () => clear(args.file))).file : args.file
 
   // The picture FIRST. In an encrypted room the thumbnail used to go first,
   // so a failed main upload left the thumbnail with nothing to belong to.
