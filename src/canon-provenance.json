@@ -58,9 +58,6 @@
   "ops.12": [
    "signin"
   ],
-  "id.48": [
-   "behind"
-  ],
   "ops.01": [
    "behind"
   ],
@@ -344,6 +341,49 @@
    "signin",
    "site"
   ],
+  "tc.159": [
+   "technetium",
+   "booru",
+   "signin"
+  ],
+  "tc.162": [
+   "technetium"
+  ],
+  "tc.161": [
+   "technetium",
+   "booru"
+  ],
+  "tc.160": [
+   "technetium",
+   "booru"
+  ],
+  "tc.21": [
+   "technetium"
+  ],
+  "tc.24": [
+   "technetium"
+  ],
+  "tc.23": [
+   "technetium"
+  ],
+  "tc.25": [
+   "technetium"
+  ],
+  "tc.22": [
+   "technetium"
+  ],
+  "tc.28": [
+   "technetium"
+  ],
+  "cre.08": [
+   "behind"
+  ],
+  "tc.19": [
+   "technetium"
+  ],
+  "tc.20": [
+   "technetium"
+  ],
   "boo.53": [
    "booru"
   ],
@@ -408,12 +448,6 @@
    "technetium"
   ],
   "tc.27": [
-   "technetium"
-  ],
-  "tc.21": [
-   "technetium"
-  ],
-  "tc.24": [
    "technetium"
   ],
   "tc.10": [
@@ -575,18 +609,6 @@
    "technetium"
   ],
   "tc.15": [
-   "technetium"
-  ],
-  "tc.22": [
-   "technetium"
-  ],
-  "tc.23": [
-   "technetium"
-  ],
-  "tc.25": [
-   "technetium"
-  ],
-  "tc.28": [
    "technetium"
   ],
   "tc.45": [
@@ -751,9 +773,6 @@
   "cre.07": [
    "behind"
   ],
-  "cre.08": [
-   "behind"
-  ],
   "cre.09": [
    "technetium"
   ],
@@ -821,12 +840,6 @@
    "technetium"
   ],
   "tc.16": [
-   "technetium"
-  ],
-  "tc.19": [
-   "technetium"
-  ],
-  "tc.20": [
    "technetium"
   ],
   "coh.08": [
@@ -1127,6 +1140,9 @@
   "tc.148": [
    "technetium"
   ],
+  "id.48": [
+   "behind"
+  ],
   "id.58": [
    "behind"
   ],
@@ -1202,6 +1218,9 @@
   "ops.79": [
    "behind"
   ],
+  "tc.26": [
+   "behind"
+  ],
   "tc.151": [
    "technetium"
   ],
@@ -1254,9 +1273,6 @@
    "behind"
   ],
   "tc.09": [
-   "behind"
-  ],
-  "tc.26": [
    "behind"
   ],
   "tc.33": [
@@ -1988,12 +2004,6 @@
    "bug": null
   },
   {
-   "row": "id.48",
-   "date": "2026-08-15",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ops.01",
    "date": "2026-09-30",
    "kind": "origin",
@@ -2534,6 +2544,78 @@
    "bug": null
   },
   {
+   "row": "tc.159",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.162",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.160",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.21",
+   "date": "2026-08-14",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.24",
+   "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.23",
+   "date": "2026-08-14",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.25",
+   "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.22",
+   "date": "2026-10-24",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.28",
+   "date": "2026-10-24",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "cre.08",
+   "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.19",
+   "date": "2026-08-14",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.20",
+   "date": "2026-08-14",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "boo.53",
    "date": "2026-10-24",
    "kind": "origin",
@@ -2668,18 +2750,6 @@
   {
    "row": "tc.27",
    "date": "2026-10-24",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.21",
-   "date": "2026-08-14",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.24",
-   "date": "2026-09-25",
    "kind": "origin",
    "bug": null
   },
@@ -3022,30 +3092,6 @@
   {
    "row": "tc.15",
    "date": "2026-09-30",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.22",
-   "date": "2026-10-24",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.23",
-   "date": "2026-08-14",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.25",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.28",
-   "date": "2026-10-24",
    "kind": "origin",
    "bug": null
   },
@@ -3464,12 +3510,6 @@
    "bug": null
   },
   {
-   "row": "cre.08",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "cre.09",
    "date": "2026-10-24",
    "kind": "origin",
@@ -3634,18 +3674,6 @@
   {
    "row": "tc.16",
    "date": "2026-10-24",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.19",
-   "date": "2026-08-14",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.20",
-   "date": "2026-08-14",
    "kind": "origin",
    "bug": null
   },
@@ -4322,6 +4350,12 @@
    "bug": null
   },
   {
+   "row": "id.48",
+   "date": "2026-08-15",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "id.58",
    "date": "2026-09-28",
    "kind": "origin",
@@ -4502,6 +4536,12 @@
    "bug": null
   },
   {
+   "row": "tc.26",
+   "date": "2026-08-13",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "tc.151",
    "date": "2026-11-01",
    "kind": "origin",
@@ -4624,12 +4664,6 @@
   {
    "row": "tc.09",
    "date": "2026-09-05",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.26",
-   "date": "2026-08-13",
    "kind": "origin",
    "bug": null
   },
@@ -5885,6 +5919,9 @@
   "checks/bulkPower.check.ts": [
    "tc.134"
   ],
+  "checks/clipRelayAllowlist.check.ts": [
+   "tc.162"
+  ],
   "checks/cssAnimations.check.ts": [
    "cre.13",
    "tc.113"
@@ -6009,8 +6046,8 @@
    "tc.16"
   ],
   "src/client/egressConsentStore.ts": [
-   "tc.11",
-   "tc.19"
+   "tc.19",
+   "tc.11"
   ],
   "src/client/egressSponsor.ts": [
    "tc.16"
@@ -6265,11 +6302,11 @@
   ],
   "src/ui/Composer.tsx": [
    "tc.59",
-   "tc.50",
    "tc.21",
    "tc.25",
-   "tc.47",
    "tc.19",
+   "tc.50",
+   "tc.47",
    "tc.30",
    "tc.144"
   ],
@@ -6296,21 +6333,21 @@
    "tc.101"
   ],
   "src/ui/EgressBlocked.tsx": [
-   "tc.12",
-   "tc.19"
+   "tc.19",
+   "tc.12"
   ],
   "src/ui/EgressNotice.tsx": [
-   "tc.12",
-   "tc.19"
+   "tc.19",
+   "tc.12"
   ],
   "src/ui/EgressSharedInfo.tsx": [
    "tc.15"
   ],
   "src/ui/EmojiPicker.tsx": [
    "tc.21",
-   "tc.22",
    "tc.23",
-   "tc.25"
+   "tc.25",
+   "tc.22"
   ],
   "src/ui/GifPicker.tsx": [
    "tc.19",
@@ -6388,9 +6425,9 @@
   ],
   "src/ui/Timeline.tsx": [
    "tc.71",
+   "tc.25",
    "tc.74",
    "tc.27",
-   "tc.25",
    "tc.46",
    "tc.68",
    "tc.73",
