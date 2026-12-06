@@ -141,11 +141,6 @@ export function mediaUrl(
 const MAX_CONCURRENT_MEDIA = 6
 const mediaLimiter = createLimiter(MAX_CONCURRENT_MEDIA)
 
-/** For diagnostics: how many media fetches are in flight, and how many queued. */
-export function mediaQueueStats(): { active: number; waiting: number } {
-  return mediaLimiter.stats()
-}
-
 const BLOB_CACHE_MAX = 64
 
 interface CachedBlob {
@@ -173,13 +168,6 @@ function evict(): void {
       blobs.delete(k)
     }
   }
-}
-
-/** For tests and diagnostics: how many blobs are held, and by how many callers. */
-export function blobCacheStats(): { size: number; held: number } {
-  let held = 0
-  for (const e of blobs.values()) if (e.refs > 0) held += 1
-  return { size: blobs.size, held }
 }
 
 // A dead token's refusal, renewed once. This fetch goes around the SDK, so the

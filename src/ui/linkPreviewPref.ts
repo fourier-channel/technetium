@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { reportIgnored } from '../client/report'
 // W5.2 -- per-user opt-in for link previews.
 //
@@ -27,20 +27,4 @@ export function useLinkPreviewPref(): boolean {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
   return on
-}
-
-export function useLinkPreviewToggle(): { enabled: boolean; toggle: () => void } {
-  const [on, setOn] = useState(load)
-  const toggle = useCallback(() => {
-    setOn((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem(KEY, next ? 'on' : 'off')
-      } catch (err) {
-        reportIgnored('link preview pref: save', err)
-      }
-      return next
-    })
-  }, [])
-  return { enabled: on, toggle }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { reportIgnored } from './report'
 
 // Whether to show system events in the log (isSystemEvent). Off by default:
@@ -21,7 +21,10 @@ function load(): boolean {
   }
 }
 
-let current = load()
+// Nothing in the tree writes it yet: the toggle was never wired to a panel and
+// went in the 2026-12-06 cleanup. A settings toggle writes KEY, sets current
+// and calls each listener (current becomes a let again then).
+const current = load()
 const listeners = new Set<() => void>()
 
 function subscribe(cb: () => void): () => void {
@@ -35,20 +38,4 @@ function snapshot(): boolean {
 
 export function useShowSystemEvents(): boolean {
   return useSyncExternalStore(subscribe, snapshot, snapshot)
-}
-
-// For the settings panel when it exists. Exported now so the preference has one
-// owner from the start rather than a second writer bolted on later.
-export function useSystemEventToggle(): { enabled: boolean; toggle: () => void } {
-  const enabled = useSyncExternalStore(subscribe, snapshot, snapshot)
-  const toggle = useCallback(() => {
-    current = !current
-    try {
-      localStorage.setItem(KEY, current ? 'on' : 'off')
-    } catch (err) {
-      reportIgnored('system events pref: save', err)
-    }
-    for (const cb of listeners) cb()
-  }, [])
-  return { enabled, toggle }
 }

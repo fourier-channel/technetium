@@ -94,8 +94,3 @@ export function useDrench(rowId: string): Drench | null {
     () => null,
   )
 }
-
-/** For diagnostics and checks: how many rows are currently wet. */
-export function drenchCount(): number {
-  return wet.size
-}

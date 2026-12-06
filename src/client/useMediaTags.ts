@@ -766,9 +766,3 @@ export function useMediaTagLine(
         : undefined,
   }
 }
-
-// Count only -- for surfaces that show a chip instead of a strip. Subscribes the
-// same way, so a thumbnail's chip ticks up live.
-export function useMediaTagCount(mxc: string | undefined, roomId?: string): number {
-  return useMediaTags(mxc, roomId)?.tags.length ?? 0
-}

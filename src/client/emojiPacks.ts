@@ -98,15 +98,6 @@ export function allPacks(client: MatrixClient | null, room: Room | null): EmojiP
   return [...(user ? [user] : []), ...readRoomPacks(room)]
 }
 
-// Images usable inline in a message (as opposed to sticker-only ones).
-export function emoticons(packs: EmojiPack[]): PackImage[] {
-  return packs.flatMap((p) => p.images.filter((i) => i.usage.includes('emoticon')))
-}
-
-export function stickers(packs: EmojiPack[]): PackImage[] {
-  return packs.flatMap((p) => p.images.filter((i) => i.usage.includes('sticker')))
-}
-
 // A custom emote reaction is an m.annotation whose KEY is the mxc uri. That is
 // how the MSC2545 family renders custom-emoji reactions, and it is why the
 // reaction strip has to be able to tell an mxc key from a literal glyph.

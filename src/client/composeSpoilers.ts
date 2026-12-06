@@ -67,12 +67,3 @@ export function restoreSpoilers(
   }
   return out
 }
-
-// The plain-text body keeps the `||` markers. A client that does not
-// understand spoilers then shows `||text||`, which readers recognise as the
-// convention -- strictly better than either leaking the text bare or dropping
-// it entirely.
-export function hasSpoilers(input: string): boolean {
-  SPOILER_RE.lastIndex = 0
-  return SPOILER_RE.test(input)
-}

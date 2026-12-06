@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
+import { MenuItem, MenuPanel } from './MenuShell'
 import type { TreeNode } from '../client/spaces'
 import { useClient } from '../client/clientContextValue'
 import { useRoomListSettings } from './roomListSettings'
@@ -155,40 +155,8 @@ export function RoomContextMenu({
     onClose()
   }
 
-  return createPortal(
-    <div
-      ref={ref}
-      onContextMenu={(e) => e.preventDefault()}
-      style={{
-        position: 'fixed',
-        left,
-        top,
-        width: MENU_W,
-        zIndex: 1000,
-        fontFamily: 'var(--tc-ui-font)',
-        fontSize: 13,
-        color: 'var(--cpd-color-text-primary)',
-        background: 'var(--cpd-color-bg-canvas-default)',
-        border: '1px solid rgba(128,128,128,0.35)',
-        borderRadius: 8,
-        boxShadow: '0 8px 28px rgba(0,0,0,0.45)',
-        padding: 4,
-        userSelect: 'none',
-      }}
-    >
-      <div
-        style={{
-          padding: '4px 8px 6px',
-          fontSize: 11,
-          fontWeight: 600,
-          color: 'var(--cpd-color-text-secondary)',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {node.name || node.roomId}
-      </div>
+  return (
+    <MenuPanel panelRef={ref} left={left} top={top} width={MENU_W} title={node.name || node.roomId}>
 
       {isRoom && joined && (
         <MenuItem onClick={() => { settings.toggleFavorite(node.roomId); onClose() }}>
@@ -400,8 +368,7 @@ export function RoomContextMenu({
           )}
         </>
       )}
-    </div>,
-    document.body,
+    </MenuPanel>
   )
 }
 
@@ -427,40 +394,6 @@ function DmCloseWarningText() {
         <p key={line} style={{ margin: '0 0 6px', opacity: 0.85 }}>{line}</p>
       ))}
     </div>
-  )
-}
-
-function MenuItem({
-  children,
-  onClick,
-  danger,
-}: {
-  children: ReactNode
-  onClick: () => void
-  danger?: boolean
-}) {
-  const base: CSSProperties = {
-    display: 'block',
-    width: '100%',
-    textAlign: 'left',
-    fontSize: 13,
-    padding: '6px 8px',
-    borderRadius: 5,
-    border: 'none',
-    background: 'transparent',
-    color: danger ? 'var(--cpd-color-text-critical-primary)' : 'var(--cpd-color-text-primary)',
-    cursor: 'pointer',
-  }
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={base}
-      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--cpd-color-bg-subtle-secondary)')}
-      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-    >
-      {children}
-    </button>
   )
 }
 

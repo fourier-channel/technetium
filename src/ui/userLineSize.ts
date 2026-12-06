@@ -40,9 +40,3 @@ export function avatarPx(size: UserLineSize, scale = 1): number {
   }
   return Math.round(base * scale)
 }
-
-// For the harness and for tests: forget what was read so a changed stylesheet
-// is picked up rather than the first answer standing for the session.
-export function resetUserLineSizes(): void {
-  cache.clear()
-}

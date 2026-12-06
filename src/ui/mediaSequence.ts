@@ -76,8 +76,6 @@ function messageStop(item: TimelineItem): LightboxItem[] {
   return li ? [li] : []
 }
 
-export const EMPTY_SEQUENCE: MediaSequence = { stops: [], stopOf: new Map() }
-
 /** Collect the image stops of a rendered conversation, in the order shown. */
 export function buildMediaSequence(items: TimelineItem[]): MediaSequence {
   const stops: LightboxItem[][] = []

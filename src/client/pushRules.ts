@@ -1,5 +1,4 @@
 import { PushRuleActionName, type MatrixClient } from 'matrix-js-sdk'
-import { reportIgnored } from './report'
 // ---------------------------------------------------------------------------
 // W3.5 -- server-backed room mute (O-tp2).
 //
@@ -17,19 +16,6 @@ import { reportIgnored } from './report'
 // (delete-then-add, because updating a rule in place fails), so this wraps it
 // rather than hand-rolling addPushRule.
 // ---------------------------------------------------------------------------
-
-export function isRoomMutedOnServer(client: MatrixClient | null, roomId: string): boolean {
-  if (!client) return false
-  try {
-    const rule = client.getRoomPushRule('global', roomId)
-    return !!rule?.actions?.includes(PushRuleActionName.DontNotify)
-  } catch (err) {
-    // Returning false makes a MUTED room look unmuted. Behaviour change,
-    // not a no-op.
-    reportIgnored('push rules: read room mute', err)
-    return false
-  }
-}
 
 // Every room muted by a push rule right now. Read in one pass so the nav can
 // ask about many rooms without re-walking the rule list per row.
