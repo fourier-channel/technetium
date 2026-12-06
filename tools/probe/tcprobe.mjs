@@ -8,11 +8,21 @@
 // fresh browser context and closed the context without logging out, so each
 // run left a live session at the sign-in server. An administrator's password
 // reset on tcprobe signed out about 165 of them at once. A probe now ends its
-// own session before the context closes, both halves of it: the app's Log out,
-// which revokes the Matrix tokens (client/signOut.ts), and then the sign-in
+// own session before the context closes, all of it: the app's Log out, which
+// revokes the Matrix tokens (client/signOut.ts); then, on the sign-in server's
+// account page, this run's device if it is still listed; then the sign-in
 // server's own browser session, which a Log out leaves standing (a person's
 // browser keeps it; a fresh probe context never comes back to it). Same rule
 // as a test removing its own temp folder.
+//
+// Why the account-page step exists (2026-12-06): 5 sessions from 2026-12-03
+// runs were still live three days later. Ending the browser session does NOT
+// end the app session signed in from it (measured: the device stayed listed),
+// so a run that died before the app's Log out -- a failed step, a hidden Log
+// out button -- leaked its device. signOut now ends the device by its id on
+// the account page whatever happened before, and throws, naming what is left
+// and how to end it, when it cannot. Use probeRun() rather than signIn and
+// signOut by hand: it signs out on success, failure and Ctrl-C alike.
 //
 // The credentials are read from ~/technetium/.env.probe (TC_PROBE_USER,
 // TC_PROBE_PASSWORD, mode 0600) and typed with insertText. They are never
@@ -31,6 +41,11 @@ function creds() {
   }
   return env
 }
+
+// The sign-in server's origin and this run's device id, as each page's
+// sign-in found them.
+const devices = new WeakMap()
+const END = /^(Remove device|Sign out|End session)$/
 
 /** Signs tcprobe in at `base` (a Technetium origin with trailing slash) and
  *  waits for the app to settle. Throws when the app is not back at `base`. */
@@ -51,16 +66,61 @@ export async function signIn(page, base, settleMs = 12000) {
   const cont = page.getByRole('button', { name: /continue/i })
   if (!page.url().startsWith(base) && await cont.count()) await cont.first().click()
   await page.waitForURL((u) => u.href.startsWith(base), { timeout: 30000 })
+  // The app stores its session (and so its device id) only after it has
+  // traded the code for tokens: wait for that, so a run that fails from here
+  // on still knows which device to end.
+  await page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 }).catch(() => {})
+  await rememberDevice(page)
   await page.waitForTimeout(settleMs)
 }
 
-/** Ends this page's sign-in, both halves, and answers what ended:
+// The device id only, out of the app's stored session; the tokens beside it
+// never leave the page.
+async function rememberDevice(page) {
+  const id = await page.evaluate(() => {
+    try { return JSON.parse(localStorage.getItem('matrix-client:session') ?? 'null')?.deviceId ?? null } catch { return null }
+  }).catch(() => null)
+  if (id) devices.set(page, id)
+  return id
+}
+
+/** Ends this page's sign-in, all of it, and answers what ended:
  *  `revoked` is how many token revocations the sign-in server answered 200
- *  (2 = refresh and access token); `browser` is true once the sign-in server's
- *  browser session is gone (its account page asks for a sign-in again). A 200
- *  proves the request was accepted, not that a live session ended (RFC 7009
- *  2.2): a count that stays flat across runs is that proof. */
+ *  (2 = refresh and access token); `device` is how this run's device ended
+ *  ('log-out' when the app's Log out took it, 'account-page' when it had to
+ *  be ended there, 'not-seen' when the sign-in never got as far as the app
+ *  storing one -- and 'never-made' when it never reached the sign-in server);
+ *  `browser` is true once the sign-in server's browser session is gone (its
+ *  account page asks for a sign-in again). A 200 proves the request was
+ *  accepted, not that a live session ended (RFC 7009 2.2): the device check
+ *  on the account page is that proof. Every step runs even when one before
+ *  it failed; any failure throws at the end, naming what is left. */
 export async function signOut(page) {
+  const issuer = issuers.get(page)
+  if (!issuer) return { revoked: 0, device: 'never-made', browser: true } // never reached the sign-in server
+  const device = devices.get(page) ?? await rememberDevice(page)
+  const problems = []
+  let revoked = 0
+  let logOutFailed = null // not a problem by itself: the device step below ends what it left
+  try { revoked = await appLogOut(page) } catch (e) { logOutFailed = 'app Log out: ' + firstLine(e) }
+  let deviceEnded = 'not-seen' // the sign-in never got as far as the app storing a device
+  if (device) {
+    try { deviceEnded = await endDevice(page, issuer, device) } catch (e) { problems.push('device: ' + firstLine(e)) }
+  }
+  let browser = false
+  try { browser = await endBrowserSession(page, issuer) } catch (e) { problems.push('browser session: ' + firstLine(e)) }
+  if (!browser && !problems.some((p) => p.startsWith('browser'))) problems.push('browser session: the account page still opens signed in')
+  if (problems.length) {
+    if (logOutFailed) problems.unshift(logOutFailed)
+    throw new Error(`tcprobe: sign-out left something live (${problems.join('; ')}). ` +
+      `Fix: sign in as tcprobe at ${issuer}account/sessions and end every session not in use, then re-run the probe.`)
+  }
+  return { revoked, device: deviceEnded, browser }
+}
+
+const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 160)
+
+async function appLogOut(page) {
   const logout = page.locator('button.tc-pill', { hasText: /^Log out$/ })
   if (!(await logout.isVisible().catch(() => false))) {
     // The button sits in the room list's header: bring the list back.
@@ -81,17 +141,39 @@ export async function signOut(page) {
   await logout.click()
   await done
   await page.getByRole('button', { name: /log in/i }).first().waitFor({ timeout: 15000 })
-  return { revoked, browser: await endBrowserSession(page) }
+  return revoked
+}
+
+/** Ends this run's device on the account page if it is still listed there,
+ *  and answers 'log-out' (already gone) or 'account-page' (ended here). */
+async function endDevice(page, issuer, device) {
+  const m = await page.context().newPage()
+  try {
+    const listed = async () => {
+      await m.goto(issuer + 'account/sessions'); await m.waitForTimeout(2000)
+      if (await m.locator('input[name="username"]').count()) throw new Error('the account page asks for a sign-in, so the device cannot be checked')
+      return m.locator('section, li, article').filter({ hasText: device }).filter({ has: m.getByRole('button', { name: END }) }).last()
+    }
+    let card = await listed()
+    if (!(await card.count())) return 'log-out'
+    await card.getByRole('button', { name: END }).first().click()
+    await m.getByRole('dialog').getByRole('button', { name: END }).click({ timeout: 10000 })
+    await m.waitForTimeout(2000)
+    card = await listed()
+    if (await card.count()) throw new Error('still listed after ending it on the account page')
+    return 'account-page'
+  } finally {
+    await m.close()
+  }
 }
 
 /** Ends the sign-in server's browser session this page's sign-in made, from
  *  the account page's list of browsers (the one marked Current). */
-async function endBrowserSession(page) {
-  const issuer = issuers.get(page)
-  if (!issuer) throw new Error('tcprobe: no sign-in server seen for this page; sign in with signIn() first')
+async function endBrowserSession(page, issuer) {
   const m = await page.context().newPage()
   try {
     await m.goto(issuer + 'account/sessions/browsers')
+    if (await m.locator('input[name="username"]').count()) return true // already gone
     const remove = m.getByRole('button', { name: 'Remove device' })
     const card = m.locator('section, li, article').filter({ hasText: 'Current' }).filter({ has: remove }).last()
     await card.waitFor({ timeout: 15000 }).catch(async (e) => {
@@ -106,6 +188,48 @@ async function endBrowserSession(page) {
   } finally {
     await m.close()
   }
+}
+
+/** One probe run: `browserType` (playwright's firefox or chromium) launched,
+ *  a fresh context, tcprobe signed in at `base`, `fn(page)`, and a sign-out
+ *  whatever happened -- `fn` throwing, the sign-in failing halfway, or
+ *  Ctrl-C / SIGTERM. The browser is launched here, with playwright's own
+ *  signal handlers OFF: left on, they close the browser at the signal, before
+ *  the sign-out can use it (measured 2026-12-06). Answers fn's result; a failed
+ *  sign-out is thrown after fn's own error is printed, so neither hides the
+ *  other. */
+export async function probeRun(browserType, base, fn, { launch = {}, context = {}, settleMs } = {}) {
+  const browser = await browserType.launch({ ...launch, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })
+  const page = await (await browser.newContext(context)).newPage()
+  let cleaning = null
+  const cleanUp = () => (cleaning ??= signOut(page).finally(() => browser.close().catch(() => {})))
+  let signalled = false
+  const onSignal = (sig) => {
+    signalled = true
+    console.error(`tcprobe: ${sig}, signing out before exit`)
+    cleanUp().then((r) => console.error('tcprobe: signed out', JSON.stringify(r)), (e) => console.error(firstLine(e)))
+      .finally(() => process.exit(130))
+  }
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, onSignal)
+  let failed = null
+  let result
+  try {
+    await signIn(page, base, settleMs)
+    result = await fn(page)
+  } catch (e) {
+    failed = e
+  } finally {
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.off(sig, onSignal)
+  }
+  if (signalled) return new Promise(() => {}) // the signal handler signs out and exits
+  let out
+  try { out = await cleanUp() } catch (e) {
+    if (failed) console.error('tcprobe: the probe failed first:', firstLine(failed))
+    throw e
+  }
+  console.error('tcprobe: signed out', JSON.stringify(out))
+  if (failed) throw failed
+  return result
 }
 
 /** The account's live devices, as the homeserver lists them. Development
