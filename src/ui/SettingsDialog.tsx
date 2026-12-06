@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/domainMode'
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
-import { deckEnabled, deckOptInStore } from '../deck/deck'
+import { waveboardEnabled, waveboardOptInStore } from '../waveboard/waveboard'
 import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
 import { applyQqOptIn, qqEnabled, qqOptInStore } from '../client/qqMode'
@@ -32,8 +32,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   // panel says out loud rather than leaving the switch looking broken.
   const [domainOn, setDomainOn] = useState(() => domainEnabled())
   const [replaceOn, setReplaceOn] = useState(() => replaceEnabled())
-  const [deckOn, setDeckOn] = useState(() => deckEnabled())
-  const [deckNote, setDeckNote] = useState<string | null>(null)
+  const [waveboardOn, setWaveboardOn] = useState(() => waveboardEnabled())
+  const [waveboardNote, setWaveboardNote] = useState<string | null>(null)
   const [replaceNote, setReplaceNote] = useState<string | null>(null)
   const [signedOn, setSignedOn] = useState(() => signedDevicesEnabled())
   const [signedNote, setSignedNote] = useState<string | null>(null)
@@ -185,26 +185,26 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">
-              Deck is not finished: the emoji button opens a panel with tabs, and the waveboard tab (clips from a
-              video or a file) is not built yet. Turning it on here affects this browser only.
+              Waveboard is not finished: the emoji button opens the Waveboard panel with tabs, and its Clips tab (clips
+              from a video or a file) is not built yet. Turning it on here affects this browser only.
             </p>
             <button
               className="tc-pill"
               type="button"
               onClick={() => {
                 try {
-                  if (deckOn) deckOptInStore.remove()
-                  else deckOptInStore.write('1')
-                  setDeckOn(!deckOn)
-                  setDeckNote(deckOn ? 'Off after a reload.' : 'On after a reload.')
+                  if (waveboardOn) waveboardOptInStore.remove()
+                  else waveboardOptInStore.write('1')
+                  setWaveboardOn(!waveboardOn)
+                  setWaveboardNote(waveboardOn ? 'Off after a reload.' : 'On after a reload.')
                 } catch {
-                  setDeckNote('This browser refused to store the setting, so nothing changed.')
+                  setWaveboardNote('This browser refused to store the setting, so nothing changed.')
                 }
               }}
             >
-              {deckOn ? 'Turn Deck off' : 'Turn Deck on'}
+              {waveboardOn ? 'Turn Waveboard off' : 'Turn Waveboard on'}
             </button>
-            {deckNote && <p className="tc-settings-note tc-tone-warn">{deckNote}</p>}
+            {waveboardNote && <p className="tc-settings-note tc-tone-warn">{waveboardNote}</p>}
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">

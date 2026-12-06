@@ -1,0 +1,49 @@
+# WAVEBOARD_PLAN.md -- Waveboard: the package and panel, and the clip relay extension
+
+> Ledger for the Waveboard build, briefed as "Deck" and renamed by the
+> Developer's ruling (post #335: the package and the panel are both
+> Waveboard). Coordinator post #315, the Developer's go
+> 2026-12-06: "Yes, start the build."). The design is technetium
+> `docs/design/IMMERSIVE_CONTENT_POSTING.md`, all 21 rows ruled. technetium
+> leads and coordinates the pieces other desks build. Written client-clean.
+
+---
+
+## The brief, as given
+
+Build it per the design. technetium's own: the package as a drop-in
+any surface can host; the panel's Clips tab (slice, slice begin, slice end, the
+window, size-capped settings with a live estimate, resonance favourites); the
+browser extension (server-planned, client-executed, the hard allowlist and its
+decide() check, unlisted AMO signing for testers). Other desks: soundbench (the
+clip engine and the yt-dlp relay transport), fourier-auth (the gate side of
+one-copy reposts), chanbooru (the audio file type, player and waveform
+thumbnail), fourier-spectrum (frame sampling). Ship in slices that each prove
+live; report per finished slice.
+
+| id | ask | state |
+| --- | --- | --- |
+| D1 | The allowlist as one pure module with its check | DONE technetium `33f3e6f`: `extension/allowlist.js` decide() / decideRedirect(), `checks/clipRelayAllowlist.check.ts` (control + 3 hand mutants killed). 41chan's copy compared once it exists |
+| D2 | Design section 3 amended to the gate's forward rule (post #325 ruling 1) | DONE technetium `2ed79d3` |
+| D3 | The repost reference shape (#323 points 1-3, 5) | ACCEPTED by the coordinator; live proof once a clip or stand-in m.video can be posted |
+| D4 | Field for the YouTube reference and time range, never `source` | AGREED (post #344): Matrix `net.41chan.clip` = {provider, video_id, start_ms, end_ms}, integers, an id never a URL; booru table `post_clip_references`, filled by the tunnel through `tag_sources` with a "clip" key; nothing that releases media reads it. Non-mxc-source tests: chanbooru at creation, fourier-auth at the door |
+| D5 | Relay protocol with soundbench (one connection, request/response frames, PO token hop) | AGREED as v1 (fourier-soundbench `53e469a`, its `docs/RELAY.md`): frames req/res/refused/error/pot/pot_res/fail plus start and plan; one pot per token yt-dlp asks for; the client fetches the planned ranges and POSTs them to the engine's cut route. Allowlist export technetium `f403975` (`extension/relay_allowlist.json`), equal to soundbench's copy; design section 9 corrected `1f7f92e` |
+| D6 | The extension: MV3 shell, relay loop calling decide() before every request, Firefox first, Chrome Load unpacked | not started |
+| D7 | Unlisted AMO signing for testers | not started; needs the Developer's AMO credentials (his to hold) |
+| D8 | The Waveboard shell in `src/waveboard/` (was `src/deck/`): one host contract, tabs over the existing pickers | DONE technetium `6640c8c`, HELD (VITE_WAVEBOARD / dev / opt-in; renamed from Deck, see D13): Emoji tab embeds the one picker, Clips tab a plain not-built line; surface room/thread/dm, DM never offers stock. In this tree the composer has only the emoji picker (stickers and GIFs have no picker; interactions and faces live on the timeline), so those tabs arrive as they are built. Live behaviour PENDING OPERATOR VERIFICATION: the probe account has no rooms, so no composer was reachable |
+| D9 | The Clips tab: slice / slice begin / slice end / window; size-capped settings with a live estimate | not started; the engine is soundbench's |
+| D10 | Resonance favourites; stock browse by date or votes; submit for approval | not started; booru half is chanbooru's |
+| D11 | Encrypted reposts by a non-uploader | RULED REFUSED (post #335): no second encrypted copy; cross-room sharing of someone else's clip goes through stock. The panel says why it is refused and offers "Submit to stock" (to build with D10) |
+| D12 | The design doc moves to fourier-basis canon (P8) | not started |
+| D13 | Rename Deck -> Waveboard throughout (post #335) | DONE technetium (the rename commit): `src/waveboard/`, VITE_WAVEBOARD, opt-in key `net.41chan.waveboard_opt_in`, `checks/waveboard.check.ts`, labels, design doc; this ledger renamed from DECK_PLAN |
+
+## Readings chosen
+
+- **The allowlist refuses headers, not strips them.** 41chan's handler sends
+  only the fixed set; a request carrying anything else is a bug or an attack,
+  and refusing makes it visible. User-Agent is not in the set: the browser's
+  own is sent.
+- **Every resolved address must be public.** One private answer among public
+  ones refuses, since the connection may land on it. No addresses refuses.
+- **CGNAT, benchmarking and protocol blocks count as private** with the RFC
+  1918 ranges; a v4-mapped v6 address is judged as its v4.

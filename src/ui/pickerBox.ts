@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 
-// The floating box. Deck's panel uses the same one (D-tc01), so a picker in
-// Deck and a picker on its own look alike.
+// The floating box. Waveboard's panel uses the same one (D-tc01), so a picker in
+// Waveboard and a picker on its own look alike.
 export const FLOATING_STYLE: CSSProperties = {
   position: 'absolute',
   bottom: 'calc(100% + 8px)',

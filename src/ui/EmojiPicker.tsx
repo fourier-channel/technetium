@@ -232,7 +232,7 @@ export function EmojiPicker({
   // emoji there that pastes "mxc://..." as text would be worse than not
   // offering it at all. Absent = unicode only, exactly as before.
   packs?: EmojiPack[]
-  // Inside Deck (src/deck/DeckPanel.tsx), which owns the floating box, the
+  // Inside Waveboard (src/waveboard/WaveboardPanel.tsx), which owns the floating box, the
   // outside click and Escape. Absent = the picker floats and closes itself,
   // exactly as before.
   embedded?: boolean

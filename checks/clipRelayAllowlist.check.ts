@@ -1,4 +1,4 @@
-// The clip relay's hard allowlist (extension/allowlist.js; Deck design section
+// The clip relay's hard allowlist (extension/allowlist.js; Waveboard design section
 // 9, row k): the extension fetches for 41chan only what this module allows, so
 // a compromised 41chan cannot aim a person's browser at anything else from
 // their home address.
