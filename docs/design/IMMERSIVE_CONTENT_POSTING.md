@@ -551,17 +551,35 @@ Read back from the page's saved rulings and recorded here as written:
   submission, not jailed; bursts held). Row d's rate limit stands (10 clips
   per person per hour). Row b's package name is NOT settled: the proposal
   offered three names, not one, so it stays open.
-- **Rows with no save on record are not accepted.** The page as first
-  published did not record a blank Save: it returned early, showed
-  "Saved" and wrote nothing (fixed 2026-12-06; a blank Save now records
-  "accepted" and shows ACCEPTED, distinct from OPEN). So a, e, f, g, j,
-  P0-P3 and P5-P9 have no save on record and stay open until saved again,
-  whatever was clicked before the fix.
+- **Every row now has a save on record** (read back 2026-12-06 06:49Z,
+  after the blank-save fix). **Accepted as proposed (saved blank):** a
+  (optional caption), f (a request/response HTTP path behind `gate=clip`),
+  g (fair-use material admitted, licence basis recorded per item), j
+  (counsel before the API), P0, P1, P2, P3, P5, P6, P7, P8 and P9. The
+  page as first published did not record a blank Save (it showed "Saved"
+  and wrote nothing); these rows were saved again after the fix.
+- **e, ANSWERED: "Audio for MVP."** Audio ships with video, not after it.
+  That changes section 4 and section 5:
+  - the booru needs an audio file type (it accepts none today), a player
+    and a drawn-waveform thumbnail: chanbooru's work, for desk-chanbooru;
+  - no tagger reads audio, so an audio item reaches the stock library only
+    by a moderator's approval, never by votes alone, until one does. Posting
+    audio into a room is not held back by this;
+  - the gate, R2 and the one-copy path are unchanged.
 - **P4, frame sampling is part of the MVP.** The tagger samples video
   frames before video ships, so video is not held out of auto-approval for
-  lack of it.
+  lack of it. Owner: the tagger is `fourier-spectrum` (stateless, bytes in,
+  tags out); its caller is `fourier-tunnel`, which sends it the stripped
+  bytes. Whether frames are cut by the caller or inside spectrum is those
+  two desks' call.
+- **Still open: b's package name.** His text names the panel and its
+  terms; the package proposal offered three names (Stage, Deck, Immersive
+  Content Posting), so there is nothing to accept by default.
 
 ## 12. Open points for the Developer
+
+Status 2026-12-06: every row below is closed (section 11a) except the
+package name in b. The table keeps the proposals as they were put.
 
 | # | question | proposal |
 |---|---|---|
