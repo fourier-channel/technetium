@@ -18,6 +18,7 @@ import { planSessionEnd, type SessionEndReason } from './sessionEnd'
 import { executePurge } from './browserPurge'
 import { clearOidcState, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
 import { booruCsrfToken, resetBooruCsrf } from './booruCsrf'
+import { resetViewerBooruLevel } from './booruBur'
 import { renewOnReturn, resetBooruRecovery, resetBooruSession } from './booruSession'
 import { BOORU_ORIGIN } from './booruUrl'
 import { DEVICE_LOCK_CHANNEL, acquireDeviceLock, deviceLockName, type LockManagerLike } from './deviceLock'
@@ -470,6 +471,9 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         resetBooruSession()
         resetBooruRecovery()
         resetBooruCsrf()
+        // The viewer's booru level is the signed-out account's; the next one
+        // asks for its own (a plain logout does not reload the page).
+        resetViewerBooruLevel()
         setSignOut({ phase: 'done', failures })
         return failures
       })

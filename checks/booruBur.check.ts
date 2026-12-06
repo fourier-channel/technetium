@@ -19,8 +19,11 @@ import {
   refusalText,
   rejectBur,
   BOORU_ADMIN,
+  resetViewerBooruLevel,
+  viewerBooruLevel,
   type Bur,
 } from '../src/client/booruBur'
+import { readFileSync } from 'node:fs'
 import { resetBooruCsrf } from '../src/client/booruCsrf'
 import { shownHonorific } from '../src/client/members'
 
@@ -199,6 +202,20 @@ console.log('== the rank a row draws')
   check('no rank anywhere: nothing', none.glyph === null && !none.here)
   const notMember = shownHonorific(null, [100])
   check('not a member here: highest elsewhere, dimmed', notMember.glyph === '~' && !notMember.here)
+}
+
+console.log('== the viewer\'s booru level belongs to the signed-in account')
+{
+  const answer = (level: number) => (async () => ({ ok: true, json: async () => ({ level }) })) as unknown as typeof fetch
+  resetViewerBooruLevel()
+  const first = await viewerBooruLevel(answer(40))
+  const cached = await viewerBooruLevel(answer(10))
+  check('the level is asked once per page', first === 40 && cached === 40)
+  resetViewerBooruLevel()
+  check('after a reset the next account asks for its own', (await viewerBooruLevel(answer(10))) === 10)
+  const ctx = readFileSync(new URL('../src/client/ClientContext.tsx', import.meta.url), 'utf8')
+  check('sign-out resets it with the other booru memos (a plain logout does not reload)',
+    /resetBooruCsrf\(\)[^]{0,200}resetViewerBooruLevel\(\)\s*setSignOut\(\{ phase: 'done'/.test(ctx))
 }
 
 if (failures) {
