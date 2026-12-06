@@ -127,6 +127,25 @@ regression originally), so drift surfaces as a test failure.
 
 ---
 
+## Vendored fourier-soundbench engine (ours, zero dependencies)
+
+`src/vendor/soundbench/engine.js` is fourier-soundbench's
+`static/sb/engine.js` at soundbench cefd97d, byte-identical: git blob
+`fb389534b7079dbcc1df5e9f6cb4a084e9a2f0fc`, vendored in technetium 8779400 for
+the sound picker. It is our own code (the patch engine, format v1), with no
+dependencies of its own, so it adds no package and no licence.
+
+The same blob is vendored in fourier-formant as `vendor/soundbench/engine.js`
+(formant d622fa4), injected into `createSounds`.
+
+It is pinned by blob hash, with a test in each repo:
+`checks/soundPicker.check.ts` here (and `engine.d.ts` names the same commit
+and blob), `sounds.test.mjs` in formant against `ENGINE_PIN` in `sounds.js`.
+A new engine is taken by copying the file from soundbench at the new commit
+and moving the pin in both repos together; never edit the vendored copy.
+
+---
+
 ## Fragile internal imports (SCAN BEFORE ANY matrix-js-sdk UPGRADE)
 
 - **`matrix-js-sdk/lib/sliding-sync`** -- `src/client/slidingSync.ts` deep-imports
