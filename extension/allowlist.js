@@ -163,3 +163,25 @@ export function decideRedirect(location, base) {
   if (!hostAllowed(u.hostname)) return refuse(`redirect target ${u.hostname} is not on the list`)
   return { allow: true }
 }
+
+/**
+ * The lists in the shape 41chan's relay handler reads
+ * (fourier-soundbench clipengine/relay_allowlist.json), so its copy can be
+ * compared with this module rather than retyped (D-tc01). extension/
+ * relay_allowlist.json is this, written by extension/export-allowlist.mjs and
+ * checked equal by checks/clipRelayAllowlist.check.ts. The address and cookie
+ * rules are the client's alone (the engine resolves nothing and sends no
+ * cookie), so they are not in it; cookie is left out of the headers for the
+ * same reason.
+ */
+export function relayAllowlistExport() {
+  return {
+    version: 1,
+    schemes: ['https'],
+    ports: [443],
+    methods: [...METHODS],
+    hosts: [...EXACT_HOSTS],
+    host_suffixes: [STREAM_SUFFIX],
+    request_headers: HEADERS.filter((h) => h !== 'cookie').sort(),
+  }
+}

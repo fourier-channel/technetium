@@ -9,10 +9,12 @@
 //
 // WHAT THIS CANNOT SEE: the extension calling decide() before EVERY relayed
 // request, DNS resolution in a real browser, and 41chan's own copy of the list
-// (the relay handler's defence in depth), which does not exist yet; it is
-// compared here once it does.
+// (the relay handler's defence in depth) itself: that lives in
+// fourier-soundbench and is compared there against extension/relay_allowlist.json,
+// which section 6 holds equal to this module.
+import { readFileSync } from 'node:fs'
 import {
-  decide, decideRedirect, hostAllowed, addressAllowed,
+  decide, decideRedirect, hostAllowed, addressAllowed, relayAllowlistExport,
   EXACT_HOSTS, STREAM_SUFFIX, METHODS, HEADERS,
 } from '../extension/allowlist.js'
 
@@ -111,6 +113,15 @@ check('not a URL', decide(req('not a url'), PUB).allow === false)
 check('addresses missing', decide(req('https://www.youtube.com/'), {}).allow === false)
 check('hostAllowed rejects non-string', hostAllowed(undefined as never) === false)
 check('addressAllowed rejects junk', addressAllowed('999.1.1.1') === false && addressAllowed('nope') === false)
+
+console.log('6. the export 41chan\'s handler compares against is this module')
+{
+  const file = JSON.parse(readFileSync(new URL('../extension/relay_allowlist.json', import.meta.url), 'utf8'))
+  check('relay_allowlist.json equals relayAllowlistExport() (run extension/export-allowlist.mjs)', JSON.stringify(file) === JSON.stringify(relayAllowlistExport()), file)
+  const ex = relayAllowlistExport()
+  check('export carries no cookie header (client-only opt-in)', !ex.request_headers.includes('cookie'))
+  check('export headers are the module\'s minus cookie', ex.request_headers.length === HEADERS.length - 1)
+}
 
 if (failures) { console.log(`${failures} FAILED`); process.exit(1) }
 console.log('ALL CHECKS PASSED')

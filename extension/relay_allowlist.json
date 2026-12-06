@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "schemes": [
+    "https"
+  ],
+  "ports": [
+    443
+  ],
+  "methods": [
+    "GET",
+    "POST"
+  ],
+  "hosts": [
+    "www.youtube.com",
+    "youtube.com",
+    "m.youtube.com",
+    "consent.youtube.com"
+  ],
+  "host_suffixes": [
+    ".googlevideo.com"
+  ],
+  "request_headers": [
+    "accept",
+    "accept-language",
+    "content-type",
+    "origin",
+    "range",
+    "referer",
+    "x-goog-api-format-version",
+    "x-goog-visitor-id",
+    "x-origin",
+    "x-youtube-client-name",
+    "x-youtube-client-version"
+  ]
+}
