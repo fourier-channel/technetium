@@ -341,6 +341,57 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
       client's check is the one that counts.
       Responses crossing to 41chan are the person's data: memory only,
       never logged.
+
+**Row k, RULED (the Developer, 2026-12-06, post 294): option (e),
+server-planned and client-executed, carried by a browser extension, with
+the allowlist above.** In his words: "the actual network connection is
+always youtube - user - server - user - youtube. The user asks the server
+for the language, the server supplies it." And: "testers are people I know
+personally and will trust a mechanically-untrusted extension from me. then
+once it's robust I can submit for certification with whoever."
+
+- **Distribution, two stages.** Testers get a build directly from the
+  Developer; store listing and certification come once it is robust.
+- **Firefox first** (memory operator-uses-tc-on-firefox). From Mozilla's
+  own Extension Workshop (read 2026-12-06):
+  - "Extensions and themes need to be signed by Mozilla before they can be
+    installed in release and beta versions of Firefox."
+  - Signing offers "self-distribution (unlisted)" through `web-ext sign`
+    or the AMO API, with no public listing. "All add-ons undergo automated
+    validation before they are signed," and "all add-ons, including
+    self-distributed ones, are subject to be manually reviewed at any time
+    after submission."
+  - Unsigned builds install only in Developer Edition, Nightly and ESR,
+    after toggling `xpinstall.signatures.required`.
+  - A temporary add-on (about:debugging) "stays installed until you remove
+    it or restart Firefox."
+  - **Testers use the unlisted, Mozilla-signed build.** It installs in
+    release Firefox and survives a restart, and it needs no change to
+    their browser's security settings. Temporary add-ons are for
+    development only.
+- **Chrome's equivalent:** chrome://extensions, the Developer mode toggle,
+  "Load unpacked" with the extension's folder (Chrome's own hello-world
+  tutorial). A Chrome Web Store listing comes with certification later.
+- **Where the code lives (proposal):** in technetium, under `extension/`,
+  beside the client it serves and under the same `npm run gate`. If the
+  Developer prefers a repo of its own, that is a move, not a redesign.
+- **The allowlist is one module, tested.** A pure `decide(request)`
+  module (`extension/allowlist.js`) answers allow or refuse-with-reason,
+  with the DNS lookup passed in. The extension calls it before every relayed
+  request. A check (`checks/clipRelayAllowlist.check.ts`) proves refusal of:
+  - an off-list host, and lookalikes (`youtube.com.example.net`,
+    `notgooglevideo.com`);
+  - `music.youtube.com`;
+  - http, and a custom port;
+  - any method but GET and POST;
+  - a redirect to an off-list host;
+  - an IP literal, and a name that resolves to a private, loopback,
+    link-local or LAN address;
+  - a Cookie header without the person's opt-in.
+  It also proves a googlevideo subdomain and the innertube POST are
+  allowed. A sabotage run (widening the list) must fail the check.
+  41chan's own copy of the list (the relay handler's defence in depth) is
+  compared against this module by the same check (D-tc01).
 - **The engine never writes to R2.** It streams the clip back to the client
   that asked; the client posts it as an ordinary attachment (section 3). In
   an encrypted room the client encrypts it first, so R2 holds only
@@ -474,6 +525,29 @@ it open:
 - **Cost:** egress stays free; API traffic adds R2 Class B reads only where
   Cloudflare's cache misses.
 
+## 11a. Rulings written on the decisions page (the Developer, 2026-12-06)
+
+Read back from the page's saved rulings and recorded here as written:
+- **b, names:** the panel is the **waveboard** ("no other practical use in
+  any field of mathematics or science beyond the study of the physical
+  object"). Terms: **slice** is the verb; **slice begin** and **slice end**
+  are the endpoints of the data; the **window** is the marked slicing
+  space.
+- **Favourites are "resonance"** (written in row c): one word for the
+  whole concept. An easily selectable and deselectable icon on the media
+  thumbnails themselves, waveform-based: an inactive circle with a simple
+  wave; clicking fills the icon orange and the wave becomes visibly excited
+  as it resonates. (The vote threshold in row c stays open.)
+- **d, limits are settings, capped by size, not length.** The options are
+  setting states on the panel. The panel shows the estimated file size at
+  the current settings and refuses outright anything too large to upload.
+  Lowering quality to increase length is valid up to a threshold. Far past
+  that threshold, a second threshold makes it valid again, as a deliberate
+  low-quality rendering.
+- **P4, frame sampling is part of the MVP.** The tagger samples video
+  frames before video ships, so video is not held out of auto-approval for
+  lack of it.
+
 ## 12. Open points for the Developer
 
 | # | question | proposal |
@@ -488,4 +562,4 @@ it open:
 | h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
 | i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
 | j | Counsel review | before the stock API launches; the two questions in section 10 |
-| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab, refined as server-planned, client-executed: yt-dlp on 41chan with its transport relayed through the client, which enforces a fixed host allowlist (section 9) |
+| k | YouTube source route | RULED 2026-12-06: (e) via a browser extension, testers first, store certification later (section 9). Was: (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab, refined as server-planned, client-executed: yt-dlp on 41chan with its transport relayed through the client, which enforces a fixed host allowlist (section 9) |
