@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/domainMode'
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
+import { deckEnabled, deckOptInStore } from '../deck/deck'
 import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
 import { applyQqOptIn, qqEnabled, qqOptInStore } from '../client/qqMode'
@@ -31,6 +32,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   // panel says out loud rather than leaving the switch looking broken.
   const [domainOn, setDomainOn] = useState(() => domainEnabled())
   const [replaceOn, setReplaceOn] = useState(() => replaceEnabled())
+  const [deckOn, setDeckOn] = useState(() => deckEnabled())
+  const [deckNote, setDeckNote] = useState<string | null>(null)
   const [replaceNote, setReplaceNote] = useState<string | null>(null)
   const [signedOn, setSignedOn] = useState(() => signedDevicesEnabled())
   const [signedNote, setSignedNote] = useState<string | null>(null)
@@ -179,6 +182,29 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             {/* Not cosmetic: App reads the answer once per mount, so a session
                 that started without it has the control unrendered. */}
             <p className="tc-settings-note">A reload is needed either way.</p>
+          </div>
+          <div className="tc-settings-optin">
+            <p className="tc-settings-note">
+              Deck is not finished: the emoji button opens a panel with tabs, and the waveboard tab (clips from a
+              video or a file) is not built yet. Turning it on here affects this browser only.
+            </p>
+            <button
+              className="tc-pill"
+              type="button"
+              onClick={() => {
+                try {
+                  if (deckOn) deckOptInStore.remove()
+                  else deckOptInStore.write('1')
+                  setDeckOn(!deckOn)
+                  setDeckNote(deckOn ? 'Off after a reload.' : 'On after a reload.')
+                } catch {
+                  setDeckNote('This browser refused to store the setting, so nothing changed.')
+                }
+              }}
+            >
+              {deckOn ? 'Turn Deck off' : 'Turn Deck on'}
+            </button>
+            {deckNote && <p className="tc-settings-note tc-tone-warn">{deckNote}</p>}
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">

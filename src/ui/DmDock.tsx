@@ -65,7 +65,7 @@ export function DmDock() {
                 the main column's bar never spoke for it. Its fixed 18px comes
                 out of the timeline above, never out of the composer. */}
             <TypingBar client={client} room={dockRoom as Room} />
-            <Composer room={dockRoom as Room} />
+            <Composer room={dockRoom as Room} dm />
           </ComposerModeProvider>
           {/* Bottom edge: drag to change the dock's height, unless locked. */}
           {/* The divider under the dock. Dragging it pushes dock and main

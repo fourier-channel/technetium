@@ -24,6 +24,8 @@ import {
 } from '../client/attachmentUpload'
 import { describeSendFailure } from '../client/sendFailure'
 import { EmojiPicker } from './EmojiPicker'
+import { DeckPanel } from '../deck/DeckPanel'
+import { deckEnabled, deckSurfaceFor } from '../deck/deck'
 import { useComposerMode, type ComposerMode } from './composerMode'
 import { eventPreview } from '../client/eventPreview'
 import { buildReplyContent } from '../client/replyContent'
@@ -73,6 +75,9 @@ type ComposerProps = {
   // When set (composer is under an expanded domain), stamp each image with the
   // domain time-to-depop so it spawns as a canvas object for that many seconds.
   domainTtd?: number
+  // The DM dock's composer says so: Deck (src/deck/) offers a DM less than a
+  // room (no stock submission). A DM is never selectedRoom, so the host says it.
+  dm?: boolean
 }
 
 // Where this person may not send a message (a read-only room,
@@ -123,7 +128,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerBody {...props} />
 }
 
-function ComposerBody({ room, threadId, domainTtd }: ComposerProps) {
+function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
   const { client } = useClient()
   // Reply/edit target, set by the message action bar (Wave 2). Without a
   // ComposerModeProvider above us this is permanently normal, which is exactly
@@ -137,6 +142,9 @@ function ComposerBody({ room, threadId, domainTtd }: ComposerProps) {
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [emojiOpen, setEmojiOpen] = useState(false)
+  // Held (src/deck/deck.ts): read once per mount, like every opt-in, so a
+  // change takes a reload and the button never changes meaning mid-session.
+  const [deckOn] = useState(deckEnabled)
   // W2.9 -- the `@` autocomplete. `mentionQuery` is null when the popup is
   // closed; `pickedMentions` maps the literal draft text back to a user id so
   // the send path can build the anchor and m.mentions.
@@ -812,9 +820,15 @@ function ComposerBody({ room, threadId, domainTtd }: ComposerProps) {
           style={{ display: 'none' }}
         />
         <div style={{ position: 'relative', flexShrink: 0 }}>
-          {emojiOpen && (
+          {emojiOpen && (deckOn ? (
+            <DeckPanel
+              surface={deckSurfaceFor({ dm, threadId })}
+              onEmoji={insertEmoji}
+              onClose={() => setEmojiOpen(false)}
+            />
+          ) : (
             <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />
-          )}
+          ))}
           <button
             type="button"
             onClick={() => setEmojiOpen((o) => !o)}

@@ -34,7 +34,7 @@ const code = (p: string) => src(p).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(
     /import \{ TypingBar \} from '\.\/TypingBar'/.test(dock))
   const body = dock.indexOf('className="tc-dmdock-body"')
   const bar = dock.indexOf('<TypingBar client={client} room={dockRoom as Room} />')
-  const composer = dock.indexOf('<Composer room={dockRoom as Room} />')
+  const composer = dock.indexOf('<Composer room={dockRoom as Room} dm />')
   check('the dock shows who is typing in ITS room', bar > 0, bar)
   check('the bar sits after the conversation and before the composer',
     body > 0 && body < bar && bar < composer, { body, bar, composer })

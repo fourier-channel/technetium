@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { FLOATING_STYLE } from './pickerBox'
 import type { EmojiPack, PackImage } from '../client/emojiPacks'
 import { AuthedImage } from './AuthedImage'
 
@@ -212,10 +213,16 @@ const ALL: Emoji[] = CATEGORIES.flatMap((c) => c.list)
 // contents are per-room and per-user rather than a static list.
 const CUSTOM_CAT = '__custom'
 
+const EMBEDDED_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+}
+
 export function EmojiPicker({
   onPick,
   onClose,
   packs,
+  embedded = false,
 }: {
   onPick: (emoji: string) => void
   onClose: () => void
@@ -225,12 +232,17 @@ export function EmojiPicker({
   // emoji there that pastes "mxc://..." as text would be worse than not
   // offering it at all. Absent = unicode only, exactly as before.
   packs?: EmojiPack[]
+  // Inside Deck (src/deck/DeckPanel.tsx), which owns the floating box, the
+  // outside click and Escape. Absent = the picker floats and closes itself,
+  // exactly as before.
+  embedded?: boolean
 }) {
   const [cat, setCat] = useState(CATEGORIES[0].key)
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (embedded) return
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
     }
@@ -243,7 +255,7 @@ export function EmojiPicker({
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('keydown', onKey)
     }
-  }, [onClose])
+  }, [onClose, embedded])
 
   const q = query.trim().toLowerCase()
   const customImages = useMemo(() => {
@@ -274,21 +286,7 @@ export function EmojiPicker({
       ref={ref}
       className="tc-emoji-picker"
       onClick={(e) => e.stopPropagation()}
-      style={{
-        position: 'absolute',
-        bottom: 'calc(100% + 8px)',
-        left: 0,
-        width: 300,
-        zIndex: 1000,
-        display: 'flex',
-        flexDirection: 'column',
-        borderRadius: 12,
-        fontFamily: 'var(--tc-ui-font, inherit)',
-        background: 'var(--cpd-color-bg-canvas-default)',
-        border: '1px solid rgba(128,128,128,0.35)',
-        boxShadow: '0 10px 34px rgba(0,0,0,0.5)',
-        overflow: 'hidden',
-      }}
+      style={embedded ? EMBEDDED_STYLE : FLOATING_STYLE}
     >
       <div style={{ padding: 8, borderBottom: '1px solid rgba(128,128,128,0.2)' }}>
         <input
