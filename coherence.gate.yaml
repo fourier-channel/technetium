@@ -18,3 +18,13 @@
 # `npm run gate` is lint + the decision-core harness + the typechecking build.
 gate: npm run gate
 suite: npm run check
+
+# What the production build reads, so the artifact lamp can tell a commit that
+# changes the bundle from one that does not (docs, checks, tools, devlog): a
+# gap made only of non-inputs reads GREEN. Checked 2026-12-06 against
+# package.json "build" (tsc -b && vite build), vite.config.ts (one plugin,
+# @vitejs/plugin-react, from the lockfile, no file reads) and deploy.sh (npm
+# run build in the source clone). .env.local also applies to production builds
+# but is untracked, so no commit range can show it changing; it is not listed.
+build:
+  inputs: [src/, public/, index.html, vite.config.ts, "tsconfig*.json", package.json, package-lock.json, .env.production, deploy.sh]
