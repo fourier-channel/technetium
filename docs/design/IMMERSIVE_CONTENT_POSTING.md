@@ -123,8 +123,9 @@ upload; a jail tag refuses it at every door whatever its votes. Video is
 tagged on sampled frames; **whether today's tagger samples video frames is
 desk-chanbooru's / fourier-spectrum's to confirm** -- if it tags only the
 first frame, a clip can hide content after it, and video stays out of
-auto-approval until frames are sampled. Audio has no tagger at all; audio
-items would need a moderator's approval (no auto-approval) until one exists.
+auto-approval until frames are sampled. Audio has no tagger at all; until one
+exists, a moderator screens voted-up audio for rule violations only, and it
+passes on its votes (screening, not curation: section 11a).
 
 **Takedown, as a mechanism.** A rights holder's or a member's report is a
 `post_flag` with a reason. A moderator's decision jails or deletes the post;
@@ -505,6 +506,12 @@ place:
   and no direct financial benefit where the project has the right and
   ability to control it. A library knowingly built on copyrighted clips,
   offered through a paid API, is exactly where that is tested.
+- **Screening, not curation.** Staff never pick which content goes up:
+  approval is by the vote threshold for every item. Where staff look at an
+  item before it is listed (audio, until a tagger reads audio), they screen
+  for rule violations only (jail, illegal, takedown), never for quality or
+  fit, and a screened item passes on its votes. This keeps staff out of the
+  selecting role the Mavrix line turns on; counsel confirms it.
 Counsel reviews the terms before the API service launches.
 
 ## 11. Later: the stock API (not built now)
@@ -562,9 +569,12 @@ Read back from the page's saved rulings and recorded here as written:
   That changes section 4 and section 5:
   - the booru needs an audio file type (it accepts none today), a player
     and a drawn-waveform thumbnail: chanbooru's work, for desk-chanbooru;
-  - no tagger reads audio, so an audio item reaches the stock library only
-    by a moderator's approval, never by votes alone, until one does. Posting
-    audio into a room is not held back by this;
+  - no tagger reads audio yet. Approval stays by the vote threshold, as for
+    every item. Until an audio tagger exists, a moderator SCREENS voted-up
+    audio for rule violations only (jail, illegal, takedown) and never
+    judges quality or fit; a screened item passes on its votes (screening,
+    not curation: see section 10, counsel). Posting audio into a room is not
+    held back by this;
   - the gate, R2 and the one-copy path are unchanged.
 - **P4, frame sampling is part of the MVP.** The tagger samples video
   frames before video ships, so video is not held out of auto-approval for
