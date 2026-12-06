@@ -278,6 +278,69 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
         of it that does cross is the person's data under INDEX-privacy:
         plaintext only in memory, for as long as the request takes, never
         logged, and the 7-day IP rule at most.
+    - **The shape of (e): server-planned, client-executed (the Developer,
+      post 292).** In his words, the server's question is "how would you
+      request this data, if you were me", even across several hops. The
+      client fetches its proof-of-play (PO) token and sends it back, so the
+      server can compute the exact request the client should send. Checked
+      against yt-dlp 2026.12.06's source:
+      - **yt-dlp runs on 41chan unmodified, except its transport.** Its
+        networking layer takes pluggable request handlers
+        (`yt_dlp/networking/common.py`). A subclass of `RequestHandler`
+        (the class name must end in `RH`) implements `_send(request)` and
+        returns a `Response`. It is registered with `register_rh` and
+        preferred with `register_preference`. `_SUPPORTED_URL_SCHEMES`
+        limits it to `https`. Our handler sends each request over one
+        connection to the person's client, which performs it from its own
+        address and returns status, headers and body. yt-dlp's own logic
+        plans every hop, so the YouTube churn stays on the server.
+      - **The PO token is one of those hops.** yt-dlp's PO-token provider
+        interface (`extractor/youtube/pot/provider.py`) is a
+        `PoTokenProvider` subclass, registered with `register_provider`,
+        implementing `_real_request_pot(request)` and returning a
+        `PoTokenResponse`. The request carries the context (gvs, player,
+        subs), the video id and the visitor data. Our provider asks the
+        client to mint the token (YouTube's attestation runs there) and
+        returns what comes back. yt-dlp also takes a token by hand
+        (`--extractor-args youtube:po_token=CLIENT.CONTEXT+TOKEN`), but
+        the provider is the per-request path.
+      - **Media bytes never pass through 41chan.** The last hop is the
+        client fetching the clip's byte range itself and dropping it
+        through the normal file path.
+      - **Still an extension or the shell:** a tab cannot read the
+        responses.
+      - **The JS challenge solver** (yt-dlp-ejs, run by a local JS
+        runtime such as deno) runs on 41chan. yt-dlp can fetch its solver
+        script at run time (`--remote-components ejs:github` or
+        `ejs:npm`). Ours is vendored and pinned instead, so nothing is
+        pulled from outside on a request.
+
+      **Hard requirement: the client is never a general proxy for the
+      server.** A compromised 41chan must not be able to aim every
+      person's client at anything from their home address (the inverse of
+      G-b3fc83). So the extension or shell itself enforces, whatever 41chan
+      asks:
+      - **Hosts:** a fixed allowlist: `www.youtube.com`, `youtube.com`,
+        `m.youtube.com`, `consent.youtube.com` (YouTube's consent
+        redirect) and `*.googlevideo.com` (the stream hosts, which come
+        from responses and are named nowhere in yt-dlp's source). Not
+        listed: `music.youtube.com` (only the music clients use it; we pin
+        a non-music client), `i.ytimg.com` (thumbnails, not needed), and
+        the hosts YouTube's attestation calls, which the client contacts
+        itself when minting and never on 41chan's behalf.
+      - **Methods:** GET and POST only (the innertube API is POST).
+      - **Redirects:** never followed off the list. A 3xx is returned to
+        41chan as a response; an off-list target is refused.
+      - **Addresses:** no private, loopback, link-local or LAN address,
+        checked after DNS resolution.
+      - **HTTPS only,** no custom ports.
+      - **Cookies:** no YouTube cookies sent unless the person opts in.
+      - **Nothing else:** no request headers from 41chan beyond a fixed
+        set.
+      41chan's handler checks the same list (defence in depth), but the
+      client's check is the one that counts.
+      Responses crossing to 41chan are the person's data: memory only,
+      never logged.
 - **The engine never writes to R2.** It streams the clip back to the client
   that asked; the client posts it as an ordinary attachment (section 3). In
   an encrypted room the client encrypts it first, so R2 holds only
@@ -425,4 +488,4 @@ it open:
 | h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
 | i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
 | j | Counsel review | before the stock API launches; the two questions in section 10 |
-| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab, refined as a split: the client fetches and mints the PO token, 41chan deciphers (section 9) |
+| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab, refined as server-planned, client-executed: yt-dlp on 41chan with its transport relayed through the client, which enforces a fixed host allowlist (section 9) |
