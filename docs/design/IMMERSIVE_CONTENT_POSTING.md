@@ -320,9 +320,14 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
         returns what comes back. yt-dlp also takes a token by hand
         (`--extractor-args youtube:po_token=CLIENT.CONTEXT+TOKEN`), but
         the provider is the per-request path.
-      - **Media bytes never pass through 41chan.** The last hop is the
-        client fetching the clip's byte range itself and dropping it
-        through the normal file path.
+      - **41chan never fetches from YouTube.** The last hop is the client
+        fetching the planned byte ranges from googlevideo itself. It then
+        POSTs those bytes to the engine's cut route (the same path as a
+        dropped file); the engine cuts on a tmpfs and returns the clip in
+        the response. So the slice's bytes DO reach 41chan, in memory and
+        on tmpfs, for that one request only, and never over the relay
+        socket, which carries small control frames (settled with
+        soundbench, protocol v1, its `docs/RELAY.md`, 2026-12-06).
       - **Still an extension or the shell:** a tab cannot read the
         responses.
       - **The JS challenge solver** (yt-dlp-ejs, run by a local JS
