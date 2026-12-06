@@ -234,6 +234,50 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
     - **Cost:** an extension or shell build for each surface that wants
       it, and upkeep whenever YouTube changes, the same churn yt-dlp lives
       with. Surfaces without one keep file drop only.
+    - **Refined: a split (the Developer, post 290).** Technetium tells
+      41chan what it wants; 41chan does the computing (signature and
+      n-parameter decipher with yt-dlp / yt-dlp-ejs, URL building) and
+      returns instructions; the client fetches from its own address.
+      Checked against yt-dlp 2026.12.06's source and its PO Token Guide
+      (read 2026-12-06), not memory:
+      - **The client still needs an extension or the shell.** The player
+        response that holds the stream data must come from the client:
+        41chan's own request for it is the one YouTube refused (P0), and a
+        tab cannot read it (the CORS measurement above).
+      - **Stream URLs follow the address that asked.** NOT confirmed from
+        yt-dlp: its source never reads an `ip=` parameter in googlevideo
+        URLs, and the guide does not state it. What yt-dlp does show is
+        the address mattering. The innertube context carries the
+        requester's address as YouTube saw it (`client.remoteHost`), and
+        yt-dlp keys every cached web PO token by that address, the source
+        address and the proxy (`pot/_builtin/webpo_cachespec.py`). So a
+        URL or token made from 41chan's request is not expected to serve
+        the person. The split keeps the player request on the client
+        anyway, so the design does not depend on this point.
+      - **What the split buys:** a thin client that fetches only the
+        player response and the final byte range. The part that breaks
+        whenever YouTube changes (decipher, n-parameter) lives on 41chan
+        and updates with a server deploy, never an extension release.
+      - **PO tokens.** The guide: most web GVS and Player tokens are bound
+        to the video id, others to the session (visitor id, or the
+        account's session id when signed in), and a missing one means 403
+        or a blocked address or account. Because yt-dlp scopes a token to
+        the address that minted it, the token is minted on the client
+        (the extension or shell runs YouTube's attestation), not on 41chan.
+        A client type the guide lists as needing no GVS token is the
+        alternative, at its own cost (the tv client's formats come
+        DRM-protected unless signed-in cookies are passed).
+      - **What crosses to 41chan.** The player JS is a static script and
+        carries nothing about the person (41chan may well fetch it itself;
+        untested). The player response does carry the person: its context
+        holds their address as YouTube saw it (`remoteHost`), their
+        visitor data, and their user agent. When they are signed in, the
+        response is made for their account (cookies travel as request
+        headers, not in the body). So the client sends 41chan only the
+        stream fields the decipher needs, with the context stripped. Any
+        of it that does cross is the person's data under INDEX-privacy:
+        plaintext only in memory, for as long as the request takes, never
+        logged, and the 7-day IP rule at most.
 - **The engine never writes to R2.** It streams the clip back to the client
   that asked; the client posts it as an ordinary attachment (section 3). In
   an encrypted room the client encrypts it first, so R2 holds only
@@ -381,4 +425,4 @@ it open:
 | h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
 | i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
 | j | Counsel review | before the stock API launches; the two questions in section 10 |
-| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab (section 9) |
+| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab, refined as a split: the client fetches and mints the PO token, 41chan deciphers (section 9) |
