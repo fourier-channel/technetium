@@ -67,16 +67,26 @@ allows an event to reference existing media; no new mxc, no new R2 object.
 The md5 key means even a re-upload by someone else collapses to the one
 object (a second sighting, not a second file).
 
-**Who may play it.** The media gate (fourier-auth) answers today from
-Synapse's database: which room the media was posted in, and whether the
-viewer is joined. Two changes are needed, both in fourier-auth (desk
-fourier-auth's to build):
-- a referencing event counts: the viewer may play the object if they are
-  joined to ANY room holding a live event that references its mxc, not only
-  the room of the first upload;
-- a stock item (an approved booru post) is readable wherever its booru post
-  is readable, by the gate's existing rule for booru media, so the library
-  can be browsed outside any room.
+**Who may play it** (amended 2026-12-06 on the gate's reading, post #323,
+and the coordinator's ruling, post #325). The media gate (fourier-auth)
+already carries what a repost needs; no gate change:
+- a reference counts only when its SENDER is the uploader, or has been
+  joined to a room the uploader posted it in (the forward rule, F-G3). "Any
+  room holding a live event that references its mxc", read literally,
+  reopens a closed leak: anyone could paste a learned mxc into a room of
+  their own;
+- a stock item (an approved booru post) opens through the booru's door for
+  readers outside the rooms (chanbooru: an approved stock post counts as
+  open outside rooms, up to the reader's rank);
+- the case left refused fails CLOSED: a non-stock clip found on a public
+  gallery, favourited, and reposted into an unrelated room stops playing
+  when the gallery grant ends. To make it last, the reposter submits it to
+  stock.
+A clip post's booru `source` stays its mxc; anything else would make the
+booru door release the file outside the rooms. The YouTube reference and
+time range go in a field of their own, never in `source`. An encrypted
+repost by someone other than the uploader is HELD for the Developer's
+ruling; nothing is built for it until then.
 Jail and flag tags refuse at every door, as now. A deleted message stops
 vouching, as now.
 
