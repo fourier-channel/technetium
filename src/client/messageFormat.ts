@@ -4,6 +4,10 @@ import { escapeHtml } from './matrixHtml'
 import { maskSpoilers, restoreSpoilers } from './composeSpoilers'
 import { maskMentions, restoreMentions, type MentionTarget } from './mentions'
 import { scrubClasses } from './codeHighlight'
+// DOMPurify's defaults + mx-reply, the receive side's own list; see
+// messageBody.ts for why it must be a superset (the option REPLACES the
+// default, not extends it).
+import { FORBID_CONTENTS } from './messageBody'
 
 // Same strict allowlist as the receive-side sanitizer (messageBody.ts). marked
 // passes raw HTML through by default, so we MUST sanitize its output before
@@ -23,16 +27,6 @@ const ALLOWED_ATTR = ['href', 'title']
 // CAN type literal HTML into the composer, and without this they could send
 // `<span class="tc-row-actions">` and style someone else's client.
 const ALLOWED_ATTR_WITH_CLASS = [...ALLOWED_ATTR, 'class']
-
-// Vendored from DOMPurify's defaults + our own; see messageBody.ts for why
-// this must be a superset (the option REPLACES the default, not extends it).
-const FORBID_CONTENTS = [
-  'annotation-xml', 'audio', 'colgroup', 'desc', 'foreignobject', 'head',
-  'iframe', 'math', 'mi', 'mn', 'mo', 'ms', 'mtext', 'noembed', 'noframes',
-  'noscript', 'plaintext', 'script', 'selectedcontent', 'style', 'svg',
-  'template', 'thead', 'title', 'video', 'xmp',
-  'mx-reply',
-]
 
 // A fenced block is the one construct that needs marked's BLOCK parser.
 const FENCE_RE = /^```|\n```/

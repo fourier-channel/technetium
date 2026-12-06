@@ -34,7 +34,9 @@ const ALLOWED_ATTR = ['href', 'title', 'alt', 'colspan', 'rowspan', 'start']
 // SCAN THIS ON ANY dompurify UPGRADE: if upstream adds a tag here, we must
 // too. checks/sanitizer.check.ts exercises the important entries so drift
 // shows up as a failure rather than as silence.
-const FORBID_CONTENTS = [
+// Shared with the send side (messageFormat.ts), which imports it: one list,
+// so the two cannot drift apart on a dompurify upgrade.
+export const FORBID_CONTENTS = [
   'annotation-xml', 'audio', 'colgroup', 'desc', 'foreignobject', 'head',
   'iframe', 'math', 'mi', 'mn', 'mo', 'ms', 'mtext', 'noembed', 'noframes',
   'noscript', 'plaintext', 'script', 'selectedcontent', 'style', 'svg',
