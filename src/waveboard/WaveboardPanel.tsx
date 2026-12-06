@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EmojiPicker } from '../ui/EmojiPicker'
+import { ClipsTab } from './ClipsTab'
 import { FLOATING_STYLE } from '../ui/pickerBox'
 import { WAVEBOARD_TAB_LABEL, waveboardTabs, type WaveboardSurface, type WaveboardTab } from './waveboard'
 
@@ -9,8 +10,8 @@ import { WAVEBOARD_TAB_LABEL, waveboardTabs, type WaveboardSurface, type Waveboa
 // the pick callback and a close callback; Waveboard never moves other elements
 // (no-forced-reflow law): it floats over the composer like the picker did.
 //
-// The Clips tab says plainly that it is not built yet (ledger D9): an
-// opted-in tester sees where it will be, never an empty box.
+// The Clips tab (ClipsTab.tsx) makes a clip from a YouTube slice through the
+// extension; posting it is the next slice (ledger D9).
 export function WaveboardPanel({
   surface,
   onEmoji,
@@ -74,12 +75,7 @@ export function WaveboardPanel({
         ))}
       </div>
       {tab === 'emoji' && <EmojiPicker embedded onPick={onEmoji} onClose={onClose} />}
-      {tab === 'clips' && (
-        <div role="tabpanel" style={{ padding: 16, fontSize: 13, lineHeight: 1.45 }}>
-          Clips are not built yet. This tab will clip sound and video from a YouTube link or a file you drop here,
-          and post the clip into this chat.
-        </div>
-      )}
+      {tab === 'clips' && <ClipsTab />}
     </div>
   )
 }

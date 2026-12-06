@@ -149,12 +149,18 @@ export async function fetchPlanned(
 }
 
 /** The cut's multipart body (RELAY.md "The cut"). */
-export function cutForm(plan: PlanFrame, streams: Map<PlanStream['role'], Blob>, kind: ClipKind): FormData {
+export function cutForm(
+  plan: PlanFrame,
+  streams: Map<PlanStream['role'], Blob>,
+  kind: ClipKind,
+  quality?: { audio_kbps: number, video_kbps: number, height: number },
+): FormData {
   const f = new FormData()
   f.set('job', plan.job)
   for (const [role, blob] of streams) f.set(role, blob, role)
   f.set('begin', String(plan.begin))
   f.set('end', String(plan.end))
   f.set('kind', kind)
+  if (quality) f.set('quality', JSON.stringify(quality))
   return f
 }

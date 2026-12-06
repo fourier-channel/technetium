@@ -185,8 +185,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">
-              Waveboard is not finished: the emoji button opens the Waveboard panel with tabs, and its Clips tab (clips
-              from a video or a file) is not built yet. Turning it on here affects this browser only.
+              Waveboard is not finished: the emoji button opens the Waveboard panel with tabs. Its Clips tab makes a clip
+              from a YouTube video with the Waveboard extension, and cannot post it yet. Turning it on here affects this
+              browser only.
             </p>
             <button
               className="tc-pill"
