@@ -23,7 +23,7 @@ live; report per finished slice.
 
 | id | ask | state |
 | --- | --- | --- |
-| D1 | The allowlist as one pure module with its check | DONE technetium `33f3e6f`: `extension/allowlist.js` decide() / decideRedirect(), `checks/clipRelayAllowlist.check.ts` (control + 3 hand mutants killed). 41chan's copy compared once it exists |
+| D1 | The allowlist as one pure module with its check | DONE technetium `33f3e6f`: `extension/allowlist.js` decide() / decideRedirect(), `checks/clipRelayAllowlist.check.ts` (control + 3 hand mutants killed). 41chan's copy is held equal mechanically: coherence hydrates `extension/relay_allowlist.json` into fourier-soundbench (fourier-coherence `f67482b`) and its gate compares (fourier-soundbench `a95c73f`, sabotage-tested), so a one-sided change fails a gate |
 | D2 | Design section 3 amended to the gate's forward rule (post #325 ruling 1) | DONE technetium `2ed79d3` |
 | D3 | The repost reference shape (#323 points 1-3, 5) | ACCEPTED by the coordinator; live proof once a clip or stand-in m.video can be posted |
 | D4 | Field for the YouTube reference and time range, never `source` | AGREED (post #344): Matrix `net.41chan.clip` = {provider, video_id, start_ms, end_ms}, integers, an id never a URL; booru table `post_clip_references`, filled by the tunnel through `tag_sources` with a "clip" key; nothing that releases media reads it. Non-mxc-source tests: chanbooru at creation, fourier-auth at the door |
@@ -34,8 +34,9 @@ live; report per finished slice.
 | D9 | The Clips tab: slice / slice begin / slice end / window; size-capped settings with a live estimate | not started; the engine is soundbench's |
 | D10 | Resonance favourites; stock browse by date or votes; submit for approval | not started; booru half is chanbooru's |
 | D11 | Encrypted reposts by a non-uploader | RULED REFUSED (post #335): no second encrypted copy; cross-room sharing of someone else's clip goes through stock. The panel says why it is refused and offers "Submit to stock" (to build with D10) |
+| D14 | Credentials for the engine's two routes | SETTLED with fourier-auth (post #366, its `0795b11`, live): the relay WebSocket is opened by the Technetium page with the session cookie and Origin (no ticket; a page with no cookie yet goes through the existing exchange); the cut is POSTed by the page with a Bearer. The extension never holds the Matrix token. 10 clips an hour counted at the cut, 20 plans an hour at the relay. Route LIVE on the gated media host (fourier-basis `a1bafef`, post #377), proven from outside: foreign or missing Origin 403, unsigned 401, signed-in cut reaches the engine, signed-in relay upgrades. The edge admits the tc and build.tc origins only, not the dev loopback, so client work against it runs from a preview |
 | D12 | The design doc moves to fourier-basis canon (P8) | not started |
-| D13 | Rename Deck -> Waveboard throughout (post #335) | DONE technetium (the rename commit): `src/waveboard/`, VITE_WAVEBOARD, opt-in key `net.41chan.waveboard_opt_in`, `checks/waveboard.check.ts`, labels, design doc; this ledger renamed from DECK_PLAN |
+| D13 | Rename Deck -> Waveboard throughout (post #335) | DONE technetium `4d535f2`, live v2026.12.06.6: `src/waveboard/`, VITE_WAVEBOARD, opt-in key `net.41chan.waveboard_opt_in`, `checks/waveboard.check.ts`, labels, design doc; this ledger renamed from DECK_PLAN |
 
 ## Readings chosen
 
