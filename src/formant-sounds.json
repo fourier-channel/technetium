@@ -1,0 +1,13 @@
+{
+  "actions": {
+    "list.unfold": null,
+    "member.arrive": "builtin",
+    "mention.arrive": "builtin",
+    "message.arrive": "builtin",
+    "panel.close": null,
+    "panel.open": null
+  },
+  "format": "fourier-formant-sounds",
+  "sounds": {},
+  "version": 1
+}

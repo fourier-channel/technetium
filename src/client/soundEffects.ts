@@ -1,6 +1,5 @@
 import { soundBus } from './notificationChime'
-import { playPatch } from './patchVoice'
-import { slotPatch } from './soundSlots'
+import { playAction } from './formantSounds'
 import type { StaticBurst, UnfoldCue } from '../ui/soundCues'
 
 // ---------------------------------------------------------------------------
@@ -15,8 +14,6 @@ import type { StaticBurst, UnfoldCue } from '../ui/soundCues'
 export interface SoundHandle {
   stop(): void
 }
-
-const SILENT: SoundHandle = { stop() {} }
 
 // Volume 0..100 -> the share of the slider the static plays at, well below
 // the chime.
@@ -38,26 +35,25 @@ function noise(c: AudioContext, seconds: number, cracklesPerS: number): AudioBuf
   return buf
 }
 
-// The room list's unfold has no built-in sound (Developer, 2026-12-05:
-// "Promote Technetium with the unfold silent for now."); the servo and the
-// Swish/Tick/Felt trial are gone. The hook stays: NavTree asks for the
-// unfold's sound when the user brings the list back with the sound gate open,
-// and it plays the unfold slot's patch (client/soundSlots.ts) as the first row
-// arrives -- the one the sound picker has chosen on a dev or preview host, or
-// the one shipped in client/shippedSounds.ts. With neither, it is silent.
+// The room list's unfold plays formant's "list.unfold" as the first row
+// arrives (client/formantSounds.ts). It has no built-in sound (Developer,
+// 2026-12-05: "Promote Technetium with the unfold silent for now."; the
+// servo and the Swish/Tick/Felt trial are gone), so silence and "builtin"
+// both play nothing.
 export function playUnfoldSound(plan: UnfoldCue, volume: number): SoundHandle {
-  const patch = slotPatch('unfold')
-  return patch === null ? SILENT : playPatch(patch, volume, plan.clanksMs[0] ?? 0, 'room list sound')
+  const h = playAction('list.unfold', volume, plan.clanksMs[0] ?? 0)
+  return { stop: h.stop }
 }
 
 // Radio static: band-passed noise with crackles, opening and closing quickly.
 export function playStaticBurst(plan: StaticBurst, volume: number): void {
-  // The user list slot's patch, when one is chosen or shipped, in place of it.
-  const patch = slotPatch('user-list')
-  if (patch !== null) {
-    playPatch(patch, volume, plan.atMs, 'user list sound')
-    return
-  }
+  // formant's "member.arrive"; the static below is its "builtin".
+  void playAction('member.arrive', volume, plan.atMs).reason.then((r) => {
+    if (r === 'builtin') builtinStatic(plan, volume)
+  })
+}
+
+function builtinStatic(plan: StaticBurst, volume: number): void {
   const lengthS = plan.lengthMs / 1000
   void soundBus(volume, (plan.atMs + plan.lengthMs) / 1000 + 0.1, 'user list sound').then((got) => {
     if (!got) return

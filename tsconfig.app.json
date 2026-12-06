@@ -26,8 +26,9 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  // src/vendor holds other repos' modules byte for byte, each typed by a
-  // .d.ts beside it; their own repos check them, not this one.
+  // src/vendor and src/formant-sounds.js are other repos' modules, delivered
+  // byte for byte and typed by a .d.ts beside each; their own repos check
+  // them, not this one.
   "include": ["src"],
-  "exclude": ["src/vendor/**/*.js"]
+  "exclude": ["src/vendor/**/*.js", "src/formant-sounds.js"]
 }

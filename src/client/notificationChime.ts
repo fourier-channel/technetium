@@ -1,5 +1,4 @@
-import { playPatch } from './patchVoice'
-import { slotPatch } from './soundSlots'
+import { playAction } from './formantSounds'
 import type { ChimeKind } from './notificationChimeDecision'
 import { reportIgnored } from './report'
 
@@ -83,13 +82,9 @@ export async function primeChime(): Promise<boolean> {
 // volume 0..100, the slider's own scale.
 export async function playChime(kind: ChimeKind, volume: number): Promise<void> {
   if (!(volume > 0)) return
-  // The chime slot's patch (client/soundSlots.ts), when one is chosen or
-  // shipped, in place of the notes: one sound for every kind.
-  const patch = slotPatch('chime')
-  if (patch !== null) {
-    playPatch(patch, volume, 0, SCOPE)
-    return
-  }
+  // formant's "mention.arrive" or "message.arrive"; the notes below are its
+  // "builtin" (client/formantSounds.ts).
+  if ((await playAction(kind === 'highlight' ? 'mention.arrive' : 'message.arrive', volume, 0).reason) !== 'builtin') return
   try {
     if (!ctx || !(await running(ctx))) {
       throw new Error('the browser allows no sound in this tab until it is clicked; later chimes will play')

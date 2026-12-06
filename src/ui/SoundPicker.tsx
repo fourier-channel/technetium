@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { primeChime } from '../client/notificationChime'
-import { playPatch } from '../client/patchVoice'
+import { playAction, setPreviewManifest } from '../client/formantSounds'
 import { reportIgnored } from '../client/report'
-import { setSlotOverride, SOUND_SLOTS, type SoundSlot } from '../client/soundSlots'
-import { patchAsCode, readPatch, shipRefusal, type PatchRead } from '../client/soundPatch'
+import { SOUND_SLOTS, type SoundSlot } from '../client/soundSlots'
+import { licenceRefusal, manifestText, provenanceRefusal, SOUND_RE, withAssignment, withSound } from '../formant-sounds.js'
+import shipped from '../formant-sounds.json'
+import * as engine from '../vendor/soundbench/engine.js'
 import { useRoomListSettings } from './roomListSettings'
 
 // The sound picker's panel (Developer, 2026-12-05; opened by
-// ui/SoundPickerHost.tsx, dev and preview hosts only). For one slot: load
-// fourier-soundbench patch files, cycle and audition them, mark two as A and
-// B and flip between them, pin favourites, and copy the chosen one out as a
-// line for client/shippedSounds.ts.
+// ui/SoundPickerHost.tsx, dev and preview hosts only). For one slot and one of
+// its formant actions: load fourier-soundbench patch files, cycle and
+// audition them, mark two as A and B and flip between them, pin favourites,
+// and copy out the whole new sounds.json for fourier-formant.
 //
-// While the panel is open, the patch under the cursor IS the slot's sound: the
-// element's real interaction plays it, through its own gate. Closing the panel
-// gives the slot back to what ships -- nothing chosen here outlives the panel.
+// The patch under the cursor is added to the delivered manifest under a sound
+// name and assigned to the action, through formant's own withSound and
+// withAssignment (so formant's refusals -- the engine's schema, audio licence,
+// a missing provenance.method -- are the picker's). While the panel is open
+// that manifest IS the page's (client/formantSounds.ts setPreviewManifest):
+// the element's real interaction plays it, through its own gate. Closing the
+// panel gives the page back the delivered manifest.
+//
+// Copy-out is formant's manifestText of that manifest: the whole file, to go
+// over fourier-formant's canon sounds.json, never over src/formant-sounds.json
+// (a hydrated copy).
 //
 // Pins are kept per browser (localStorage), deliberately not in account data:
 // the picker exists only on a dev or preview host, so a setting that followed
@@ -22,22 +32,45 @@ import { useRoomListSettings } from './roomListSettings'
 
 const PINS_KEY = 'net.41chan.sound_picker_pins'
 
+interface Seed { license: string }
 interface Entry {
   id: string
   from: string
-  text: string
-  read: PatchRead
+  patch: Record<string, unknown> | null
+  errors: string[]
+  name: string
+  method: string | null
+  seeds: Seed[]
+  audio: string | null
 }
 
+const str = (v: unknown, dflt: string): string => (typeof v === 'string' ? v : dflt)
+
 function entryOf(from: string, text: string): Entry {
-  let read: PatchRead
+  let json: unknown = null
+  let errors: string[]
   try {
-    read = readPatch(JSON.parse(text))
+    json = JSON.parse(text)
+    errors = engine.validatePatch(json)
   } catch (err) {
-    read = { ok: false, errors: [`not JSON: ${err instanceof Error ? err.message : String(err)}`] }
+    errors = [`not JSON: ${err instanceof Error ? err.message : String(err)}`]
   }
-  // The text is the identity: one patch, one entry, pinned or loaded.
-  return { id: text, from, text, read }
+  const patch = errors.length === 0 ? (json as Record<string, unknown>) : null
+  const pv = (patch?.provenance ?? {}) as Record<string, unknown>
+  const seeds = (Array.isArray(pv.seeds) ? pv.seeds : []).map((s: Record<string, unknown>) => ({ license: str(s.license, 'unknown') }))
+  return {
+    id: text, from, patch, errors,
+    name: str(patch?.name, from),
+    method: typeof pv.method === 'string' ? pv.method : null,
+    seeds,
+    audio: typeof pv.audio === 'string' ? pv.audio : null,
+  }
+}
+
+// A sound name formant admits, from the patch's own name.
+function soundNameFor(name: string): string {
+  const s = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '')
+  return SOUND_RE.test(s) ? s.slice(0, 40) : 'sound_001'
 }
 
 function loadPins(): string[] {
@@ -64,10 +97,13 @@ const btn: CSSProperties = { fontSize: 11, height: 22, padding: '0 8px' }
 
 export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClose: () => void }) {
   const { soundVolume } = useRoomListSettings()
+  const info = SOUND_SLOTS[slot]
+  const [action, setAction] = useState(info.actions[0])
   const [pins, setPins] = useState<string[]>(loadPins)
   const [loaded, setLoaded] = useState<Entry[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [ab, setAb] = useState<{ a: string | null; b: string | null }>({ a: null, b: null })
+  const [names, setNames] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
   const [copied, setCopied] = useState('')
 
@@ -76,59 +112,74 @@ export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClos
     const seen = new Set<string>()
     const out: Entry[] = []
     for (const e of [...pins.map((t) => entryOf('pinned', t)), ...loaded]) {
-      if (seen.has(e.text)) continue
-      seen.add(e.text)
+      if (seen.has(e.id)) continue
+      seen.add(e.id)
       out.push(e)
     }
     return out
   }, [pins, loaded])
-  const playable = entries.filter((e) => e.read.ok)
+  const playable = entries.filter((e) => e.patch)
   const current = entries.find((e) => e.id === cursor) ?? null
-  const active = current?.read.ok ? current.read.patch : null
+  const soundName = current ? (names[current.id] ?? soundNameFor(current.name)) : ''
 
-  // The patch under the cursor is the slot's sound while the panel is open.
+  // The delivered manifest with the cursor's patch assigned to the action,
+  // through formant's own writers; or why formant refuses it.
+  const built = useMemo((): { manifest: unknown; refusal: string | null } => {
+    if (!current?.patch) return { manifest: null, refusal: null }
+    try {
+      return { manifest: withAssignment(withSound(shipped, soundName, current.patch, engine), action, soundName, engine), refusal: null }
+    } catch (err) {
+      return { manifest: null, refusal: err instanceof Error ? err.message : String(err) }
+    }
+  }, [current, soundName, action])
+
+  // While the panel is open, that manifest is the page's.
   useEffect(() => {
-    setSlotOverride((s) => (s === slot ? active : null))
-    return () => setSlotOverride(null)
-  }, [slot, active])
+    setPreviewManifest(built.manifest)
+    return () => setPreviewManifest(null)
+  }, [built.manifest])
 
-  const audition = (e: Entry | null) => {
-    if (!e?.read.ok) return
-    const patch = e.read.patch
+  const audition = () => {
     void primeChime().then((ok) => {
       if (!ok) setNote('The browser has not allowed sound in this tab yet.')
       else if (!(soundVolume > 0)) setNote('The volume slider is at 0.')
       else {
         setNote('')
-        playPatch(patch, soundVolume, 0, 'sound picker')
+        void playAction(action, soundVolume, 0).reason.then((r) => {
+          if (r !== 'sound') setNote(`"${action}" played nothing (${r}).`)
+        })
       }
     })
   }
+  // A new cursor takes effect on the next render; audition after it.
+  useEffect(() => {
+    if (!cursor || !built.manifest) return
+    const t = setTimeout(audition, 0)
+    return () => clearTimeout(t)
+    // Audition on a change of patch only, not of volume or note.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursor, built.manifest])
+
   const step = (by: number) => {
     if (playable.length === 0) return
     const i = playable.findIndex((e) => e.id === cursor)
-    const next = playable[(i + by + playable.length) % playable.length]
-    setCursor(next.id)
-    audition(next)
+    setCursor(playable[(i + by + playable.length) % playable.length].id)
   }
   const flip = () => {
     const to = cursor === ab.a ? ab.b : ab.a
-    const e = entries.find((x) => x.id === to)
-    if (!e) return
-    setCursor(e.id)
-    audition(e)
+    if (to && entries.some((x) => x.id === to)) setCursor(to)
   }
   const togglePin = (e: Entry) => {
-    const next = pins.includes(e.text) ? pins.filter((t) => t !== e.text) : [...pins, e.text]
+    const next = pins.includes(e.id) ? pins.filter((t) => t !== e.id) : [...pins, e.id]
     if (savePins(next)) setPins(next)
     else setNote('This browser refused to keep the pin.')
   }
   const copyOut = () => {
-    if (!current?.read.ok) return
-    const text = patchAsCode(slot, current.read)
+    if (!built.manifest) return
+    const text = manifestText(built.manifest)
     setCopied(text)
     navigator.clipboard.writeText(text).then(
-      () => setNote('Copied. Paste it over the slot\'s null line in src/client/shippedSounds.ts.'),
+      () => setNote('Copied: the whole sounds.json. It goes over fourier-formant\'s sounds.json (canon), then hydrate.'),
       (err: unknown) => {
         reportIgnored('sound picker: copy', err)
         setNote('The clipboard refused; select the text below and copy it.')
@@ -139,19 +190,17 @@ export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClos
     if (!files) return
     void Promise.all([...files].map((f) => f.text().then((t) => entryOf(f.name, t)))).then((got) => {
       setLoaded((prev) => [...prev, ...got])
-      const first = got.find((g) => g.read.ok)
+      const first = got.find((g) => g.patch)
       if (first) setCursor(first.id)
     })
   }
 
-  const refusal = current ? shipRefusal(current.read) : null
-  const info = SOUND_SLOTS[slot]
   return (
     <div
       role="dialog"
       aria-label="Sound picker"
       style={{
-        position: 'fixed', right: 16, bottom: 16, zIndex: 2000, width: 360, maxHeight: '70dvh', overflowY: 'auto',
+        position: 'fixed', right: 16, bottom: 16, zIndex: 2000, width: 380, maxHeight: '70dvh', overflowY: 'auto',
         background: 'var(--cpd-color-bg-canvas-default)', color: 'var(--cpd-color-text-primary)',
         border: '1px solid var(--cpd-color-border-interactive-secondary)', borderRadius: 8, padding: 10,
         boxShadow: '0 6px 24px rgba(0,0,0,0.35)', fontSize: 12, fontFamily: 'var(--tc-ui-font)',
@@ -159,9 +208,15 @@ export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClos
     >
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
         <strong style={{ flex: 1 }}>Sound: {info.label}</strong>
-        <button type="button" className="tc-pill" style={btn} onClick={onClose} title="Close; the slot plays what ships again">Close</button>
+        <button type="button" className="tc-pill" style={btn} onClick={onClose} title="Close; the page plays the delivered sounds again">Close</button>
       </div>
-      <div style={{ color: 'var(--cpd-color-text-secondary)', margin: '2px 0 8px' }}>Plays {info.plays}. While this is open, the patch marked here plays there.</div>
+      <div style={{ color: 'var(--cpd-color-text-secondary)', margin: '2px 0 6px' }}>Plays {info.plays}. While this is open, the patch marked here plays there.</div>
+      <label style={{ display: 'block', marginBottom: 6 }}>
+        Action{' '}
+        <select aria-label="Action" value={action} onChange={(e) => setAction(e.target.value)}>
+          {info.actions.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+      </label>
       <label style={{ display: 'block', marginBottom: 8 }}>
         Load patches{' '}
         <input type="file" accept=".json,application/json" multiple aria-label="Load patch files" onChange={(e) => onFiles(e.target.files)} />
@@ -169,9 +224,9 @@ export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClos
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
         <button type="button" className="tc-pill" style={btn} onClick={() => step(-1)} disabled={playable.length === 0}>Prev</button>
         <button type="button" className="tc-pill" style={btn} onClick={() => step(1)} disabled={playable.length === 0}>Next</button>
-        <button type="button" className="tc-pill" style={btn} onClick={() => audition(current)} disabled={!active}>Play</button>
+        <button type="button" className="tc-pill" style={btn} onClick={audition} disabled={!built.manifest}>Play</button>
         <button type="button" className="tc-pill" style={btn} onClick={flip} disabled={!ab.a || !ab.b} title="Switch between the patches marked A and B">A/B</button>
-        <button type="button" className="tc-pill" style={btn} onClick={() => setCursor(null)} disabled={!cursor} title="Play what ships while the panel stays open">None</button>
+        <button type="button" className="tc-pill" style={btn} onClick={() => setCursor(null)} disabled={!cursor} title="Play the delivered sounds while the panel stays open">None</button>
       </div>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Patches">
         {entries.map((e) => (
@@ -183,41 +238,42 @@ export default function SoundPicker({ slot, onClose }: { slot: SoundSlot; onClos
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
               <button
                 type="button"
-                style={{ all: 'unset', flex: 1, cursor: e.read.ok ? 'pointer' : 'default', fontWeight: e.id === cursor ? 600 : 400 }}
-                onClick={() => {
-                  if (!e.read.ok) return
-                  setCursor(e.id)
-                  audition(e)
-                }}
+                style={{ all: 'unset', flex: 1, cursor: e.patch ? 'pointer' : 'default', fontWeight: e.id === cursor ? 600 : 400 }}
+                onClick={() => e.patch && setCursor(e.id)}
               >
-                {e.read.ok ? e.read.info.name : e.from}
+                {e.name}
                 {ab.a === e.id && ' [A]'}
                 {ab.b === e.id && ' [B]'}
               </button>
-              {e.read.ok && (
+              {e.patch && (
                 <>
                   <button type="button" className="tc-pill" style={btn} onClick={() => setAb((x) => ({ ...x, a: e.id }))}>A</button>
                   <button type="button" className="tc-pill" style={btn} onClick={() => setAb((x) => ({ ...x, b: e.id }))}>B</button>
                 </>
               )}
-              <button type="button" className={pins.includes(e.text) ? 'tc-pill tc-pill-on' : 'tc-pill'} style={btn} onClick={() => togglePin(e)} aria-pressed={pins.includes(e.text)}>Pin</button>
+              <button type="button" className={pins.includes(e.id) ? 'tc-pill tc-pill-on' : 'tc-pill'} style={btn} onClick={() => togglePin(e)} aria-pressed={pins.includes(e.id)}>Pin</button>
             </div>
             <div style={{ color: 'var(--cpd-color-text-secondary)', fontSize: 11 }}>
-              {e.read.ok
-                ? <>Licence: {e.read.info.seeds.length ? e.read.info.seeds.map((s) => s.license).join(', ') : 'no seeds'}{e.read.info.audio !== null && <> | carries audio: {e.read.info.audio}</>}{e.read.info.method && <> | {e.read.info.method}</>} | {e.from}</>
-                : <>Refused: {e.read.errors.slice(0, 3).join('; ')}</>}
+              {e.patch
+                ? <>Licence: {e.seeds.length ? e.seeds.map((s) => s.license).join(', ') : 'no seeds'}{e.audio !== null && <> | carries audio: {e.audio}</>} | {e.method ?? 'no method'} | {e.from}{(licenceRefusal(e.patch) ?? provenanceRefusal(e.patch)) && <> | cannot ship: {licenceRefusal(e.patch) ?? provenanceRefusal(e.patch)}</>}</>
+                : <>Refused: {e.errors.slice(0, 3).join('; ')}</>}
             </div>
           </li>
         ))}
       </ul>
-      {current?.read.ok && (
+      {current?.patch && (
         <div style={{ marginTop: 8 }}>
-          <button type="button" className="tc-pill" style={btn} onClick={copyOut} disabled={refusal !== null} title={refusal ?? 'Copy this patch out as a line for src/client/shippedSounds.ts'}>Copy out</button>
-          {refusal && <div role="alert" style={{ color: 'var(--cpd-color-text-critical-primary)', marginTop: 4 }}>Cannot ship: {refusal}</div>}
+          <label style={{ display: 'block', marginBottom: 4 }}>
+            Sound name{' '}
+            <input aria-label="Sound name" value={soundName} onChange={(ev) => setNames((n) => ({ ...n, [current.id]: ev.target.value }))} style={{ width: 140 }} />
+            {' '}as {action}
+          </label>
+          <button type="button" className="tc-pill" style={btn} onClick={copyOut} disabled={!built.manifest} title={built.refusal ?? 'Copy out the whole new sounds.json for fourier-formant'}>Copy out</button>
+          {built.refusal && <div role="alert" style={{ color: 'var(--cpd-color-text-critical-primary)', marginTop: 4 }}>formant refuses it: {built.refusal}</div>}
         </div>
       )}
       {note && <div role="status" style={{ marginTop: 6 }}>{note}</div>}
-      {copied && <textarea readOnly aria-label="Copied patch" value={copied} style={{ width: '100%', height: 120, marginTop: 6, fontFamily: 'monospace', fontSize: 10 }} />}
+      {copied && <textarea readOnly aria-label="Copied sounds.json" value={copied} style={{ width: '100%', height: 140, marginTop: 6, fontFamily: 'monospace', fontSize: 10 }} />}
     </div>
   )
 }
