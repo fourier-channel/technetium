@@ -365,7 +365,8 @@ once it's robust I can submit for certification with whoever."
     after toggling `xpinstall.signatures.required`.
   - A temporary add-on (about:debugging) "stays installed until you remove
     it or restart Firefox."
-  - **Testers use the unlisted, Mozilla-signed build.** It installs in
+  - **RULED (the Developer, 2026-12-06, post 296): testers use unlisted
+    AMO signing.** The unlisted, Mozilla-signed build It installs in
     release Firefox and survives a restart, and it needs no change to
     their browser's security settings. Temporary add-ons are for
     development only.
@@ -537,13 +538,25 @@ Read back from the page's saved rulings and recorded here as written:
   whole concept. An easily selectable and deselectable icon on the media
   thumbnails themselves, waveform-based: an inactive circle with a simple
   wave; clicking fills the icon orange and the wave becomes visibly excited
-  as it resonates. (The vote threshold in row c stays open.)
+  as it resonates.
 - **d, limits are settings, capped by size, not length.** The options are
   setting states on the panel. The panel shows the estimated file size at
   the current settings and refuses outright anything too large to upload.
   Lowering quality to increase length is valid up to a threshold. Far past
   that threshold, a second threshold makes it valid again, as a deliberate
   low-quality rendering.
+- **Where his text covers only part of a row, the proposal stands for the
+  rest** (the Developer, post 296): row c's vote threshold is accepted as
+  proposed (10 distinct eligible voters net; Voice+, older than the
+  submission, not jailed; bursts held). Row d's rate limit stands (10 clips
+  per person per hour). Row b's package name is NOT settled: the proposal
+  offered three names, not one, so it stays open.
+- **Rows with no save on record are not accepted.** The page as first
+  published did not record a blank Save: it returned early, showed
+  "Saved" and wrote nothing (fixed 2026-12-06; a blank Save now records
+  "accepted" and shows ACCEPTED, distinct from OPEN). So a, e, f, g, j,
+  P0-P3 and P5-P9 have no save on record and stay open until saved again,
+  whatever was clicked before the fix.
 - **P4, frame sampling is part of the MVP.** The tagger samples video
   frames before video ships, so video is not held out of auto-approval for
   lack of it.
