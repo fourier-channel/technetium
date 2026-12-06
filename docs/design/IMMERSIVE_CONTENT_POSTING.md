@@ -1,4 +1,9 @@
-# Immersive Content Posting (ICP) -- design
+# Deck -- design
+
+> The package is **Deck** (the Developer, 2026-12-06, post 313). It was
+> introduced as "Immersive Content Posting" (ICP), the grouping it still
+> names; the **waveboard** is its clip panel. The file keeps its first name
+> so links to it hold.
 
 > Status: DESIGN ONLY, 2026-12-06. Nothing here is built until the Developer
 > rules on the open points (section 12). Commissioned by the coordinator, forum
@@ -8,10 +13,10 @@
 
 ## 1. What it is
 
-ICP is the Technetium package for everything a person posts that is not typed
+Deck is the Technetium package for everything a person posts that is not typed
 text: custom emoji made on the fly, stickers, interactions, drawn faces, GIFs,
 and a new **clip panel** (working name "waveboard", open point b). Today these
-are separate rows and separate pickers. ICP groups them behind one panel with
+are separate rows and separate pickers. Deck groups them behind one panel with
 one host contract, so any surface can carry it.
 
 The clip panel, in the Developer's words: slide the panel open in a chat, type
@@ -24,28 +29,28 @@ approved automatically, and anyone can ask for approval directly.
 
 ## 2. A drop-in, not a view
 
-ICP is one module set (`src/icp/`, proposed) with one host contract. A surface
+Deck is one module set (`src/deck/`, proposed) with one host contract. A surface
 hosts it by rendering the panel and handing it four things:
 
-| the host gives | what ICP does with it |
+| the host gives | what Deck does with it |
 |---|---|
 | the room (or DM) it posts into | posts there, through the room's own send path |
 | where the panel opens from | a layout panel (`ui/space.ts`, `useReveal.ts`) on the room view, an `AnchoredPopup` on the composer, the dock's own slot for a DM |
 | what the surface allows | e.g. a DM forbids stock submission (DM media is out of the catalogue by ruling) |
-| a close callback | the host owns its layout; ICP never moves other elements (no-forced-reflow law) |
+| a close callback | the host owns its layout; Deck never moves other elements (no-forced-reflow law) |
 
 The surfaces it lands on first: the room composer, the DM dock, the thread
 panel. The existing pieces move under it unchanged and keep their own
 modules: `client/emojiPacks.ts` (emoji and sticker packs),
 `client/interactionCatalog.ts` + `useChatInteractions.ts` (interactions),
-`client/faces.ts` (faces, with a drawn face as an mxc where one exists). ICP is the tabbed shell and the clip
+`client/faces.ts` (faces, with a drawn face as an mxc where one exists). Deck is the tabbed shell and the clip
 pipeline; it reimplements none of them (D-tc01).
 
 ## 3. One copy: how a post points at the one object
 
 Today's rule (`docs/SITE_DESIGN.md`): an image is one stripped object in R2,
 keyed by md5; the MXC URI is the link between Matrix and the booru; the
-original the homeserver received is discarded. ICP follows it exactly.
+original the homeserver received is discarded. Deck follows it exactly.
 
 **Making a clip rides the upload path that exists.** The engine cuts and
 encodes the clip and hands the bytes to the person's client, which sends it
@@ -582,14 +587,15 @@ Read back from the page's saved rulings and recorded here as written:
   tags out); its caller is `fourier-tunnel`, which sends it the stripped
   bytes. Whether frames are cut by the caller or inside spectrum is those
   two desks' call.
-- **Still open: b's package name.** His text names the panel and its
-  terms; the package proposal offered three names (Stage, Deck, Immersive
-  Content Posting), so there is nothing to accept by default.
+- **b's package name, RULED 2026-12-06 (post 313): "Deck".** The waveboard
+  is Deck's clip panel; "Immersive Content Posting" stays the grouping it
+  was introduced as.
 
 ## 12. Open points for the Developer
 
-Status 2026-12-06: every row below is closed (section 11a) except the
-package name in b. The table keeps the proposals as they were put.
+Status 2026-12-06: every row below is closed (section 11a); b's package
+name is Deck. The table keeps the proposals as they were put. Building
+waits on the Developer's word.
 
 | # | question | proposal |
 |---|---|---|
