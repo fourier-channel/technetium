@@ -15,6 +15,14 @@ const PAGE_ORIGINS = ['https://tc.41chan.net', 'https://build.tc.41chan.net', 'h
 // redirectFor(): the request is cancelled at the headers, so fetch rejects.
 const redirects = new Map()
 
+// The Origin the engine asked for, keyed by URL. Origin is a header no script
+// may set: Firefox sends this extension's own moz-extension origin instead,
+// and YouTube's player API answers that with its bot page (live run,
+// 2026-12-06). onBeforeSendHeaders puts back the one the engine named, which
+// allowlist.js already admitted, or drops Origin when it named none -- only on
+// this extension's own requests.
+const origins = new Map()
+
 function ours(details) {
   return typeof details.originUrl === 'string' && details.originUrl.startsWith(SELF)
 }
@@ -48,6 +56,25 @@ browser.webRequest.onHeadersReceived.addListener(
   ['blocking', 'responseHeaders'],
 )
 
+browser.webRequest.onBeforeSendHeaders.addListener(
+  (details) => {
+    if (!ours(details)) return {}
+    const want = origins.get(details.url)
+    origins.delete(details.url)
+    const headers = (details.requestHeaders || []).filter((h) => h.name.toLowerCase() !== 'origin')
+    if (want) headers.push({ name: 'Origin', value: want })
+    return { requestHeaders: headers }
+  },
+  { urls: ['https://*.youtube.com/*', 'https://youtube.com/*', 'https://*.googlevideo.com/*'] },
+  ['blocking', 'requestHeaders'],
+)
+
+function wantedOrigin(headers) {
+  if (!headers) return null
+  for (const [k, v] of Object.entries(headers)) if (k.toLowerCase() === 'origin') return String(v)
+  return null
+}
+
 async function resolve(host) {
   const r = await browser.dns.resolve(host)
   return r.addresses
@@ -57,7 +84,13 @@ function deps() {
   return {
     cookieOptIn: false, // no opt-in UI yet: cookies never go
     resolve,
-    fetch: (url, init) => { redirects.delete(url); return fetch(url, { ...init, cache: 'no-store' }) },
+    fetch: (url, init) => {
+      redirects.delete(url)
+      const o = wantedOrigin(init && init.headers)
+      if (o) origins.set(url, o)
+      else origins.delete(url)
+      return fetch(url, { ...init, cache: 'no-store' })
+    },
     redirectFor: (url) => { const r = redirects.get(url); redirects.delete(url); return r || null },
   }
 }

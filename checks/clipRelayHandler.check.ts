@@ -143,6 +143,13 @@ console.log('7. the manifest asks for exactly the allowlist, and the page origin
   check('content script runs exactly on the page origins background trusts', JSON.stringify([...origins].sort()) === JSON.stringify([...matches].sort()), { origins, matches })
   check('background routes every req through handleReq', /msg\.op === 'req'\) return handleReq\(/.test(bg))
   check('no cookies until an opt-in exists', /cookieOptIn: false/.test(bg))
+  // Firefox sends the extension's own moz-extension origin in place of the
+  // engine's, and YouTube's player API answers that with its bot page (live
+  // run 2026-12-06). The header is put back only on this extension's own
+  // requests, only to what the engine named, and dropped when it named none.
+  const osh = /onBeforeSendHeaders\.addListener\(([\s\S]*?)\['blocking', 'requestHeaders'\]/.exec(bg)?.[1] ?? ''
+  check('Origin restored on own requests only', /if \(!ours\(details\)\) return \{\}/.test(osh) && /toLowerCase\(\) !== 'origin'/.test(osh) && /if \(want\) headers\.push\(\{ name: 'Origin', value: want \}\)/.test(osh))
+  check('the restored Origin is the one the engine sent', /const o = wantedOrigin\(init && init\.headers\)/.test(bg) && /origins\.set\(url, o\)/.test(bg))
 }
 
 if (failures) { console.log(`${failures} FAILED`); process.exit(1) }
