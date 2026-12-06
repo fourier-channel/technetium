@@ -444,6 +444,84 @@ once it's robust I can submit for certification with whoever."
   own-recording, cc0). Whether the library admits only own-recording and
   cc0 items is ruled before the library is built.
 
+## 9a. Local post-processing (WAVEBOARD_POSTPROCESS)
+
+Taken from fourier-soundbench `715eae4`, `docs/WAVEBOARD_POSTPROCESS.md`,
+which is CANON for everything here: the stages and their models, the
+licenses (read at source 2026-12-06), where models go, the measured cost on
+the RTX 3090 (section 7 there, empty until measured) and the tests. This
+section keeps only what bears on the client and the extension. Status:
+spec; nothing built.
+
+Optional stages that clean and remaster a clip's sound, and upscale and
+sharpen its picture. They run on the person's own machine, on their GPU,
+with models they downloaded themselves. A stage appears only when its model
+is present and its hash verifies. The pipeline never runs on 41chan and
+never downloads anything.
+
+It is post-processing. The clip engine, the relay and the cut are untouched:
+the input is a finished clip (or a dropped file) and the output is a new
+file the person then posts as usual.
+
+It runs in fourier-soundbench's local app (Flask on 127.0.0.1), as a new
+`postprocess/` module with its own routes. It runs as a job queue of one:
+one stage at a time, one model in VRAM at a time.
+
+Waveboard reaches it through the extension, using native messaging plus a
+loopback endpoint:
+
+1. The page asks the Waveboard extension (the messaging it already has).
+2. The extension's native-messaging host, a small launcher installed with
+   the local app, starts the app if needed. It returns the app's loopback
+   port and a token minted for this browser session.
+3. The extension sends the clip and the stage choices to
+   `http://127.0.0.1:<port>/api/post/...` with that token, and hands the
+   result back to the page.
+
+Why both channels:
+
+- **Native messaging alone** caps a message from the host at 1 MB in
+  Firefox. Clips are larger, so bytes cannot ride it.
+- **Loopback alone** would let any website probe the endpoint. Browsers also
+  increasingly gate a public page's requests to local addresses (local
+  network access prompts). The extension's own request, made under its host
+  permission for `http://127.0.0.1/*`, is the path that is not gated.
+- **Native messaging is the trust step.** Only an extension listed in the
+  host manifest's `allowed_extensions` can start the host and get the
+  token. The loopback endpoint refuses every request without that token.
+
+Firefox's local-network gating changes between releases, so the build
+verifies this path on Tc's Firefox before relying on it.
+
+On the extension side, agreed with desk-technetium on 2026-12-06:
+
+- `nativeMessaging` and `http://127.0.0.1/*` are `optional_permissions`.
+  The extension requests them only when the person turns local
+  post-processing on, so a person without the local app never grants them.
+- The loopback POST lives in its own extension module, which no relay frame
+  can reach. technetium adds a check proving a relay `req` never reaches
+  loopback; `allowlist.js` already refuses http and non-public addresses.
+- Loopback stays out of `relay_allowlist.json` and out of the equality gate
+  (D-tc01) with the engine's copy. The relay allowlist is YouTube only.
+
+
+Stages, in order, each optional and offered only when its model is present
+and verified (full table and licenses in the canon file):
+
+- **Audio:** separate, denoise / enhance, restore lossy, extend bandwidth,
+  loudness (ffmpeg `loudnorm`, no model, always available).
+- **Video:** upscale, sharpen (ffmpeg `cas`, no model, always available),
+  face restore (optional), interpolate (optional).
+
+**Preview.** A frame, or 1 to 2 s, runs through exactly the path of the full
+run, so what the person approves is what they get; each stage's measured
+cost is shown before the full run.
+
+**What this means for technetium.** A new extension module for the loopback
+POST, behind the two optional permissions above, a version bump and an
+unlisted re-sign (D7). The check proving a relay `req` never reaches
+loopback lands with that module.
+
 ## 10. Content terms
 
 **The Developer's stated position (2026-12-06, forum post 277).** Submitters
