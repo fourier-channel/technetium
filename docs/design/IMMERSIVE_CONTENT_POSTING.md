@@ -205,6 +205,35 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
     and YouTube sees the Developer's home address;
   - (d) untested and cheap: the same probe over 41chan's IPv6 address, or
     with another player client. One more probe, on his yes.
+  - (e) the person's own client fetches from YouTube, from their own
+    address (the Developer's question, post 288). 41chan never contacts
+    YouTube. What decides it:
+    - **Not from a browser tab** (Technetium, on Firefox). Measured
+      2026-12-06 from vesper with `Origin: https://tc.41chan.net`: the
+      player API's CORS preflight (`youtubei/v1/player`) answered 403, and
+      the watch page answered 200. Neither sent an
+      `Access-Control-Allow-Origin` header, so a page on our origin cannot
+      read either. The stream URLs (googlevideo) also need YouTube's player
+      JavaScript deciphered and a PO token. That is yt-dlp's work, as its
+      own documentation describes, and it does not run in a page.
+      googlevideo was not probed: no stream URL can be had without that
+      work.
+    - **Where it can work:** a client not bound by CORS. That means a
+      browser extension with host permission for youtube.com and
+      googlevideo.com (an extension's own requests are exempt from CORS
+      once host permission is granted), or the desktop shell. It fetches
+      only the clip's byte range (audio only, or a low video format), then
+      uploads it through the normal file-drop path.
+    - **Who can read what:** YouTube sees the person's own address, and
+      their Google account if they are signed in. We hold no credential.
+      Under no-telemetry and the egress-consent rule (the GIF provider's
+      precedent), the person gets a clear notice before their client
+      contacts YouTube: a new entry in the egress register
+      (`client/egressConsent.ts`), and the C3 prompt before the first
+      fetch.
+    - **Cost:** an extension or shell build for each surface that wants
+      it, and upkeep whenever YouTube changes, the same churn yt-dlp lives
+      with. Surfaces without one keep file drop only.
 - **The engine never writes to R2.** It streams the clip back to the client
   that asked; the client posts it as an ordinary attachment (section 3). In
   an encrypted room the client encrypts it first, so R2 holds only
@@ -352,4 +381,4 @@ it open:
 | h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
 | i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
 | j | Counsel review | before the stock API launches; the two questions in section 10 |
-| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin (section 9) |
+| k | YouTube source route | (d) first: one more probe over IPv6 or another player client, on your yes; if that fails, choose among (a) account cookie, (b) PO-token provider, (c) residential fetch via devwin, (e) the person's own client through an extension or the desktop shell, never a browser tab (section 9) |
