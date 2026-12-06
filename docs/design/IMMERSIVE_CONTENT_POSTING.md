@@ -1,7 +1,7 @@
 # Immersive Content Posting (ICP) -- design
 
 > Status: DESIGN ONLY, 2026-12-06. Nothing here is built until the Developer
-> rules on the open points (section 10). Commissioned by the coordinator, forum
+> rules on the open points (section 12). Commissioned by the coordinator, forum
 > post #273. Canon's design docs live in fourier-basis `docs/design/`; this file
 > was asked for in technetium and moves to canon (and is hydrated back) once
 > ruled.
@@ -223,7 +223,111 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
   own-recording, cc0). Whether the library admits only own-recording and
   cc0 items is ruled before the library is built.
 
-## 10. Open points for the Developer
+## 10. Content terms
+
+**The Developer's stated position (2026-12-06, forum post 277).** Submitters
+are told their content may be republished on other sites. They agree nothing
+illegal is posted. Uploads become the project's, as with other media. Much
+of the library will be copyrighted material he considers fair use (satire,
+freely published content). The submitter claims only their portrayal, and
+the project inherits that. No privacy or retained ownership is promised for
+submitted content.
+
+**His ruling on the shape (2026-12-06, post 278):** "Terms should be
+adjusted to fit the law, and specific where the law requires us to be
+specific." So the terms keep his intent wherever the law allows, and say:
+
+**A licence, not a transfer (point h, ruled).** A copyright transfer needs
+a writing signed by the owner (17 U.S.C. 204(a)); a click-through is not
+relied on for that. The submitter instead grants a non-exclusive,
+worldwide, royalty-free, perpetual, irrevocable, sublicensable and
+transferable licence to host, store, reproduce, adapt (cut, transcode,
+caption), publicly perform and display, distribute and republish the
+submission, including through the stock API and on other sites. That is
+everything "becomes the project's" was for, short of ownership. A signed
+transfer, if one is actually obtained, replaces it.
+- The licence reaches only what the submitter holds: their own portrayal,
+  selection and edit. For the underlying work, the project relies on fair
+  use (17 U.S.C. 107), not on the licence.
+- Republishing on other sites is disclosed in the terms, before submission.
+- The submitter warrants they have the rights, or a good-faith fair-use
+  basis, and that nothing they post is illegal.
+- No privacy is promised for submitted content: it is public once
+  approved. Who submitted it, their votes and their favourites stay the
+  person's data (section 6): erased on request, scrubbed from backups, IPs
+  7 days at most.
+
+**DMCA safe harbour, written out (point i, ruled).** 17 U.S.C. 512(c)
+protects a host of user-submitted material only if all of this is in
+place:
+- **Designated agent.** Register an agent with the U.S. Copyright Office's
+  online DMCA Designated Agent Directory (a fee per designation), renew the
+  registration every three years or it lapses, and publish the same agent's
+  name, address, phone and email on the site.
+- **Notice.** A notice counts when it has, in writing: a physical or
+  electronic signature of a person authorised to act for the owner; the
+  copyrighted work claimed infringed; the material claimed infringing, with
+  enough to locate it (the post or message link); the complainant's contact
+  details; a statement of good-faith belief that the use is not authorised
+  by the owner, its agent or the law; and a statement that the notice is
+  accurate and, under penalty of perjury, that the complainant is
+  authorised (512(c)(3)(A)).
+- **Takedown.** On a valid notice: disable access expeditiously (the flag
+  path in section 5: jail or delete the one object, every referencing
+  message goes dead within the gate's cache window), and promptly tell the
+  submitter.
+- **Counter-notice.** The submitter may answer, in writing: a signature;
+  the material removed and where it was; a statement under penalty of
+  perjury of good-faith belief that it was removed by mistake or
+  misidentification; and their name, address and phone, consent to the
+  jurisdiction of the federal district court for their address (or, outside
+  the U.S., any district where the service may be found), and agreement to
+  accept service from the complainant (512(g)(3)). The project sends a copy
+  to the complainant, says the material returns in 10 business days, and
+  restores it no sooner than 10 and no later than 14 business days after
+  the counter-notice, unless the complainant first reports filing a court
+  action (512(g)(2)).
+- **Repeat infringers.** Adopt, reasonably implement and tell users about a
+  policy that terminates repeat infringers' accounts in appropriate
+  circumstances (512(i)(1)(A)). Proposed: an upheld notice is a strike; one
+  withdrawn or reversed by an unanswered counter-notice is not; three strikes
+  in twelve months ends the account's submitting and voting rights, and
+  moderators may end sooner for flagrant cases. Strikes are kept as long as
+  they count, then erased.
+- **Misrepresentation** in a notice or counter-notice is actionable
+  (512(f)); the terms say so.
+
+**For counsel (point j).** Two things the mechanics cannot settle:
+- Approval by moderators or by votes may matter to whether an item is
+  "stored at the direction of a user" (Mavrix v. LiveJournal, 9th Cir.
+  2017, on moderator-screened posts). The vote design should be reviewed
+  with that in mind.
+- 512(c) also requires no actual or red-flag knowledge of infringement,
+  and no direct financial benefit where the project has the right and
+  ability to control it. A library knowingly built on copyrighted clips,
+  offered through a paid API, is exactly where that is tested.
+Counsel reviews the terms before the API service launches.
+
+## 11. Later: the stock API (not built now)
+
+A separate, standalone service: API access to the stock index and its files
+that other sites can use (the Giphy shape). Not built now; the design keeps
+it open:
+- **The index is the booru's.** A stock search is a booru search
+  (`tags=stock`, ordered by date or score). An API service is a new reader
+  of that index, not a copy of it.
+- **The files are the one R2 object.** R2 keys are content md5s, stable
+  forever, so an API needs no migration and no second copy. Its reads go
+  through the gate as a new answer (an API-key `gate=` value, in
+  fourier-auth), so jail and takedown reach API consumers exactly as they
+  reach the site.
+- **What each item carries for consumers:** its licence basis
+  (own-recording, cc0, or fair use claimed), so a consumer can filter, and
+  only tags in the public bucket (the tag sidecar rule; never `tag_string`).
+- **Cost:** egress stays free; API traffic adds R2 Class B reads only where
+  Cloudflare's cache misses.
+
+## 12. Open points for the Developer
 
 | # | question | proposal |
 |---|---|---|
@@ -233,4 +337,7 @@ move plan, by desk-soundbench, is `ICP-clip-engine-plan.md` (handed over
 | d | Clip limits | video 15 s at 720p 30 fps, audio 30 s; 8 MB cap; 10 clips per person per hour (the engine's ceilings are 60 s, 720p, under 50 MiB) |
 | e | Video and audio at launch, or one first | video first (the booru, gate and tagger carry it today); audio when the booru has an audio type and a moderator queue for it |
 | f | The clip request's route | a request/response HTTP path on the existing gated host, served by the tunnel, behind `gate=clip`; no existing route returns bytes to the asker |
-| g | What the stock library may hold | only own-recording and cc0 items in the library; any clip may still be posted into a room as the person's own act |
+| g | What the stock library may hold | the Developer's stated position (section 10) admits copyrighted material he considers fair use; the earlier proposal (own-recording and cc0 only) is withdrawn unless he prefers it |
+| h | Licence or ownership transfer | RULED 2026-12-06: a broad licence (section 10), not a transfer, unless a signed transfer is obtained |
+| i | DMCA safe-harbour mechanics | RULED 2026-12-06: agent, notice, counter-notice and repeat-infringer policy written out (section 10) |
+| j | Counsel review | before the stock API launches; the two questions in section 10 |
