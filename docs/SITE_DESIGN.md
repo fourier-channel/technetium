@@ -610,12 +610,12 @@ links. Then it travels back through Cloudflare's edge to the person viewing.
   sent something and when, and roughly how large it was. Matrix cannot hide
   that.
 
-**What is designed.** Every room end-to-end encrypted, not only direct
-messages: the picture and the words, from the sender's device to the members'
-devices, with no tags written into the room.
+**What is designed.** Written down in full in the end-to-end encryption
+design, a draft of which nothing past its first phase is built:
 
-**What is proposed.**
-
+- Every room end-to-end encrypted, not only direct messages: the picture and
+  the words, from the sender's device to the members' devices, with no tags
+  written into the room.
 - Every object in R2 is ciphertext, under a key made for that one picture,
   which Cloudflare never holds.
 - A key service on our own hardware runs intake in memory, so the readable
