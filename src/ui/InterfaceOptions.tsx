@@ -1,6 +1,7 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { useInterfacePrefs } from '../client/interfaceStore'
 import { useTickerKept } from './tickerKept'
+import { useTagPillBorder } from './tagPillBorder'
 import {
   DEFAULT_PREFS,
   SPACING_DEFAULT,
@@ -31,6 +32,8 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
   // Its own account data, not one of these prefs, so the reset below leaves
   // it alone: it is the same choice as the ticker's own Keep open / Close.
   const [tickerKept, setTickerKept] = useTickerKept(client)
+  // Its own account data too (tagPillEcho.ts), for the same reason.
+  const [tagBorder, setTagBorder] = useTagPillBorder(client)
   const bubbles = prefs.mode === 'bubbles'
   const atDefaults = samePrefs(prefs, DEFAULT_PREFS)
   const nav = phoneNav(prefs)
@@ -189,6 +192,22 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
           <span>
             Keep the ticker open
             <span className="tc-settings-note"> -- otherwise it opens above the chat box when there is news, crosses a few times, and closes.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="tc-io-tags">
+        <legend className="tc-settings-head">Tags</legend>
+        <label className="tc-io-check">
+          <input
+            id="tc-io-tag-border"
+            type="checkbox"
+            checked={tagBorder}
+            onChange={(e) => setTagBorder(e.target.checked)}
+          />
+          <span>
+            Tag borders
+            <span className="tc-settings-note"> -- an edge around every tag. Off, tags are soft tiles.</span>
           </span>
         </label>
       </fieldset>

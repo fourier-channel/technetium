@@ -58,8 +58,8 @@
   min-width: 100%;
   /* A FIXED height, the same whether it is empty (reserved before the set
      arrives), holds pills, or holds only the control -- so nothing that
-     arrives in it can change the row. */
-  height: 1.3rem;
+     arrives in it can change the row. 1.375rem is the 22px tile. */
+  height: 1.375rem;
   margin-top: 4px;
   line-height: 1.2;
   /* What does not fit under a narrow picture is cut at the picture's edge
@@ -147,7 +147,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 5px;
+  gap: 4px;
 }
 /* Who made it and who is in it, set off from the rest as its own shelf. */
 .mtags-shelf {
@@ -225,15 +225,20 @@
 .mod-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  /* "Tags are still far too large" (operator, 2026-09-20). About a fifth
-     smaller than Modulation's 0.82rem / 0.22rem 0.7rem: a chat log is denser
-     than a post page and the pills sit beside a 320px picture, not under a
-     full-width one. */
-  padding: 0.12rem 0.5rem;
-  border-radius: var(--mod-pill-radius, 999px);
-  font-size: 0.72rem;
-  line-height: 1.2;
+  gap: 5px;
+  /* THE TILE (Developer, 2026-12-06; mockups fourier-basis
+     docs/design/mockups/tag-pills-*.png): 22px tall, 4px corners, 13px bold,
+     6px from the outer edge to the text. The edge is ALWAYS 1px and only its
+     colour is the setting (tagPillEcho.ts): soft tiles by default, the
+     outline when the person turns borders on. So turning it on or off moves
+     nothing, and the 6px is the 1px edge plus 5px inside it. */
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
   text-decoration: none;
   border: 1px solid transparent;
   white-space: nowrap;
@@ -288,6 +293,16 @@
   outline: 2px solid var(--mod-tag-general-fg);
   outline-offset: 1px;
 }
+/* COMPACT OUTLINE: borders on (tagPillEcho.ts, set on the root by
+   TagPillBorderVar). The category's own edge at 30% -- on a general tag that
+   is the warm amber of the mockup -- and 3px corners. :where() keeps this at
+   one class of weight, so every hover rule below still brightens the edge. */
+:where(:root[data-tc-tag-border='on']) .mod-pill { border-radius: 3px; }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-artist { border-color: color-mix(in srgb, var(--mod-tag-artist-fg) 30%, transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-copyright { border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) 30%, transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-character { border-color: color-mix(in srgb, var(--mod-tag-character-fg) 30%, transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-general { border-color: color-mix(in srgb, var(--mod-tag-general-fg) 30%, transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-meta { border-color: color-mix(in srgb, var(--mod-tag-meta-fg) 30%, transparent); }
 .mod-pill-dot {
   width: 6px;
   height: 6px;
@@ -300,7 +315,6 @@
 }
 
 .mod-pill--cat-artist {
-  border-color: color-mix(in srgb, var(--mod-tag-artist-fg) 30%, transparent);
   background: color-mix(in srgb, var(--mod-tag-artist-fg) 12%, var(--mod-surface));
 }
 .mod-pill--cat-artist:hover,
@@ -310,7 +324,6 @@
   border-color: color-mix(in srgb, var(--mod-tag-artist-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-copyright {
-  border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) 30%, transparent);
   background: color-mix(in srgb, var(--mod-tag-copyright-fg) 12%, var(--mod-surface));
 }
 .mod-pill--cat-copyright:hover,
@@ -320,7 +333,6 @@
   border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-character {
-  border-color: color-mix(in srgb, var(--mod-tag-character-fg) 30%, transparent);
   background: color-mix(in srgb, var(--mod-tag-character-fg) 12%, var(--mod-surface));
 }
 .mod-pill--cat-character:hover,
@@ -330,11 +342,9 @@
   border-color: color-mix(in srgb, var(--mod-tag-character-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-general {
-  border-color: color-mix(in srgb, var(--mod-tag-general-fg) 30%, transparent);
   background: color-mix(in srgb, var(--mod-tag-general-fg) 12%, var(--mod-surface));
 }
 .mod-pill--cat-meta {
-  border-color: color-mix(in srgb, var(--mod-tag-meta-fg) 30%, transparent);
   background: color-mix(in srgb, var(--mod-tag-meta-fg) 12%, var(--mod-surface));
 }
 

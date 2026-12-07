@@ -74,6 +74,7 @@ import { AvatarDisc } from './ui/AvatarDisc'
 import { AuthedImage } from './ui/AuthedImage'
 import { BootScreen } from './onboarding/BootScreen'
 import { InterfaceVars } from './ui/InterfaceVars'
+import { TagPillBorderVar } from './ui/tagPillBorder'
 
 // Thin shell: render purely by client lifecycle status. All auth/client logic
 // lives in ClientProvider; App reflects the current phase and, when ready,
@@ -397,6 +398,7 @@ function App() {
     <LightboxProvider>
     <RoomListSettingsProvider>
     {client && <InterfaceVars client={client} />}
+    {client && <TagPillBorderVar client={client} />}
     <RetiredOptOutNotice />
     <NotificationChime
       client={client}

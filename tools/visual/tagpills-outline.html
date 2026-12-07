@@ -1,0 +1,73 @@
+<!doctype html><html><head>
+<!--#head-->
+<link rel="stylesheet" href="../../src/mediatags.css">
+<style>
+  /* Harness only: the tag pill redesign (Developer, 2026-12-06), compact outline (borders on).
+     Markup copied from MediaTags.tsx TagPill; the hover pill is forced with
+     .is-hover-shot copying :hover. Proves what the stylesheet does with this
+     markup; the React tree and a live homeserver are not exercised. */
+  *, *::before, *::after { animation-delay: 0s !important; animation-duration: 0s !important; }
+  .panel { width: 730px; margin: 16px; padding: 16px; background: var(--mod-surface); }
+  .cap { font: 600 11px var(--tc-ui-font); opacity: .6; padding-bottom: 8px; color: #ddd; }
+</style>
+<script>document.documentElement.dataset.tcTagBorder = "on"</script>
+</head><body><div id="root">
+  <div class="panel">
+    <div class="cap">compact outline -- general, character, artist, copyright, meta; lamps hydra, spectrum, manual, both, unlit</div>
+    <div class="mtags-flow">
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">accessory</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">alternative fashion</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">bare shoulders</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">blush</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">bow</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">clothing</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">crown</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">day</span></a>
+      <a class="mod-pill mod-pill--cat-character"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">detached sleeves</span></a>
+      <a class="mod-pill mod-pill--cat-artist"><i class="mod-pill-dot"></i><span class="mod-pill-name">dialogue</span></a>
+      <a class="mod-pill mod-pill--cat-copyright"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">dress</span></a>
+      <a class="mod-pill mod-pill--cat-meta"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">english text</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">frilled dress</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">frills</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">gradient hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">grey hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">hair accessory</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">hair ribbon</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">hand on hip</span></a>
+      <a class="mod-pill mod-pill--cat-character"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">headgear</span></a>
+      <a class="mod-pill mod-pill--cat-artist"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">highres</span></a>
+      <a class="mod-pill mod-pill--cat-copyright"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">human</span></a>
+      <a class="mod-pill mod-pill--cat-meta"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">long hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">long sleeves</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">looking at viewer</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">multicolored hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">open mouth</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">outdoors</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">pink dress</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">pink hair</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">ponytail</span></a>
+      <a class="mod-pill mod-pill--cat-character"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">purple bow</span></a>
+      <a class="mod-pill mod-pill--cat-artist"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">red eyes</span></a>
+      <a class="mod-pill mod-pill--cat-copyright"><i class="mod-pill-dot"></i><span class="mod-pill-name">ribbon</span></a>
+      <a class="mod-pill mod-pill--cat-meta"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">sky</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">sleeveless</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">smile</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">solo</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot"></i><span class="mod-pill-name">standing</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">text</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--spectrum"></i><span class="mod-pill-name">tiara</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">twintails</span></a>
+      <a class="mod-pill mod-pill--cat-general"><i class="mod-pill-dot mod-pill-dot--both"></i><span class="mod-pill-name">two side up</span></a>
+      <a class="mod-pill mod-pill--cat-character"><i class="mod-pill-dot"></i><span class="mod-pill-name">very long hair</span></a>
+      <a class="mod-pill mod-pill--cat-artist"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">young</span></a>
+    </div>
+  </div>
+  <div class="mtags-stack" style="width:320px;margin:16px">
+    <div class="mtags-bubble">
+      <a class="mod-pill mod-pill--cat-artist"><i class="mod-pill-dot mod-pill-dot--manual"></i><span class="mod-pill-name">an artist</span></a>
+      <a class="mod-pill mod-pill--cat-character"><i class="mod-pill-dot mod-pill-dot--hydra"></i><span class="mod-pill-name">a character</span></a>
+      <button type="button" class="mtags-expose"><span class="mtags-expose-label">expose tags</span><span class="mtags-expose-n">(44)</span></button>
+    </div>
+  </div>
+</div></body></html>
