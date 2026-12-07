@@ -58,7 +58,8 @@
   min-width: 100%;
   /* A FIXED height, the same whether it is empty (reserved before the set
      arrives), holds pills, or holds only the control -- so nothing that
-     arrives in it can change the row. 1.375rem is the 22px tile. */
+     arrives in it can change the row. 1.375rem is canon's 22px tile
+     (--mod-tag-tile-h); checks/tagPills.check.ts compares the two. */
   height: 1.375rem;
   margin-top: 4px;
   line-height: 1.2;
@@ -147,7 +148,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--mod-tag-tile-gap);
 }
 /* Who made it and who is in it, set off from the rest as its own shelf. */
 .mtags-shelf {
@@ -226,21 +227,20 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  /* THE TILE (Developer, 2026-12-06; mockups fourier-basis
-     docs/design/mockups/tag-pills-*.png): 22px tall, 4px corners, 13px bold,
-     6px from the outer edge to the text. The edge is ALWAYS 1px and only its
-     colour is the setting (tagPillEcho.ts): soft tiles by default, the
-     outline when the person turns borders on. So turning it on or off moves
-     nothing, and the 6px is the 1px edge plus 5px inside it. */
+  /* THE TILE (Developer, 2026-12-06): canon's --mod-tag-tile-* tokens
+     (formant tokens.css), the one source the booru's pills read too. The
+     edge is always there and only its colour is the setting
+     (tagPillEcho.ts): soft tiles by default, the outline when the person
+     turns borders on, so turning it on or off moves nothing. */
   box-sizing: border-box;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 20px;
+  height: var(--mod-tag-tile-h);
+  padding: 0 var(--mod-tag-tile-pad-x);
+  border-radius: var(--mod-tag-tile-radius);
+  font-size: var(--mod-tag-tile-font-size);
+  font-weight: var(--mod-tag-tile-font-weight);
+  line-height: calc(var(--mod-tag-tile-h) - 2 * var(--mod-tag-tile-edge));
   text-decoration: none;
-  border: 1px solid transparent;
+  border: var(--mod-tag-tile-edge) solid transparent;
   white-space: nowrap;
   background: var(--mod-surface-2);
   /* WHITE TEXT, always. The category and provenance colours paint the
@@ -294,15 +294,15 @@
   outline-offset: 1px;
 }
 /* COMPACT OUTLINE: borders on (tagPillEcho.ts, set on the root by
-   TagPillBorderVar). The category's own edge at 30% -- on a general tag that
-   is the warm amber of the mockup -- and 3px corners. :where() keeps this at
+   TagPillBorderVar). The category's own edge -- on a general tag the warm
+   amber of the mockup -- and the outline's tighter corners. :where() keeps this at
    one class of weight, so every hover rule below still brightens the edge. */
-:where(:root[data-tc-tag-border='on']) .mod-pill { border-radius: 3px; }
-:where(:root[data-tc-tag-border='on']) .mod-pill--cat-artist { border-color: color-mix(in srgb, var(--mod-tag-artist-fg) 30%, transparent); }
-:where(:root[data-tc-tag-border='on']) .mod-pill--cat-copyright { border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) 30%, transparent); }
-:where(:root[data-tc-tag-border='on']) .mod-pill--cat-character { border-color: color-mix(in srgb, var(--mod-tag-character-fg) 30%, transparent); }
-:where(:root[data-tc-tag-border='on']) .mod-pill--cat-general { border-color: color-mix(in srgb, var(--mod-tag-general-fg) 30%, transparent); }
-:where(:root[data-tc-tag-border='on']) .mod-pill--cat-meta { border-color: color-mix(in srgb, var(--mod-tag-meta-fg) 30%, transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill { border-radius: var(--mod-tag-tile-radius-outline); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-artist { border-color: color-mix(in srgb, var(--mod-tag-artist-fg) var(--mod-tag-tile-edge-mix), transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-copyright { border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) var(--mod-tag-tile-edge-mix), transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-character { border-color: color-mix(in srgb, var(--mod-tag-character-fg) var(--mod-tag-tile-edge-mix), transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-general { border-color: color-mix(in srgb, var(--mod-tag-general-fg) var(--mod-tag-tile-edge-mix), transparent); }
+:where(:root[data-tc-tag-border='on']) .mod-pill--cat-meta { border-color: color-mix(in srgb, var(--mod-tag-meta-fg) var(--mod-tag-tile-edge-mix), transparent); }
 .mod-pill-dot {
   width: 6px;
   height: 6px;
@@ -315,37 +315,37 @@
 }
 
 .mod-pill--cat-artist {
-  background: color-mix(in srgb, var(--mod-tag-artist-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-artist-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
 }
 .mod-pill--cat-artist:hover,
 .mod-pill--cat-artist:focus-visible {
   color: var(--mod-tag-artist-fg);
-  background: color-mix(in srgb, var(--mod-tag-artist-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-artist-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
   border-color: color-mix(in srgb, var(--mod-tag-artist-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-copyright {
-  background: color-mix(in srgb, var(--mod-tag-copyright-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-copyright-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
 }
 .mod-pill--cat-copyright:hover,
 .mod-pill--cat-copyright:focus-visible {
   color: var(--mod-tag-copyright-fg);
-  background: color-mix(in srgb, var(--mod-tag-copyright-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-copyright-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
   border-color: color-mix(in srgb, var(--mod-tag-copyright-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-character {
-  background: color-mix(in srgb, var(--mod-tag-character-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-character-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
 }
 .mod-pill--cat-character:hover,
 .mod-pill--cat-character:focus-visible {
   color: var(--mod-tag-character-fg);
-  background: color-mix(in srgb, var(--mod-tag-character-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-character-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
   border-color: color-mix(in srgb, var(--mod-tag-character-fg) var(--mod-raise-edge), transparent);
 }
 .mod-pill--cat-general {
-  background: color-mix(in srgb, var(--mod-tag-general-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-general-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
 }
 .mod-pill--cat-meta {
-  background: color-mix(in srgb, var(--mod-tag-meta-fg) 12%, var(--mod-surface));
+  background: color-mix(in srgb, var(--mod-tag-meta-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
 }
 
 /* --- hype: the shared behaviour, worn ------------------------------------- */
