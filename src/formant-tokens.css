@@ -440,6 +440,34 @@
   --mod-radius-sm:      6px;
   --mod-pill-radius:    999px;
 
+  /* --- tag tile --------------------------------------------------------- */
+  /* THE TAG PILL AS A TILE (Developer, 2026-12-06; mockups fourier-basis
+   * docs/design/mockups/tag-pills-soft-tiles.png and
+   * tag-pills-compact-outline.png). One source for every surface that draws
+   * a tag: Technetium's chat and the booru's Modulation views.
+   *
+   * Two looks, chosen per person as a view setting: SOFT TILES (the default,
+   * no visible edge) and COMPACT OUTLINE (the edge drawn, tighter corners).
+   * The edge is ALWAYS --mod-tag-tile-edge wide and the setting changes only
+   * its colour and the corner radius, so switching looks moves no tag. The
+   * 6px from the tile's outer edge to its text is the edge plus
+   * --mod-tag-tile-pad-x.
+   *
+   * Colour is not here: the fill is the tag's category colour at
+   * --mod-tag-tile-fill-mix over --mod-surface, and the outline's edge the
+   * same colour at --mod-tag-tile-edge-mix (on a general tag, the mockup's
+   * warm amber). The lamp dot leads the text and is unchanged; see LAMPS. */
+  --mod-tag-tile-h:             22px;
+  --mod-tag-tile-edge:          1px;
+  --mod-tag-tile-pad-x:         5px;
+  --mod-tag-tile-radius:        4px;
+  --mod-tag-tile-radius-outline: 3px;
+  --mod-tag-tile-font-size:     13px;
+  --mod-tag-tile-font-weight:   700;
+  --mod-tag-tile-gap:           4px;
+  --mod-tag-tile-fill-mix:      12%;
+  --mod-tag-tile-edge-mix:      30%;
+
   /* --- measure ---------------------------------------------------------- */
   --mod-gap:            1rem;
   --mod-col:            1080px;
