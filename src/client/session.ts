@@ -10,7 +10,7 @@ import { reportIgnored } from './report'
 // web Matrix client (an XSS bug could read them). Acceptable for this dev client;
 // revisit before opening to untrusted users.
 
-const SESSION_KEY = 'matrix-client:session'
+export const SESSION_KEY = 'matrix-client:session'
 
 export interface StoredSession {
   homeserverUrl: string

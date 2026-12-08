@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { fetchEncryptedMediaSrc, fetchMediaSrc } from '../client/media'
 import { formatClipLength, type ClipView } from '../waveboard/clipPost'
+import { isZeroOn, useZero, ZERO_NOT_AVAILABLE } from '../client/zeroState'
 
 // A sound or video message in the timeline (m.audio / m.video, a Waveboard
 // clip or anyone's). Nothing is fetched until the reader presses play: a
@@ -22,6 +23,11 @@ export function ClipPlayer({ view, roomId, compact = false }: { view: ClipView, 
   const [st, setSt] = useState<State>({ state: 'idle' })
   const revokeRef = useRef<(() => void) | null>(null)
   useEffect(() => () => { revokeRef.current?.() }, [])
+  // Zero mode: a media element can spill to a temp file in Firefox whatever
+  // the headers say, so sound and video fetch nothing and say so (Developer,
+  // 2026-12-08; audio like video, #831).
+  const zero = useZero()
+  const zeroOn = zero.phase === 'on' || zero.phase === 'leaving'
 
   const what = view.kind === 'audio' ? 'Sound clip' : 'Video clip'
   const length = view.durationMs !== null ? `, ${formatClipLength(view.durationMs)}` : ''
@@ -30,7 +36,7 @@ export function ClipPlayer({ view, roomId, compact = false }: { view: ClipView, 
     : ''
 
   const load = async () => {
-    if (!client) return
+    if (!client || isZeroOn()) return
     setSt({ state: 'loading' })
     try {
       const got = view.file
@@ -51,6 +57,9 @@ export function ClipPlayer({ view, roomId, compact = false }: { view: ClipView, 
     }
   }
 
+  if (zeroOn) {
+    return <span className="tc-clip tc-clip--zero" style={{ fontSize: 12, opacity: 0.8 }}>{what}{length}: {ZERO_NOT_AVAILABLE}</span>
+  }
   if (st.state === 'ready') {
     return view.kind === 'audio'
       ? <audio className="tc-clip-player" controls autoPlay src={st.src} style={{ width: compact ? 240 : 320, maxWidth: '100%' }} />

@@ -1,3 +1,4 @@
+import type { ExitChoice } from './zero'
 import { createContext, useContext } from 'react'
 import type { MatrixClient } from 'matrix-js-sdk'
 import type { CryptoIdentityFacts, IdentityAction } from './cryptoIdentity'
@@ -58,6 +59,10 @@ export interface ClientContextValue {
   dismissSignOut: () => void
   // "Use it here": take this device from the tab that has it.
   takeOverDevice: () => void
+  // Zero mode (zero.ts): copy into memory and rebuild the client on it; and
+  // leave it, writing per the choice, then reload onto disk.
+  enterZero: () => Promise<void>
+  leaveZero: (choice: ExitChoice) => Promise<void>
 }
 
 export const ClientContext = createContext<ClientContextValue | null>(null)

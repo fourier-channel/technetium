@@ -1,3 +1,4 @@
+import { useZero, ZERO_NOT_AVAILABLE } from '../client/zeroState'
 import { useEffect, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { ensureBooruSession } from '../client/booruSession'
@@ -44,7 +45,7 @@ function progressText(p: JobProgress): string {
   return 'Cutting the clip…'
 }
 
-export function ClipsTab({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> } = {}) {
+function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> } = {}) {
   const { client } = useClient()
   const [hasExt, setHasExt] = useState<boolean | null>(null)
   const [link, setLink] = useState('')
@@ -226,4 +227,14 @@ export function ClipsTab({ onPost }: { onPost?: (clip: MadeClip) => Promise<void
       )}
     </div>
   )
+}
+
+// Zero mode: making a clip plays it back in a media element, which can spill
+// to disk; the tab says so and does nothing (client/zeroState.ts).
+export function ClipsTab(props: { onPost?: (clip: MadeClip) => Promise<void> } = {}) {
+  const zero = useZero()
+  if (zero.phase === 'on' || zero.phase === 'leaving') {
+    return <p className="tc-wb-note" style={{ padding: 12 }}>Clips: {ZERO_NOT_AVAILABLE} in Zero mode.</p>
+  }
+  return <ClipsTabBody {...props} />
 }

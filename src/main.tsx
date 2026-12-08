@@ -34,16 +34,23 @@ import { ClientProvider } from './client/ClientContext'
 import { CryptoArrivalHost } from './onboarding/CryptoArrivalHost'
 import { SpaceProvider } from './ui/SpaceProvider'
 import { handleStepUpCallback } from './client/adminStepUp'
+import { bootWantsZero, bootZero } from './client/zeroBoot'
 
 // The administrator step-up's pop-up lands here with its code: it hands the
 // code to the window that asked and closes, and starts no app (adminStepUp.ts).
-if (!handleStepUpCallback()) createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ClientProvider>
-      <SpaceProvider>
-        <App />
-      </SpaceProvider>
-      <CryptoArrivalHost />
-    </ClientProvider>
-  </StrictMode>,
-)
+// Zero mode starts here, before anything opens storage (client/zeroBoot.ts).
+if (!handleStepUpCallback()) {
+  const host = document.getElementById('root')!
+  const render = () => createRoot(host).render(
+    <StrictMode>
+      <ClientProvider>
+        <SpaceProvider>
+          <App />
+        </SpaceProvider>
+        <CryptoArrivalHost />
+      </ClientProvider>
+    </StrictMode>,
+  )
+  if (bootWantsZero()) void bootZero(host, render)
+  else render()
+}

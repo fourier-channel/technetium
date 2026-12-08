@@ -1,3 +1,4 @@
+import { isZeroOn } from '../client/zeroState'
 import type { QqDirHandle, QqFileHandle } from './folderStore'
 import { isHidden } from './qqGrid'
 
@@ -222,7 +223,8 @@ export class ListingKeeper {
     }
     let mayWrite = false
     try { mayWrite = (await this.root.queryPermission({ mode: 'readwrite' })) === 'granted' } catch { /* not granted */ }
-    if (mayWrite) {
+    // Zero mode writes nothing to this device, the user's folder included.
+    if (mayWrite && !isZeroOn()) {
       let w
       try {
         const dir = await this.root.getDirectoryHandle(this.indexDir, { create: true })

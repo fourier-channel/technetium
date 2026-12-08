@@ -1,3 +1,4 @@
+import { isZeroOn } from '../client/zeroState'
 import type { Keeper, QqDirHandle, QqFileHandle } from './folderStore'
 import { lazyDir, lazyFile, savedFolder, type SavedFolder } from './listingStore'
 import { embeddedChunks, promptSource, promptToTags } from './promptTags'
@@ -469,6 +470,9 @@ export const KEPT_LABEL = 'The index kept in this browser for this folder'
 
 /** This device's segment file in `.quickqueue/`, made if missing. */
 export async function folderSegmentFile(root: QqDirHandle, deviceId: string): Promise<SegmentFile> {
+  if (isZeroOn()) {
+    throw new Error('QuickQueue does not index while Zero mode is on, because Zero writes nothing to this device. Leave Zero to index this folder.')
+  }
   const dir = await root.getDirectoryHandle(INDEX_DIR, { create: true })
   const name = segmentName(deviceId)
   const handle = await dir.getFileHandle(name, { create: true })

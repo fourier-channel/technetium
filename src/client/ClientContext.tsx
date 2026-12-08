@@ -25,6 +25,9 @@ import { DEVICE_LOCK_CHANNEL, acquireDeviceLock, deviceLockName, type LockManage
 import { compareDevice, ForeignTokensError } from './sessionIdentity'
 import { generateLoginUrl } from './oidcAuthorize'
 import { detail, reportIgnored } from './report'
+import type { ExitChoice } from './zero'
+import { reloadIntoZero, zeroPageGuards } from './zeroBoot'
+import { zeroStore } from './zeroState'
 import {
   initCrypto,
   applyDeviceIsolation,
@@ -538,6 +541,53 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     return renewOnReturn(() => client.whoami())
   }, [client])
 
+
+  // ---------------------------------------------------------------------------
+  // Zero mode (zero.ts; TC_ZERO.md). Entering and leaving each end in a
+  // reload; the copy into memory runs at boot (zeroBoot.ts), seeded from what
+  // is on disk, so nothing starts over.
+  const flushAndStop = async (c: MatrixClient | null) => {
+    c?.stopClient()
+    // The sync store keeps state in memory and saves it periodically; save it
+    // now so the copy (in) or the write-back (out) has the latest.
+    try { await (c?.store as { save?: (force?: boolean) => Promise<void> } | undefined)?.save?.(true) } catch (err) { reportIgnored('zero: flush the sync store', err) }
+    lockRef.current?.release()
+    lockRef.current = null
+  }
+
+  // Turning Zero on reloads into it (zeroBoot.ts says why): the sync store
+  // is saved first so the copy made at boot has the latest.
+  const enterZero = async (): Promise<void> => {
+    if (zeroStore.get().phase !== 'off') return
+    await flushAndStop(clientRef.current)
+    reloadIntoZero()
+  }
+
+  const leaveZero = async (choice: ExitChoice): Promise<void> => {
+    const z = zeroStore.get().session
+    if (zeroStore.get().phase !== 'on' || !z) return
+    zeroStore.set({ phase: 'leaving', progress: { step: 'Stopping', done: 0, total: 1 } })
+    const c = clientRef.current
+    await flushAndStop(c)
+    zeroPageGuards(false)
+    try {
+      await z.leave(choice, (step, done, total) => zeroStore.set({ progress: { step, done, total } }))
+    } catch (err) {
+      console.error('[zero] leaving Zero failed while writing', err)
+      delete document.documentElement.dataset.tcZero
+      zeroStore.set({ phase: 'off', session: null, progress: null, error: `Leaving Zero could not finish writing to this device (${detail(err)}). Reload; if you are signed out, sign in again.` })
+      return
+    }
+    delete document.documentElement.dataset.tcZero
+    if (choice === 'end') {
+      // DEVELOPMENTAL (ruling #831 item 2): sign out with the live tokens the
+      // stopped client still holds; a sign-out clears the record on disk.
+      await endSession('logout')
+    }
+    zeroStore.set({ progress: { step: 'Reloading', done: 1, total: 1 } })
+    window.location.reload()
+  }
+
   const value: ClientContextValue = {
     client,
     status,
@@ -553,6 +603,8 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     signOut,
     dismissSignOut: () => setSignOut(null),
     takeOverDevice: () => { void resumeSession(true) },
+    enterZero,
+    leaveZero,
   }
 
   return <ClientContext.Provider value={value}>{children}</ClientContext.Provider>

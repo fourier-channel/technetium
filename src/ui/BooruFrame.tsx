@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
+import { useZero, ZERO_NOT_AVAILABLE } from '../client/zeroState'
 import { ensureBooruSession, recheckBooruSession, renewOnReturn } from '../client/booruSession'
 import { rereadBlocklist, rereadOnScreen } from '../client/useMediaTags'
 
@@ -26,7 +27,7 @@ const BOORU_LOGIN_URL = (import.meta.env.VITE_BOORU_LOGIN_URL as string | undefi
 
 type SessionState = 'pending' | 'ok' | 'failed'
 
-export function BooruFrame() {
+function BooruFrameBody() {
   // Bumped to reload the frame after a top-level sign-in.
   const { client } = useClient()
   const [session, setSession] = useState<SessionState>('pending')
@@ -142,4 +143,23 @@ export function BooruFrame() {
       )}
     </div>
   )
+}
+
+// Zero mode: the booru panel is the booru's own site in a frame, and its
+// pages fill this browser's disk cache and rewrite its booru cookie whatever
+// Technetium asks (Firefox probe, 2026-12-08: 22 picture entries and the
+// session cookie written in under a minute). Technetium cannot reach inside
+// another site's frame, so in Zero the panel says so and loads nothing.
+export function BooruFrame() {
+  const zero = useZero()
+  if (zero.phase === 'on' || zero.phase === 'leaving') {
+    return (
+      <div className="tc-booru-frame">
+        <div className="tc-booru-frame-hint">
+          <p>The booru: {ZERO_NOT_AVAILABLE} in Zero mode. Its pages save to this device on their own, so it stays closed until you leave Zero.</p>
+        </div>
+      </div>
+    )
+  }
+  return <BooruFrameBody />
 }

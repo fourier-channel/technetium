@@ -21,6 +21,7 @@
 | Rich-text composer (mentions, formatting, markdown) | `@matrix-org/matrix-wysiwyg` | Optional; defer until basic send works. Skips reinventing the composer. |
 | HTML sanitization (messages carry untrusted HTML) | `dompurify` | **Mandatory** before rendering any message HTML. Security-critical. |
 | Widgets (embeds) | `matrix-widget-api` | Optional / later. Only if you embed widgets. |
+| An in-memory IndexedDB for Zero mode (nothing written to the device) | `fake-indexeddb` (6.2.8, exact) | Rationale: Zero needs every IndexedDB user -- the SDK sync store, the Rust crypto engine reaching the global from wasm, QuickQueue -- to run on memory without each being rewritten, so the `indexedDB` global itself is swapped (`src/client/zero.ts`). A faithful IndexedDB (transactions, versions, indexes, key ranges) is a large thing to hand-roll and get subtly wrong under the crypto store; this one is pure JS, dependency-free, Apache-2.0, and its own test suite is the W3C IndexedDB tests. Only loaded into use while Zero is on. |
 
 The "hard middle" you DO author (ordering, unread counts, reply/edit/redaction
 rendering, your multi-image grouping, your Discord layout) is written by you --

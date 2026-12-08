@@ -95,6 +95,7 @@ client-specific deps so a later extraction is a move, not a rewrite.
 | `@fontsource/inter` | `^5.2.8` | UI font. Weights 400/500/600/700 imported. |
 | `@fontsource/inconsolata` | `^5.2.8` | Mono font. Weight 400 imported. |
 | `@fontsource/space-grotesk` | `^5.2.10` | Techy-but-readable room-list face. Weights 400/500/600/700 imported; surfaced as CSS var `--tc-ui-font` (user-swappable via settings UI). OFL. |
+| `fake-indexeddb` | `6.2.8` (exact) | Zero mode's in-memory IndexedDB (`src/client/zero.ts`; canon TC_ZERO.md). In Zero the page's `indexedDB` global, and the IDB classes beside it, point at an instance of this, seeded from the disk databases, so the SDK sync store and the crypto engine run on memory unedited. Hand-rolling IndexedDB's transaction and versioning semantics is not light; this is pure JS, Apache-2.0, no dependencies. Also lets `checks/zero.check.ts` run the copy and write-back under Node. Pinned exact (6.2.9 was under two weeks old when added, 2026-12-08). |
 | `vite` | `8.0.14` | Dev server + build. |
 | `typescript` | (scaffold) | -- |
 

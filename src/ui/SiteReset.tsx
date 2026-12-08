@@ -4,6 +4,8 @@ import { useClient } from '../client/clientContextValue'
 import { PURGE_QUESTION, refreshUrls } from '../client/browserPurge'
 import { usePopupAt, usePopupFocus } from './popupFocus'
 import { Pip2Link } from './Pip2Link'
+import { ZeroButton } from './ZeroButton'
+import { isZeroOn, zeroAskLeave } from '../client/zeroState'
 
 // ---------------------------------------------------------------------------
 // Hard refresh and purge, one rectangle, each half the option, under your name
@@ -73,7 +75,8 @@ export function SiteReset() {
         aria-label="Purge"
         aria-haspopup="dialog"
         aria-expanded={asking !== null}
-        onClick={() => (asking ? setAsking(null) : ask())}
+        // Zero erases nothing on disk: purge waits until Zero is left.
+        onClick={() => (isZeroOn() ? zeroAskLeave() : asking ? setAsking(null) : ask())}
         title="Purge: sign out and delete what Technetium stored in this browser, except your encryption keys"
       >
         <ResetIcon d={PURGE_ICON} />
@@ -81,11 +84,12 @@ export function SiteReset() {
       <button
         type="button"
         aria-label="Hard refresh"
-        onClick={hardRefresh}
+        onClick={() => (isZeroOn() ? zeroAskLeave() : hardRefresh())}
         title="Hard refresh: reload Technetium, fetching the page and every file it uses from the server again"
       >
         <ResetIcon d={REFRESH_ICON} />
       </button>
+      <ZeroButton />
       {asking && (
         <PurgeQuestion
           x={asking.x}

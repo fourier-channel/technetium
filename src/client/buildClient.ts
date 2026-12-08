@@ -69,6 +69,13 @@ export async function buildClient(params: BuildClientParams): Promise<MatrixClie
     refreshToken: params.refreshToken,
     tokenRefreshFunction: params.tokenRefreshFunction,
     store,
+    // The legacy crypto store (read only to migrate old sessions to the Rust
+    // engine), named here instead of left to the SDK's default: its browser
+    // entry captures globalThis.indexedDB ONCE at module load, so in Zero mode
+    // the default still held the disk factory and opened a database on disk
+    // (refused by Zero's tripwire, 2026-12-08). Same name, same factory
+    // outside Zero.
+    cryptoStore: new sdk.IndexedDBCryptoStore(window.indexedDB, 'matrix-js-sdk:crypto'),
     // How the SDK asks for a recovery key when it needs to read secret
     // storage. Without this, every read of a secret fails, and a restore from
     // a correct key reports it as wrong. See client/secretStorageKey.ts.
