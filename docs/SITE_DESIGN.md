@@ -362,12 +362,14 @@ A Danbooru fork. What differs from stock Danbooru, and why:
 **It serves no media.** Covered above. This is the largest single difference and
 most of the others follow from it.
 
-**Signup is by invite code and new accounts start restricted.** An admin issues
-an invite code good for one registration, several, or unlimited, which can
-expire or be revoked; without one the signup POST is refused. A viewer below
-Member sees every list as one page of at most 20 posts -- page 2 answers 410
-Gone -- and that ceiling clamps the `limit` parameter too, otherwise the
-restriction would be one query parameter wide. Comments, notes and the forum
+**Signup is by invite code and new accounts start at Member.** An admin
+issues an invite code good for one registration, several, or unlimited,
+which can expire or be revoked; without one the signup POST is refused.
+Every new account starts at Member (Developer, 2026-12-09); staff may lower
+one to Restricted. A viewer below Member sees every list as one page of at
+most 20 posts -- page 2 answers 410 Gone -- and that ceiling clamps the
+`limit` parameter too, otherwise the restriction would be one query
+parameter wide. Comments, notes and the forum
 do not exist on this fork; they 404 rather than merely leaving the nav.
 
 **It looks like a different site.** "Modulation" is a replacement skin and
@@ -376,10 +378,11 @@ post page -- gallery, navbar, landing panel at the root route, a session strip
 interface is still there underneath and holds to the same design tokens by
 assertion (see fourier-formant).
 
-**Some content does not exist below Gold.** A configured tag list marks
-material the site will not serve casually. For anyone below Gold, signed out
-included, those posts are removed from the query itself, so they are absent
-from results, counts, pagination and next/previous navigation alike -- not
+**Some content does not exist below Tester.** A configured tag list marks
+material the site will not serve casually. For anyone below Tester (level
+30), signed out included, those posts are removed from the query itself, so
+they are absent from results, counts, pagination and next/previous
+navigation alike -- not
 merely hidden from the page. The post page answers 404, the image is refused,
 and the tag names themselves are missing from tag lists and autocomplete. The
 only ways past are the creator's own grant and a live published page.
