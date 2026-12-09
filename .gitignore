@@ -42,3 +42,6 @@ devlog-fourier-*.md
 docs/VERIFICATION-DOCTRINE.md
 docs/WORKING-RULES.md
 docs/CLAUDE-HEADER.md
+
+# web-ext sign's upload record (Waveboard D7, AMO): per-run, not source.
+extension/.amo-upload-uuid
