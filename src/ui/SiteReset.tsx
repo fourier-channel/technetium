@@ -6,6 +6,11 @@ import { usePopupAt, usePopupFocus } from './popupFocus'
 import { Pip2Link } from './Pip2Link'
 import { ZeroButton } from './ZeroButton'
 import { isZeroOn, zeroAskLeave } from '../client/zeroState'
+import { zeroEnabled } from '../client/zeroOptIn'
+
+// Zero mode is HELD (client/zeroOptIn.ts): the 0 is drawn only where it is
+// offered. Read once at load, before Zero could swap the storage globals.
+const ZERO_OFFERED = zeroEnabled()
 
 // ---------------------------------------------------------------------------
 // Hard refresh and purge, one rectangle, each half the option, under your name
@@ -89,7 +94,7 @@ export function SiteReset() {
       >
         <ResetIcon d={REFRESH_ICON} />
       </button>
-      <ZeroButton />
+      {ZERO_OFFERED && <ZeroButton />}
       {asking && (
         <PurgeQuestion
           x={asking.x}

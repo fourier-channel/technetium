@@ -12,6 +12,7 @@
 // (pagehide writes the session record; ruling #831).
 import { enterZero, type Win } from './zero'
 import { zeroStore } from './zeroState'
+import { zeroEnabled } from './zeroOptIn'
 
 export const ZERO_HASH = '#tc-zero'
 
@@ -35,9 +36,11 @@ export function reloadIntoZero(): void {
   location.reload()
 }
 
-/** At boot: true when this load was asked to start in Zero. */
+/** At boot: true when this load was asked to start in Zero AND Zero is
+ *  offered here (zeroOptIn.ts). A held build ignores the fragment, so a link
+ *  carrying it opens the app on disk, as any other load. */
 export function bootWantsZero(): boolean {
-  return location.hash === ZERO_HASH
+  return location.hash === ZERO_HASH && zeroEnabled()
 }
 
 /** At boot: copy into memory and swap, showing progress in `host`, then

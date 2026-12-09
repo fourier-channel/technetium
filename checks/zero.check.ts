@@ -15,6 +15,7 @@ import {
 } from '../src/client/zero.ts'
 import { SESSION_KEY } from '../src/client/session.ts'
 import { CRYPTO_STORE_PREFIX } from '../src/client/storeNames.ts'
+import { zeroEnabledFrom } from '../src/client/zeroOptIn.ts'
 
 let failures = 0
 function check(name: string, cond: boolean, extra?: unknown) {
@@ -200,7 +201,7 @@ console.log('8. wiring')
   const src = (p: string) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8')
   const reset = src('ui/SiteReset.tsx'), button = src('ui/ZeroButton.tsx'), player = src('ui/ClipPlayer.tsx'), ctx = src('client/ClientContext.tsx')
   const refreshAt = reset.indexOf('aria-label="Hard refresh"')
-  check('the Zero button sits immediately right of Hard refresh', refreshAt > 0 && /aria-label="Hard refresh"[\s\S]*?<\/button>\s*<ZeroButton \/>/.test(reset))
+  check('the Zero button sits immediately right of Hard refresh', refreshAt > 0 && /aria-label="Hard refresh"[\s\S]*?<\/button>\s*\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
   check('Hard refresh and Purge ask how to leave while Zero is on', (reset.match(/isZeroOn\(\) \? zeroAskLeave\(\)/g) || []).length === 2)
   check('pressed state is aria-pressed, right click opens settings', /aria-pressed=\{on\}/.test(button) && /onContextMenu=/.test(button))
   check('Discard is the default (focused) exit', /autoFocus onClick=\{\(\) => \{ setAsk\(null\); void leaveZero\(prefs\.endSession \? 'end' : 'discard'\)/.test(button))
@@ -214,6 +215,22 @@ console.log('8. wiring')
   const css = src('index.css')
   const zcss = css.slice(css.indexOf('/* Zero mode (client/zero.ts')).replace(/\/\*[\s\S]*?\*\//g, '')
   check('the Zero styles are static: no animation, transition or backdrop-filter', zcss.length > 100 && !/animation|transition|backdrop-filter/.test(zcss))
+}
+
+console.log('9. held (zeroOptIn.ts; #917: the pills ship, Zero does not)')
+{
+  const store = (v: string | null, throws = false) => ({ read: () => { if (throws) throw new Error('refused'); return v } })
+  check('build flag "1" offers it', zeroEnabledFrom({ flag: '1' }, store(null)))
+  check('flag "true", 1, "0", absent do not', !zeroEnabledFrom({ flag: 'true' }, store(null)) && !zeroEnabledFrom({ flag: 1 }, store(null)) && !zeroEnabledFrom({ flag: '0' }, store(null)) && !zeroEnabledFrom({}, store(null)))
+  check('a dev server offers it; dev "true" string does not', zeroEnabledFrom({ dev: true }, store(null)) && !zeroEnabledFrom({ dev: 'true' }, store(null)))
+  check('the per-browser opt-in is exactly "1"', zeroEnabledFrom({}, store('1')) && !zeroEnabledFrom({}, store('yes')) && !zeroEnabledFrom({}, store('true')))
+  check('a store that throws, or none, is off', !zeroEnabledFrom({}, store('1', true)) && !zeroEnabledFrom({}, null))
+  const src = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+  const reset = src('src/ui/SiteReset.tsx'), boot = src('src/client/zeroBoot.ts'), settings = src('src/ui/SettingsDialog.tsx')
+  check('the 0 is drawn only where Zero is offered', /const ZERO_OFFERED = zeroEnabled\(\)/.test(reset) && (reset.match(/<ZeroButton/g) || []).length === 1 && /\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
+  check('the #tc-zero fragment is ignored where Zero is not offered', /return location\.hash === ZERO_HASH && zeroEnabled\(\)/.test(boot))
+  check('Settings -> Unfinished features carries the opt-in', /zeroOptInStore\.write\('1'\)/.test(settings) && /zeroOptInStore\.remove\(\)/.test(settings))
+  check('the production build has the flag off', /^VITE_ZERO=0$/m.test(src('.env.production')))
 }
 
 if (failures) { console.log(`${failures} FAILED`); process.exit(1) }

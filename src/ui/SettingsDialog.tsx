@@ -3,6 +3,7 @@ import { useClient } from '../client/clientContextValue'
 import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/domainMode'
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
 import { waveboardEnabled, waveboardOptInStore } from '../waveboard/waveboard'
+import { zeroEnabled, zeroOptInStore } from '../client/zeroOptIn'
 import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
 import { applyQqOptIn, qqEnabled, qqOptInStore } from '../client/qqMode'
@@ -34,6 +35,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [replaceOn, setReplaceOn] = useState(() => replaceEnabled())
   const [waveboardOn, setWaveboardOn] = useState(() => waveboardEnabled())
   const [waveboardNote, setWaveboardNote] = useState<string | null>(null)
+  const [zeroOn, setZeroOn] = useState(() => zeroEnabled())
+  const [zeroNote, setZeroNote] = useState<string | null>(null)
   const [replaceNote, setReplaceNote] = useState<string | null>(null)
   const [signedOn, setSignedOn] = useState(() => signedDevicesEnabled())
   const [signedNote, setSignedNote] = useState<string | null>(null)
@@ -206,6 +209,29 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               {waveboardOn ? 'Turn Waveboard off' : 'Turn Waveboard on'}
             </button>
             {waveboardNote && <p className="tc-settings-note tc-tone-warn">{waveboardNote}</p>}
+          </div>
+          <div className="tc-settings-optin">
+            <p className="tc-settings-note">
+              Zero mode is not finished: the 0 button beside Hard refresh stops Technetium writing anything to this device
+              while it is on. Turning it on here affects this browser only.
+            </p>
+            <button
+              className="tc-pill"
+              type="button"
+              onClick={() => {
+                try {
+                  if (zeroOn) zeroOptInStore.remove()
+                  else zeroOptInStore.write('1')
+                  setZeroOn(!zeroOn)
+                  setZeroNote(zeroOn ? 'Off after a reload.' : 'On after a reload.')
+                } catch {
+                  setZeroNote('This browser refused to store the setting, so nothing changed.')
+                }
+              }}
+            >
+              {zeroOn ? 'Turn Zero mode off' : 'Turn Zero mode on'}
+            </button>
+            {zeroNote && <p className="tc-settings-note tc-tone-warn">{zeroNote}</p>}
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">
