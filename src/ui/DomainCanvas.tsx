@@ -20,7 +20,7 @@ import { useLightbox } from './lightboxContext'
 import { transformToStyle, type Transform } from './uitransform/transform'
 import { prefersReducedMotion } from './reducedMotion'
 
-const PRESET_AVATARS = ['😀', '😎', '🤖', '👾', '🐱', '🦊', '🐸', '👻', '🎧', '🕹️', '🌟', '🔥']
+const PRESET_AVATARS = ['😀', '😎', '🤖', '👾', '🐱', '🦊', '🐸', '👻', '🎧', '🕹️', '🌟', '🔥'] // ascii-ok: display glyph or label
 
 // ---------------------------------------------------------------------------
 // Domain canvas: a grid "room" where each participant is an avatar puck at a
@@ -347,7 +347,7 @@ export function DomainCanvas({
           if (admin) {
             const permItem = (perm: MovePerm, label: string): CanvasMenuItem => ({
               // confusable-ok: two FIGURE SPACEs match the width of the bullet + space above
-        label: (o.perm === perm ? '• ' : '  ') + label,
+        label: (o.perm === perm ? '• ' : '  ') + label, // ascii-ok: display glyph or label
               onClick: () => {
                 objects.setPerm(o.id, perm, perm === 'whitelist' ? o.allow : undefined)
                 setObjectMenu(null)
@@ -527,7 +527,7 @@ function AvatarMenu({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && draft.trim()) onPick(draft.trim())
           }}
-          placeholder="Custom emoji…"
+          placeholder="Custom emoji…" // ascii-ok: display glyph or label
           maxLength={4}
           style={{
             flex: 1,
@@ -875,7 +875,7 @@ function DomainObjectCard({
       onPointerUp={onPointerUp}
       onClick={onClick}
       onContextMenu={onContext}
-      title={canMove ? 'Drag to move · right-click for options' : obj.name ?? ''}
+      title={canMove ? 'Drag to move · right-click for options' : obj.name ?? ''} /* ascii-ok: display glyph or label */
       style={{
         position: 'absolute',
         left: `${obj.x * 100}%`,

@@ -234,8 +234,8 @@ function ResizeMenu({
         userSelect: 'none',
       }}
     >
-      <MenuItem onClick={onToggleLock}>{locked ? '🔓 Unlock width' : '🔒 Lock width'}</MenuItem>
-      <MenuItem onClick={onReset}>↺ Reset to default</MenuItem>
+      <MenuItem onClick={onToggleLock}>{locked ? '🔓 Unlock width' : '🔒 Lock width'}</MenuItem>{/* ascii-ok: display glyph or label */}
+      <MenuItem onClick={onReset}>↺ Reset to default</MenuItem>{/* ascii-ok: display glyph or label */}
     </div>,
     document.body,
   )

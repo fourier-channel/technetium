@@ -68,7 +68,7 @@ export function ClipPlayer({ view, roomId, compact = false }: { view: ClipView, 
   return (
     <span className="tc-clip" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
       <button type="button" className="tc-pill" disabled={st.state === 'loading'} onClick={() => { void load() }} aria-label={`Play ${what.toLowerCase()}`}>
-        {st.state === 'loading' ? 'Loading…' : '▶'} {what}{length}
+        {st.state === 'loading' ? 'Loading…' : '▶'} {what}{length}{/* ascii-ok: display glyph or label */}
       </button>
       {!compact && from && <span style={{ fontSize: 12, opacity: 0.7 }}>{from}</span>}
       {st.state === 'failed' && <span className="tc-tone-warn" style={{ fontSize: 12 }}>{st.reason}</span>}

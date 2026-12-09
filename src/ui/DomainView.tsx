@@ -96,7 +96,7 @@ export function DomainView({
             cursor: 'context-menu',
           }}
         >
-          {room.name || room.roomId} {'·'} domain
+          {room.name || room.roomId} {'·'} domain{/* ascii-ok: display glyph or label */}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
@@ -115,7 +115,7 @@ export function DomainView({
               cursor: 'pointer',
             }}
           >
-            {'⚙'} Options
+            {'⚙'} Options{/* ascii-ok: display glyph or label */}
           </button>
           <button
             type="button"
@@ -156,7 +156,7 @@ export function DomainView({
             aria-label="Dismiss"
             style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer' }}
           >
-            {'×'}
+            {'×'}{/* ascii-ok: display glyph or label */}
           </button>
         </div>
       )}
@@ -284,7 +284,7 @@ function BackdropMenu({
         onKeyDown={(e) => {
           if (e.key === 'Enter') onSet(draft)
         }}
-        placeholder="https://…"
+        placeholder="https://…" // ascii-ok: display glyph or label
         style={{
           width: '100%',
           boxSizing: 'border-box',

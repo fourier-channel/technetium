@@ -834,7 +834,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
                   padding: 0,
                 }}
               >
-                ×
+                ×{/* ascii-ok: display glyph or label */}
               </button>
             </div>
           ))}
@@ -880,7 +880,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
               opacity: sending ? 0.5 : 1,
             }}
           >
-            😀
+            😀{/* ascii-ok: display glyph or label */}
           </button>
         </div>
         <button
@@ -900,7 +900,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
             opacity: sending ? 0.5 : 1,
           }}
         >
-          🖼
+          🖼{/* ascii-ok: display glyph or label */}
         </button>
         <textarea
           ref={taRef}
@@ -915,7 +915,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
           onKeyDown={onKeyDown}
           placeholder={
             attachments.length > 0
-              ? 'Add a caption (optional)…'
+              ? 'Add a caption (optional)…' // ascii-ok: display glyph or label
               : `Message ${room.name || 'this room'}`
           }
           rows={1}
@@ -1023,7 +1023,7 @@ function ComposerModeBanner({
           padding: '2px 4px',
         }}
       >
-        {'×'}
+        {'×'}{/* ascii-ok: display glyph or label */}
       </button>
     </div>
   )

@@ -246,7 +246,7 @@ export function NavTree({
                 animation: reduced ? undefined : 'navStaleDot 1s ease-in-out 3',
               }}
             />
-            Syncing your rooms{'…'}
+            Syncing your rooms{'…'}{/* ascii-ok: display glyph or label */}
           </>
         ) : null}
       </div>
@@ -813,7 +813,7 @@ function TreeRow({
         >
           {isFav && (
             <span style={{ fontSize: 11, color: 'var(--tc-unread)' }} title="Favorite">
-              {'★'}
+              {'★'}{/* ascii-ok: display glyph or label */}
             </span>
           )}
           {spaceUnread && (

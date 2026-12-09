@@ -63,7 +63,7 @@ export function DomainUserMenu({
 
       <MenuItem onClick={onInspect}>Inspect</MenuItem>
 
-      {onThrow && <MenuItem onClick={onThrow}>Throw {'⭐'}</MenuItem>}
+      {onThrow && <MenuItem onClick={onThrow}>Throw {'⭐'}</MenuItem>}{/* ascii-ok: display glyph or label */}
 
       {isAdmin && <MenuItem danger onClick={onForceCollapse}>Force-collapse domain</MenuItem>}
     </MenuPanel>

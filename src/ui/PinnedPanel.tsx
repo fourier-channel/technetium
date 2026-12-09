@@ -98,7 +98,7 @@ export function PinnedPanel({
                     title="Unpin"
                     aria-label="Unpin this message"
                   >
-                    {'×'}
+                    {'×'}{/* ascii-ok: display glyph or label */}
                   </button>
                 )}
               </li>

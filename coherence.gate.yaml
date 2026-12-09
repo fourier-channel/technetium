@@ -28,3 +28,11 @@ suite: npm run check
 # but is untracked, so no commit range can show it changing; it is not listed.
 build:
   inputs: [src/, public/, index.html, vite.config.ts, "tsconfig*.json", package.json, package-lock.json, .env.production, deploy.sh]
+
+# The ascii stage (coherence fce92b7, ruling #1024). Display glyphs and labels
+# may carry typographic characters (memory ascii-rule-scope); single lines
+# carry an `ascii-ok:` marker. The emoji picker's table IS emoji, so the file
+# is exempt whole rather than marked 150 times.
+ascii_exempt:
+  - path: src/ui/EmojiPicker.tsx
+    why: the emoji picker's table; every non-ASCII character in it is an emoji the picker offers

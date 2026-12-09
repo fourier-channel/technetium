@@ -253,8 +253,8 @@ export function DomainBackgroundEditor({
             }}
           >
             {mode === 'transform'
-              ? 'Drag handles to resize · buttons below · Esc to leave transform'
-              : 'Drag to move · scroll to scale · arrows to nudge · T to transform'}
+              ? 'Drag handles to resize · buttons below · Esc to leave transform' // ascii-ok: display glyph or label
+              : 'Drag to move · scroll to scale · arrows to nudge · T to transform'}{/* ascii-ok: display glyph or label */}
           </div>
         )}
 

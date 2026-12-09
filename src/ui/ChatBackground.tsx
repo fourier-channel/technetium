@@ -153,11 +153,11 @@ export function ChatBackgroundMenu({
         disabled={uploading}
         style={btn}
       >
-        {uploading ? 'Uploading…' : 'Upload image'}
+        {uploading ? 'Uploading…' : 'Upload image'}{/* ascii-ok: display glyph or label */}
       </button>
 
       <div style={{ fontSize: 11, color: 'var(--cpd-color-text-secondary)', margin: '10px 0 4px' }}>
-        …or paste an image URL
+        …or paste an image URL{/* ascii-ok: display glyph or label */}
       </div>
       <input
         value={url}
@@ -165,7 +165,7 @@ export function ChatBackgroundMenu({
         onKeyDown={(e) => {
           if (e.key === 'Enter') applyUrl()
         }}
-        placeholder="https://…"
+        placeholder="https://…" // ascii-ok: display glyph or label
         style={{
           width: '100%',
           boxSizing: 'border-box',

@@ -39,10 +39,10 @@ type Post =
   | { state: 'failed', reason: string }
 
 function progressText(p: JobProgress): string {
-  if (p.stage === 'connecting') return 'Connecting to the clip engine…'
-  if (p.stage === 'planning') return p.requests ? `Finding the clip on YouTube (${p.requests} requests)…` : 'Finding the clip on YouTube…'
-  if (p.stage === 'fetching') return `Fetching from YouTube: ${p.done} of ${p.total} parts…`
-  return 'Cutting the clip…'
+  if (p.stage === 'connecting') return 'Connecting to the clip engine…' // ascii-ok: display glyph or label
+  if (p.stage === 'planning') return p.requests ? `Finding the clip on YouTube (${p.requests} requests)…` : 'Finding the clip on YouTube…' // ascii-ok: display glyph or label
+  if (p.stage === 'fetching') return `Fetching from YouTube: ${p.done} of ${p.total} parts…` // ascii-ok: display glyph or label
+  return 'Cutting the clip…' // ascii-ok: display glyph or label
 }
 
 function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> } = {}) {
@@ -149,7 +149,7 @@ function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> }
     <div role="tabpanel" className="tc-waveboard-clips" style={{ padding: 12, display: 'grid', gap: 10, fontSize: 13 }}>
       <label style={label}>
         YouTube link
-        <input style={input} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" spellCheck={false} />
+        <input style={input} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" spellCheck={false} />{/* ascii-ok: display glyph or label */}
       </label>
       <div style={{ display: 'flex', gap: 8 }}>
         <label style={{ ...label, flex: 1 }}>
@@ -200,7 +200,7 @@ function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> }
       </div>
       {refusal && <div className="tc-tone-warn" style={{ fontSize: 12 }}>{refusal}</div>}
       <button type="button" className="tc-pill" disabled={!ready} onClick={() => { void make() }}>
-        {hasExt === null ? 'Looking for the extension…' : 'Make clip'}
+        {hasExt === null ? 'Looking for the extension…' : 'Make clip'}{/* ascii-ok: display glyph or label */}
       </button>
       {run.state === 'running' && <div aria-live="polite" style={{ fontSize: 12 }}>{progressText(run.progress)}</div>}
       {run.state === 'failed' && <div className="tc-tone-warn" aria-live="polite" style={{ fontSize: 12 }}>{run.reason}</div>}
@@ -219,7 +219,7 @@ function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> }
           <div style={{ fontSize: 12, opacity: 0.8 }}>{formatBytes(run.bytes)}, {run.mime || 'unknown type'}.</div>
           {onPost && (
             <button type="button" className="tc-pill" disabled={post.state === 'posting' || post.state === 'posted'} onClick={() => { void postIt() }}>
-              {post.state === 'posting' ? 'Posting…' : post.state === 'posted' ? 'Posted' : 'Post clip'}
+              {post.state === 'posting' ? 'Posting…' : post.state === 'posted' ? 'Posted' : 'Post clip'}{/* ascii-ok: display glyph or label */}
             </button>
           )}
           {post.state === 'failed' && <div className="tc-tone-warn" aria-live="polite" style={{ fontSize: 12 }}>{post.reason}</div>}

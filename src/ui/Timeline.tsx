@@ -390,8 +390,8 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
             onClick={tagPrefs.toggleGlobal}
             title={
               tagPrefs.enabled
-                ? 'Image tags on — click to hide everywhere'
-                : 'Image tags off — click to show everywhere'
+                ? 'Image tags on — click to hide everywhere' // ascii-ok: display glyph or label
+                : 'Image tags off — click to show everywhere' // ascii-ok: display glyph or label
             }
             aria-label="Toggle image tags"
             aria-pressed={tagPrefs.enabled}
@@ -409,7 +409,7 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
               aria-expanded={bgMenuOpen}
               aria-pressed={bgMenuOpen}
             >
-              🖼
+              🖼{/* ascii-ok: display glyph or label */}
             </button>
             {bgMenuOpen && client && (
               <ChatBackgroundMenu
@@ -1367,7 +1367,7 @@ function rowBody(
               : undefined,
         }}
       >
-        {why.outlook === 'pending' ? '🔓' : '🔒'} {why.text}
+        {why.outlook === 'pending' ? '🔓' : '🔒'} {why.text}{/* ascii-ok: display glyph or label */}
       </span>
     )
   } else if (kind === 'redacted') {
@@ -1672,7 +1672,7 @@ function ThreadChip({ event, onOpen, plain = false }: { event: MatrixEvent; onOp
         cursor: 'pointer',
       }}
     >
-      💬 {count} {count === 1 ? 'reply' : 'replies'}
+      💬 {count} {count === 1 ? 'reply' : 'replies'}{/* ascii-ok: display glyph or label */}
     </button>
   )
 }
@@ -1737,7 +1737,7 @@ function ReplyPill({ replyTo }: { replyTo: ReplyRef }) {
       aria-label={`Replying to ${name}: ${preview}`}
     >
       <span className="tc-reply-pill-arrow" aria-hidden="true">
-        {'↱'}
+        {'↱'}{/* ascii-ok: display glyph or label */}
       </span>
       <span className="tc-reply-pill-name">{name}</span>
       <span className="tc-reply-pill-text">{jumping ? 'Searching...' : preview}</span>

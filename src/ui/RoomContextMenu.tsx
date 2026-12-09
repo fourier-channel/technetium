@@ -9,7 +9,7 @@ import { reportAlways } from '../client/report'
 import { isDirect } from '../client/roomClass'
 import { closeDm, dmCloseWarning, leaveLabel, leaveConfirmLabel } from '../client/dmClose'
 
-const PRESET_ICONS = ['💬', '📌', '🎮', '🎨', '🔥', '⭐', '🛠️', '📁', '🤖', '👾', '🧪', '📷']
+const PRESET_ICONS = ['💬', '📌', '🎮', '🎨', '🔥', '⭐', '🛠️', '📁', '🤖', '👾', '🧪', '📷'] // ascii-ok: display glyph or label
 
 const HOUR = 3600 * 1000
 const MENU_W = 224
@@ -160,7 +160,7 @@ export function RoomContextMenu({
 
       {isRoom && joined && (
         <MenuItem onClick={() => { settings.toggleFavorite(node.roomId); onClose() }}>
-          {favorite ? '★ Unfavorite' : '☆ Favorite'}
+          {favorite ? '★ Unfavorite' : '☆ Favorite'}{/* ascii-ok: display glyph or label */}
         </MenuItem>
       )}
 
@@ -230,12 +230,12 @@ export function RoomContextMenu({
                 setRenaming(true)
               }}
             >
-              ✎ Customize name
+              ✎ Customize name{/* ascii-ok: display glyph or label */}
             </MenuItem>
           )}
           {settings.getRename(node.roomId) !== undefined && !renaming && (
             <MenuItem onClick={() => { settings.clearRename(node.roomId); onClose() }}>
-              ↩ Reset to server name
+              ↩ Reset to server name{/* ascii-ok: display glyph or label */}
             </MenuItem>
           )}
         </>
@@ -244,10 +244,10 @@ export function RoomContextMenu({
       {joined && (
         <MenuItem onClick={() => void markRead()}>
           {markingRead
-            ? '✓ Marking...'
+            ? '✓ Marking...' // ascii-ok: display glyph or label
             : node.isSpace
-              ? '✓ Mark space as read'
-              : '✓ Mark as read'}
+              ? '✓ Mark space as read' // ascii-ok: display glyph or label
+              : '✓ Mark as read'}{/* ascii-ok: display glyph or label */}
         </MenuItem>
       )}
 
@@ -256,16 +256,16 @@ export function RoomContextMenu({
           <Divider label="Notifications" />
           {muted ? (
             <MenuItem onClick={() => { settings.clearMute(node.roomId); onClose() }}>
-              🔔 Unmute
+              🔔 Unmute{/* ascii-ok: display glyph or label */}
             </MenuItem>
           ) : (
             <>
               <MenuItem onClick={() => { settings.setMute(node.roomId, null); onClose() }}>
-                🔕 Mute
+                🔕 Mute{/* ascii-ok: display glyph or label */}
               </MenuItem>
-              <MenuItem onClick={() => snooze(HOUR)}>💤 Snooze 1 hour</MenuItem>
-              <MenuItem onClick={() => snooze(8 * HOUR)}>💤 Snooze 8 hours</MenuItem>
-              <MenuItem onClick={() => snooze(24 * HOUR)}>💤 Snooze 24 hours</MenuItem>
+              <MenuItem onClick={() => snooze(HOUR)}>💤 Snooze 1 hour</MenuItem>{/* ascii-ok: display glyph or label */}
+              <MenuItem onClick={() => snooze(8 * HOUR)}>💤 Snooze 8 hours</MenuItem>{/* ascii-ok: display glyph or label */}
+              <MenuItem onClick={() => snooze(24 * HOUR)}>💤 Snooze 24 hours</MenuItem>{/* ascii-ok: display glyph or label */}
             </>
           )}
         </>
@@ -304,7 +304,7 @@ export function RoomContextMenu({
           onKeyDown={(e) => {
             if (e.key === 'Enter') setIcon(iconDraft)
           }}
-          placeholder="Custom emoji…"
+          placeholder="Custom emoji…" // ascii-ok: display glyph or label
           maxLength={4}
           style={{
             flex: 1,
@@ -335,7 +335,7 @@ export function RoomContextMenu({
       </div>
       {hasIcon && (
         <MenuItem onClick={() => { settings.clearIcon(node.roomId); onClose() }}>
-          ✕ Clear icon
+          ✕ Clear icon{/* ascii-ok: display glyph or label */}
         </MenuItem>
       )}
 
@@ -358,7 +358,7 @@ export function RoomContextMenu({
                   conversation brings this back -- and the answer is no. */}
               {isDm && <DmCloseWarningText />}
               <MenuItem danger onClick={leave}>
-                {'⚠ ' + leaveConfirmLabel(kind)}
+                {'⚠ ' + leaveConfirmLabel(kind)}{/* ascii-ok: display glyph or label */}
               </MenuItem>
             </>
           ) : (

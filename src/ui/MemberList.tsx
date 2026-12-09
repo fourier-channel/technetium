@@ -396,7 +396,7 @@ export function MemberList({
             style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer' }}
             aria-label="Dismiss"
           >
-            {'×'}
+            {'×'}{/* ascii-ok: display glyph or label */}
           </button>
         </div>
       )}

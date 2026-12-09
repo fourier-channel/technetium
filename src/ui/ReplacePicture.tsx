@@ -152,7 +152,7 @@ export function ReplacePicture({
         <div className="tc-replace-actions">
           <button type="button" className="tc-pill" disabled={busy} onClick={close}>Cancel</button>
           <button type="button" className="tc-pill" data-primary="true" disabled={!file || busy} onClick={() => void send()}>
-            {busy ? 'Replacing…' : 'Replace'}
+            {busy ? 'Replacing…' : 'Replace'}{/* ascii-ok: display glyph or label */}
           </button>
         </div>
       </div>

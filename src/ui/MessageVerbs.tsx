@@ -77,7 +77,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'reply',
           label: 'Reply',
-          icon: '↩', // leftwards arrow with hook
+          icon: '↩', // leftwards arrow with hook // ascii-ok: display glyph or label
           onSelect: () => reply(item.event),
         }
       },
@@ -112,7 +112,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'edit',
           label: 'Edit',
-          icon: '✎', // lower right pencil
+          icon: '✎', // lower right pencil // ascii-ok: display glyph or label
           onSelect: () => edit(item.event, item.content),
         }
       },
@@ -125,7 +125,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'replace-picture',
           label: 'Replace picture',
-          icon: '⇄',
+          icon: '⇄', // ascii-ok: display glyph or label
           onSelect: () => setReplacing({ event: item.event, content: item.content }),
         }
       },
@@ -136,7 +136,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'react',
           label: 'React',
-          icon: '☺', // white smiling face
+          icon: '☺', // white smiling face // ascii-ok: display glyph or label
           onSelect: () => setReactTarget(item.id),
         }
       },
@@ -146,7 +146,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'forward',
           label: 'Forward',
-          icon: '➦',
+          icon: '➦', // ascii-ok: display glyph or label
           onSelect: () => setForwarding({ content: item.content }),
         }
       },
@@ -158,7 +158,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'pin',
           label: isPinned ? 'Unpin' : 'Pin',
-          icon: isPinned ? '📌' : '📍',
+          icon: isPinned ? '📌' : '📍', // ascii-ok: display glyph or label
           onSelect: () => void togglePin(item.id),
         }
       },
@@ -182,7 +182,7 @@ export function MessageVerbsProvider({ room, children, onStartThread }: { room: 
         return {
           id: 'delete',
           label: isMine ? 'Delete' : 'Delete (moderator)',
-          icon: '🗑',
+          icon: '🗑', // ascii-ok: display glyph or label
           danger: true,
           onSelect: () => setPendingDelete(item.event),
         }

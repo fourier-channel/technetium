@@ -594,7 +594,7 @@ const RATING_COLOR: Record<MediaRating, string> = {
 function RatingBadge({ rating, by }: { rating: MediaRating; by?: string }) {
   return (
     <span
-      title={by ? `Rated ${RATING_LABEL[rating]} · tagged by ${by}` : `Rated ${RATING_LABEL[rating]}`}
+      title={by ? `Rated ${RATING_LABEL[rating]} · tagged by ${by}` : `Rated ${RATING_LABEL[rating]}`} /* ascii-ok: display glyph or label */
       style={{
         fontSize: 10,
         fontWeight: 700,

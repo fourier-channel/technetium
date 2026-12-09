@@ -90,14 +90,14 @@ export function BurCard({ id }: { id: number }) {
         </a>
         <span className="tc-bur-status">
           {busy === 'approve'
-            ? 'approving…'
+            ? 'approving…' // ascii-ok: display glyph or label
             : busy === 'reject'
-            ? 'rejecting…'
+            ? 'rejecting…' // ascii-ok: display glyph or label
             : bur
             ? burStatusText(bur.status)
             : error
             ? 'could not be read'
-            : 'reading…'}
+            : 'reading…'}{/* ascii-ok: display glyph or label */}
         </span>
       </div>
       {bur?.reason && <div className="tc-bur-reason">{bur.reason}</div>}

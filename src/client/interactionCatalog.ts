@@ -75,7 +75,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'slap',
     label: 'Slap',
-    glyph: '🖐',
+    glyph: '🖐', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'travel',
@@ -91,7 +91,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'poke',
     label: 'Poke',
-    glyph: '👉',
+    glyph: '👉', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'approach',
@@ -102,7 +102,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'hug',
     label: 'Hug',
-    glyph: '🫂',
+    glyph: '🫂', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'approach',
@@ -114,7 +114,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'boop',
     label: 'Boop',
-    glyph: '👆',
+    glyph: '👆', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'approach',
@@ -125,7 +125,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'squirt',
     label: 'Squirt',
-    glyph: '💦',
+    glyph: '💦', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'travel',
@@ -139,7 +139,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'highfive',
     label: 'High five',
-    glyph: '🙏',
+    glyph: '🙏', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['chat', 'domain'],
     choreo: 'travel',
@@ -150,7 +150,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'throw',
     label: 'Throw a star',
-    glyph: '⭐',
+    glyph: '⭐', // ascii-ok: display glyph or label
     shape: 'targeted',
     surfaces: ['domain'],
     choreo: 'travel',
@@ -163,7 +163,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'wave',
     label: 'Wave',
-    glyph: '👋',
+    glyph: '👋', // ascii-ok: display glyph or label
     shape: 'self',
     surfaces: ['chat', 'domain'],
     choreo: 'self',
@@ -174,7 +174,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'sparkle',
     label: 'Sparkle',
-    glyph: '✨',
+    glyph: '✨', // ascii-ok: display glyph or label
     shape: 'self',
     surfaces: ['chat', 'domain'],
     choreo: 'self',
@@ -185,7 +185,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'rip',
     label: 'RIP',
-    glyph: '🪦',
+    glyph: '🪦', // ascii-ok: display glyph or label
     shape: 'self',
     surfaces: ['chat', 'domain'],
     choreo: 'self',
@@ -196,7 +196,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'guard',
     label: 'Guard',
-    glyph: '🛡',
+    glyph: '🛡', // ascii-ok: display glyph or label
     shape: 'self',
     surfaces: ['chat', 'domain'],
     choreo: 'self',
@@ -207,7 +207,7 @@ export const INTERACTIONS: readonly InteractionDef[] = [
   {
     id: 'square',
     label: 'Square',
-    glyph: '⬛',
+    glyph: '⬛', // ascii-ok: display glyph or label
     shape: 'self',
     surfaces: ['domain'],
     choreo: 'self',

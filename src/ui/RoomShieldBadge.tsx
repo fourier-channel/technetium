@@ -18,9 +18,9 @@ import { roomShieldState, shieldCopy, type RoomShieldFacts } from '../client/roo
 // ---------------------------------------------------------------------------
 
 const GLYPH: Record<string, string> = {
-  encrypted: '🔒',
-  'encrypted-warning': '🔓',
-  unverifiable: '⚠',
+  encrypted: '🔒', // ascii-ok: display glyph or label
+  'encrypted-warning': '🔓', // ascii-ok: display glyph or label
+  unverifiable: '⚠', // ascii-ok: display glyph or label
   'not-encrypted': '',
 }
 

@@ -62,7 +62,7 @@ export function ReplacementCard({ id }: { id: number }) {
     <div ref={ref} className="tc-bur tc-replacement" data-status={r?.retention ?? 'unknown'}>
       <div className="tc-bur-head">
         <span className="tc-bur-title">Old version</span>
-        <span className="tc-bur-status">{busy ? 'asking the booru…' : r ? oldVersionText(r, now) : error ? 'could not be read' : 'reading…'}</span>
+        <span className="tc-bur-status">{busy ? 'asking the booru…' : r ? oldVersionText(r, now) : error ? 'could not be read' : 'reading…'}</span>{/* ascii-ok: display glyph or label */}
       </div>
       {offer && (
         <div className="tc-bur-actions">

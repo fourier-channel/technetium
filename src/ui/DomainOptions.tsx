@@ -79,7 +79,7 @@ export function DomainOptions({
       {isAdmin && (
         <>
           <Divider label="Admin" />
-          <MenuButton onClick={onSetBackground}>Set background…</MenuButton>
+          <MenuButton onClick={onSetBackground}>Set background…</MenuButton>{/* ascii-ok: display glyph or label */}
           {hasBackground && (
             <MenuButton
               onClick={() => {

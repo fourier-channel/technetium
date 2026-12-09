@@ -44,7 +44,7 @@ export function BootScreen({ label }: { label: string }) {
 
         <div style={labelStyle} role="status" aria-live="polite">
           {label}
-          {'…'}
+          {'…'}{/* ascii-ok: display glyph or label */}
         </div>
       </div>
     </div>
