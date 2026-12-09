@@ -106,7 +106,9 @@ export const ZERO_EXPLAINER = [
   // the disk cache; what is left is the browser's own bookkeeping.
   'What it cannot stop is a limit of the browser and the system, not a setting: your browser history and session restore; ' +
     "the browser noting when it last opened its saved copy of Technetium's own files and this site's storage (a time, " +
-    "nothing of what you did); and the system's pagefile, swap and hibernation. A private window and full-disk encryption close those.",
+    "nothing of what you did), and keeping a compiled copy of Technetium's own public code; the site's protection service " +
+    "(Cloudflare) renewing the pass it gives this browser; and the system's pagefile, swap and hibernation. " +
+    'A private window and full-disk encryption close those.',
   'It costs more memory, because what it would have saved is held in memory, and more bandwidth, because pictures ' +
     'are downloaded again rather than read from the disk cache. Videos, sound clips and the booru panel show "Not Available Yet" while it is on.',
   'Leaving Zero asks whether to discard what happened in it (the default) or keep it. Either way you stay signed in.',

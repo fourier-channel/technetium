@@ -47,6 +47,18 @@ const TC = ENGINE === 'firefox'
 // metadata's offset (big-endian). The data's hash tells a read (metadata only:
 // fetch count, last-fetched time, frecency) from a write.
 const entryData = new Map()
+const entryAlt = new Map()
+// Firefox keeps a script's compiled bytecode as the entry's ALT-DATA, named by a
+// metadata element "alt-data" whose value starts "1;<offset>,<type>". Only the
+// type is read back (e.g. javascript/moz-script-bytecode-...): no content.
+function altDataType(buf) {
+  const tail = buf.subarray(Math.max(0, buf.length - 65536))
+  const i = tail.indexOf('alt-data\0')
+  if (i < 0) return null
+  const v = tail.subarray(i + 9, tail.indexOf(0, i + 9)).toString('latin1')
+  const m = /^\d+;\d+,(.+)$/.exec(v)
+  return m ? m[1] : 'unreadable'
+}
 function cacheDataHash(buf) {
   if (buf.length < 4) return null
   const off = buf.readUInt32BE(buf.length - 4)
@@ -56,7 +68,11 @@ function cacheDataHash(buf) {
 const ACCESS_TIME = ENGINE === 'firefox'
   ? [/^cache2\/index$/, /^storage\/default\/[^/]+\/\.metadata-v2$/]
   : [/\/Cache\/Cache_Data\/index$/, /\/Cache\/Cache_Data\/index-dir\/the-real-index$/]
+// The Firefox cache index may first be written inside Zero: new is accepted too.
+const ACCESS_TIME_NEW = ENGINE === 'firefox' ? [/^cache2\/index$/] : []
 function accessTimeOnly(c, a, b) {
+  const n = /^new (.+)$/.exec(c)
+  if (n) return ACCESS_TIME_NEW.some((r) => r.test(n[1]))
   const m = /^changed (.+)$/.exec(c)
   if (!m) return false
   const rel = m[1]
@@ -81,7 +97,7 @@ function inventory(dir) {
         try {
           const buf = readFileSync(p)
           m.set(rel, createHash('sha256').update(buf).digest('hex'))
-          if (/^cache2\/entries\//.test(rel)) entryData.set(m.tag + rel, cacheDataHash(buf))
+          if (/^cache2\/entries\//.test(rel)) { entryData.set(m.tag + rel, cacheDataHash(buf)); entryAlt.set(m.tag + rel, altDataType(buf)) }
         } catch { m.set(rel, 'unreadable') }
       }
     }
@@ -114,6 +130,7 @@ function cookieChange(a, b) {
     const ch = Object.keys(cols).filter((c) => cols[c] !== was[c])
     if (ch.length) o.push(k + ': ' + ch.join(','))
   }
+  for (const k of Object.keys(a?.cookieCols ?? {})) if (!b?.cookieCols?.[k]) o.push('gone ' + k)
   return o
 }
 // Firefox's quota store: which table, row and column moved (hashes only).
@@ -246,12 +263,36 @@ try {
   out.goCacheChanged = [...d1.tc, ...d1.accessTime].filter((c) => /^changed cache2\/entries\//.test(c)).map((c) => {
     const rel = c.replace(/^changed /, '')
     const x = entryData.get(A1.tag + rel), y = entryData.get(B.tag + rel)
-    return { key: cacheKey(dir, rel), data: x == null || y == null ? 'unparsed' : x === y ? 'same' : 'CHANGED' }
+    return { rel, key: cacheKey(dir, rel), data: x == null || y == null ? 'unparsed' : x === y ? 'same' : 'CHANGED',
+      altBefore: entryAlt.get(A1.tag + rel) ?? null, altAfter: entryAlt.get(B.tag + rel) ?? null }
   })
   if (quotaA1) out.goQuotaChanges = tableChange(quotaA1, logical(dir, 'storage.sqlite'))
+  // Stated limits and bookkeeping, as ruled (#957, #997); everything else stays RED.
+  const limits = [], move = (pred, to, why) => { for (const c of d1.tc.filter(pred)) { d1.tc.splice(d1.tc.indexOf(c), 1); to.push(c + ' -- ' + why) } }
+  const COOKIE_FILE = (c) => /(cookies\.sqlite(-wal)?|Default\/Cookies(-journal)?)$/.test(c)
+  const accessCols = /^(lastAccessed|last_access_utc)$/
+  const cookieRows = out.goCookieChanges.map((s) => {
+    const m = /^(.+?): (.+)$/.exec(s)
+    return m ? { who: m[1], cols: m[2].split(','), s } : { who: s, cols: null, s }
+  })
+  const accessOnly = (r) => r.cols && r.cols.every((c) => accessCols.test(c))
+  const clearance = (r) => / cf_clearance$/.test(r.who) && !/^gone /.test(r.who)
+  if (cookieRows.every((r) => accessOnly(r) || clearance(r))) {
+    if (cookieRows.some((r) => !accessOnly(r))) move(COOKIE_FILE, limits, "Cloudflare's clearance cookie renewed (stated limit, #997): " + cookieRows.filter((r) => !accessOnly(r)).map((r) => r.s).join('; '))
+    else move(COOKIE_FILE, d1.accessTime, 'cookies read, not written: ' + (cookieRows.map((r) => r.s).join('; ') || 'no row moved'))
+  }
+  const quotaCols = /^(usage|client_usages|metadata_flags|last_access_time|accessed)$/
+  if ((out.goQuotaChanges ?? []).every((s) => /^origin: /.test(s) && s.slice(8).split(',').every((c) => quotaCols.test(c))))
+    move((c) => c === 'changed storage.sqlite', d1.accessTime, 'quota usage figures (bookkeeping, #997): ' + (out.goQuotaChanges ?? []).join('; '))
+  for (const e of out.goCacheChanged) {
+    const ours = e.key.startsWith(BASE) && /\.js$/.test(e.key)
+    if (ours && /bytecode/.test(e.altAfter ?? '') && e.data !== 'same')
+      move((c) => c === 'changed ' + e.rel, limits, `compiled bytecode of our own public script ${e.key} (alt-data ${e.altAfter}; stated limit, #997)`)
+  }
+  out.goStatedLimits = limits
+  out.goAccessTimeLimit = d1.accessTime.slice(0, 20)
   out.GO = d1.tc.length === 0 ? 'GO' : 'RED'
   out.goTcDiffs = d1.tc.slice(0, 20)
-  out.goAccessTimeLimit = d1.accessTime.slice(0, 20)
   out.goBrowserOwnDiffs = d1.other.slice(0, 20)
 
   // NO-GO

@@ -233,7 +233,8 @@ console.log('9. held (zeroOptIn.ts; #917: the pills ship, Zero does not)')
   check('the production build has the flag off', /^VITE_ZERO=0$/m.test(src('.env.production')))
   const state = src('src/client/zeroState.ts')
   check('the explainer states the browser\'s access-time notes as its limit, plainly (#957)',
-    /a limit of the browser and the system, not a setting/.test(state) && /noting when it last opened its saved copy of Technetium's own files and this site's storage/.test(state))
+    /a limit of the browser and the system, not a setting/.test(state) && /noting when it last opened its saved copy of Technetium's own files and this site's storage/.test(state) &&
+    /keeping a compiled copy of Technetium's own public code/.test(state) && /\(Cloudflare\) renewing the pass it gives this browser/.test(state))
 }
 
 if (failures) { console.log(`${failures} FAILED`); process.exit(1) }
