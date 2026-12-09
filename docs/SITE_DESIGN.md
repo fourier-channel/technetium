@@ -320,7 +320,7 @@ backlog, with one instance always held back for urgent work.
 ---
 
 ## technetium -- the client
-<!-- traced: 2026-11-27 repo=technetium@73b9fc1 -->
+<!-- traced: 2026-12-09 repo=technetium@7bbdda2 -->
 
 A custom Matrix client for the community, built from scratch on the Matrix
 client-server API. It is the surface most people will spend their time in, and
@@ -365,8 +365,8 @@ most of the others follow from it.
 **Signup is by invite code and new accounts start at Member.** An admin
 issues an invite code good for one registration, several, or unlimited,
 which can expire or be revoked; without one the signup POST is refused.
-Every new account starts at Member (Developer, 2026-12-09); staff may lower
-one to Restricted. A viewer below Member sees every list as one page of at
+Since 2026-12-09 every new account starts at Member; staff may lower one
+to Restricted. A viewer below Member sees every list as one page of at
 most 20 posts -- page 2 answers 410 Gone -- and that ceiling clamps the
 `limit` parameter too, otherwise the restriction would be one query
 parameter wide. Comments, notes and the forum
