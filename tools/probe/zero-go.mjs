@@ -116,6 +116,19 @@ function cookieChange(a, b) {
   }
   return o
 }
+// Firefox's quota store: which table, row and column moved (hashes only).
+function tableChange(a, b) {
+  const ch = []
+  for (const [t, rows] of Object.entries(b?.tables ?? {})) {
+    for (const [k, cols] of Object.entries(rows)) {
+      const was = a?.tables?.[t]?.[k]
+      if (!was) { ch.push(`${t} new row`); continue }
+      const moved = Object.keys(cols).filter((c) => was[c] !== cols[c])
+      if (moved.length) ch.push(`${t}: ${moved.join(',')}`)
+    }
+  }
+  return ch
+}
 function diff(a, b) {
   const ch = []
   for (const [k, v] of b) if (a.get(k) !== v) ch.push((a.has(k) ? 'changed ' : 'new ') + k)
@@ -204,6 +217,7 @@ try {
   const A1 = inventory(dir)
   const COOKIES = ENGINE === 'firefox' ? 'cookies.sqlite' : 'Default/Cookies'
   const cookiesA1 = logical(dir, COOKIES)
+  const quotaA1 = ENGINE === 'firefox' ? logical(dir, 'storage.sqlite') : null
   const d0 = diff(A, A1)
   out.enteringWrites = d0.tc.slice(0, 10)
   out.enteringLogical = logicalOf(dir, d0.tc)
@@ -228,6 +242,13 @@ try {
   out.goLogical = logicalOf(dir, d1.tc)
   out.goCookieChanges = cookieChange(cookiesA1, logical(dir, COOKIES))
   out.goCacheKeys = d1.tc.filter((c) => /^new cache2\/entries\//.test(c)).map((c) => cacheKey(dir, c.replace(/^new /, '')))
+  // A changed entry: which URL, and did its DATA move or only its metadata?
+  out.goCacheChanged = [...d1.tc, ...d1.accessTime].filter((c) => /^changed cache2\/entries\//.test(c)).map((c) => {
+    const rel = c.replace(/^changed /, '')
+    const x = entryData.get(A1.tag + rel), y = entryData.get(B.tag + rel)
+    return { key: cacheKey(dir, rel), data: x == null || y == null ? 'unparsed' : x === y ? 'same' : 'CHANGED' }
+  })
+  if (quotaA1) out.goQuotaChanges = tableChange(quotaA1, logical(dir, 'storage.sqlite'))
   out.GO = d1.tc.length === 0 ? 'GO' : 'RED'
   out.goTcDiffs = d1.tc.slice(0, 20)
   out.goAccessTimeLimit = d1.accessTime.slice(0, 20)
