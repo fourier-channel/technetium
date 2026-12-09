@@ -120,7 +120,7 @@ check('runs alternate as cut', runs.map((r) => (r.mark ? 'M' : 'p') + r.text).jo
 check('no spans is one plain run', JSON.stringify(highlightRuns('abc', [])) === '[{"text":"abc","mark":false}]')
 
 console.log('provenance mode: horizon links (P8)')
-check('a roadmap id anchors verbatim', horizonHref('tc.154') === 'https://41chan.net/horizon/#tc.154')
+check('a roadmap id anchors verbatim', horizonHref('tc.154') === 'https://fourier.channel/horizon/#tc.154')
 for (const id of ['TC.154', 'tc-154', 'tc.154a', 'tc.', '.154', 'tc.154#x', 'javascript:alert(1)', '']) {
   check(`id ${JSON.stringify(id)} gets no link`, horizonHref(id) === null)
 }

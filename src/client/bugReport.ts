@@ -5,7 +5,7 @@
 //
 // Operator, 2026-11-02: "Bug reports are directed to /horizon/" and "Bug
 // reports and feature requests are handled via the /horizon/ page". The page
-// is 41chan.net/horizon/; its "Talk to Fourier" section (#intake) is a short
+// is fourier.channel/horizon/; its "Talk to Fourier" section (#intake) is a short
 // conversation with Fourier-chan, who files the report into the same queue
 // `coherence bugs` works. It needs no sign-in and no room, so a member who
 // reads the notice can follow it the moment they read it.
@@ -25,7 +25,7 @@
 // ---------------------------------------------------------------------------
 
 export const BUG_REPORT = {
-  url: 'https://41chan.net/horizon/#intake',
+  url: 'https://fourier.channel/horizon/#intake',
   // The page as a member would say it, and the section heading on it.
   page: 'the horizon page',
   section: 'Talk to Fourier',

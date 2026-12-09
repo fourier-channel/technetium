@@ -56,7 +56,7 @@ check('counts include the rows that are not public', m0?.text === 'Launch: 2 of 
 check('all done says done', items.find((i) => i.id === 'm1')?.text === 'Done: Booru')
 check('an unreadable date says no date', items.find((i) => i.id === 'm2')?.text === 'Later: 0 of 1 done')
 check('a bad month says no date, bad counts count nothing', items.find((i) => i.id === 'm5')?.text === 'Bad month: 0 of 1 done')
-check('each links to its milestone on horizon', m0?.href === 'https://41chan.net/horizon/#m0')
+check('each links to its milestone on horizon', m0?.href === 'https://fourier.channel/horizon/#m0')
 check('no item quotes a summary or a row', items.every((i) => !/\bt\b|\bs\b/.test(i.text.replace(/\d+ of \d+/, ''))))
 
 console.log('horizon feed: a file of the wrong shape is refused')
@@ -92,7 +92,7 @@ console.log('horizon feed: on source')
 const src = code('src/ui/tickerSource.ts')
 check('the file is read without cookies', /credentials: 'omit'/.test(code('src/client/horizonStatus.ts')) && /readHorizonStatus\(\)/.test(src))
 check('every failure is reported', /reportIgnored\('ticker: horizon', err\)/.test(src))
-check('the status file is horizon\'s', HORIZON_STATUS_URL === 'https://41chan.net/horizon/status.json')
+check('the status file is horizon\'s', HORIZON_STATUS_URL === 'https://fourier.channel/horizon/status.json')
 const app = code('src/App.tsx')
 check('App reads horizon for every member, one source for the app',
   /const TICKER_SOURCE = horizonTickerSource\(\)\n/.test(app) && /source=\{TICKER_SOURCE\}/.test(app))

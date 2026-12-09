@@ -199,7 +199,7 @@ export function highlightRuns(text: string, spans: readonly (readonly [number, n
 // Where a roadmap id lands on horizon. Rows anchor on their roadmap id
 // (operator, 2026-11-28, P8; fourier-domain 76e7cf7 render-docs _anchor):
 // "tc.154" -> #tc.154, the id verbatim.
-export const HORIZON_URL = 'https://41chan.net/horizon/'
+export const HORIZON_URL = 'https://fourier.channel/horizon/'
 
 export function horizonHref(id: string): string | null {
   if (!/^[a-z]+\.\d+$/.test(id)) return null
