@@ -100,9 +100,13 @@ export const ZERO_EXPLAINER = [
   'Zero mode is experimental.',
   'While it is on, Technetium writes nothing to this device: no stored data, no saved settings, no cached pictures. ' +
     'What it would have saved is held in memory instead. Settings you change are still saved to your account on the server.',
-  'It cannot cover what the browser and the system do on their own: your browser history and session restore, ' +
-    "the browser's notes of when it last used Technetium's files, and the system's pagefile, swap and hibernation. " +
-    'A private window and full-disk encryption close those.',
+  // The limits are the browser's and the system's, not settings Technetium
+  // could change (Developer, 2026-12-09, #957: "we specify what our physical
+  // limitations are"). Every request Technetium makes itself already skips
+  // the disk cache; what is left is the browser's own bookkeeping.
+  'What it cannot stop is a limit of the browser and the system, not a setting: your browser history and session restore; ' +
+    "the browser noting when it last opened its saved copy of Technetium's own files and this site's storage (a time, " +
+    "nothing of what you did); and the system's pagefile, swap and hibernation. A private window and full-disk encryption close those.",
   'It costs more memory, because what it would have saved is held in memory, and more bandwidth, because pictures ' +
     'are downloaded again rather than read from the disk cache. Videos, sound clips and the booru panel show "Not Available Yet" while it is on.',
   'Leaving Zero asks whether to discard what happened in it (the default) or keep it. Either way you stay signed in.',

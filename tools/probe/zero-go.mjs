@@ -6,7 +6,13 @@
 //  GO     the profile's files, hashed before Zero and again inside Zero after
 //         browsing, opening media and receiving a message, are identical in
 //         every place Technetium can write (storage, cookies, disk cache,
-//         blob spill). Browser-own files are listed apart.
+//         blob spill), apart from the browser's ACCESS-TIME BOOKKEEPING,
+//         accepted as a limit of the browser (Developer, 2026-12-09, #957)
+//         and listed apart: a CHANGED (never new, never gone) Chromium cache
+//         index, Firefox cache index, Firefox origin quota record
+//         (.metadata-v2), or Firefox cache entry whose DATA is byte-identical
+//         (only the metadata after it moved). Anything else is RED.
+//         Browser-own files are listed apart.
 //  NO-GO  a write through a reference kept from before Zero is REFUSED; a
 //         write that bypasses the tripwire too (the native setter) DOES show
 //         in the inventory (proves the inventory can see a write).
@@ -37,13 +43,47 @@ const TC = ENGINE === 'firefox'
   ? [/^storage\//, /^cookies\.sqlite/, /^webappsstore\.sqlite/, /^cache2\//, /^storage\.sqlite/]
   : [/IndexedDB\//, /Local Storage\//, /Session Storage\//, /\/Cache\//, /Cookies/, /Service Worker\//, /File System\//, /blob_storage\//, /Shared Dictionary\//]
 
+// A Firefox cache2 entry is its data, then metadata; the last 4 bytes are the
+// metadata's offset (big-endian). The data's hash tells a read (metadata only:
+// fetch count, last-fetched time, frecency) from a write.
+const entryData = new Map()
+function cacheDataHash(buf) {
+  if (buf.length < 4) return null
+  const off = buf.readUInt32BE(buf.length - 4)
+  return off <= buf.length - 4 ? createHash('sha256').update(buf.subarray(0, off)).digest('hex') : null
+}
+// Access-time bookkeeping: what a browser rewrites to note that it READ.
+const ACCESS_TIME = ENGINE === 'firefox'
+  ? [/^cache2\/index$/, /^storage\/default\/[^/]+\/\.metadata-v2$/]
+  : [/\/Cache\/Cache_Data\/index$/, /\/Cache\/Cache_Data\/index-dir\/the-real-index$/]
+function accessTimeOnly(c, a, b) {
+  const m = /^changed (.+)$/.exec(c)
+  if (!m) return false
+  const rel = m[1]
+  if (ACCESS_TIME.some((r) => r.test(rel))) return true
+  if (ENGINE === 'firefox' && /^cache2\/entries\//.test(rel)) {
+    const x = entryData.get(a + rel), y = entryData.get(b + rel)
+    return !!x && x === y
+  }
+  return false
+}
+
+let invN = 0
 function inventory(dir) {
   const m = new Map()
+  m.tag = 'inv' + (invN++) + ':'
   const walk = (d) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p)
-      else if (e.isFile()) { try { m.set(relative(dir, p), createHash('sha256').update(readFileSync(p)).digest('hex')) } catch { m.set(relative(dir, p), 'unreadable') } }
+      else if (e.isFile()) {
+        const rel = relative(dir, p)
+        try {
+          const buf = readFileSync(p)
+          m.set(rel, createHash('sha256').update(buf).digest('hex'))
+          if (/^cache2\/entries\//.test(rel)) entryData.set(m.tag + rel, cacheDataHash(buf))
+        } catch { m.set(rel, 'unreadable') }
+      }
     }
   }
   walk(dir)
@@ -80,8 +120,10 @@ function diff(a, b) {
   const ch = []
   for (const [k, v] of b) if (a.get(k) !== v) ch.push((a.has(k) ? 'changed ' : 'new ') + k)
   for (const k of a.keys()) if (!b.has(k)) ch.push('gone ' + k)
-  const tc = ch.filter((c) => TC.some((r) => r.test(c.replace(/^\w+ /, ''))))
-  return { tc, other: ch.filter((c) => !tc.includes(c)) }
+  const inTc = ch.filter((c) => TC.some((r) => r.test(c.replace(/^\w+ /, ''))))
+  const accessTime = inTc.filter((c) => accessTimeOnly(c, a.tag, b.tag))
+  const tc = inTc.filter((c) => !accessTime.includes(c))
+  return { tc, accessTime, other: ch.filter((c) => !inTc.includes(c)) }
 }
 function cpuTicks(dir) {
   const procs = []
@@ -134,6 +176,10 @@ page.on('console', (m) => { if (/\[zero\]/.test(m.text())) consoleZero.push(m.ty
 let eventId = null
 try {
   await tcp.signIn(page, BASE)
+  // Zero is held (client/zeroOptIn.ts): this browser opts in, on disk, before
+  // the pre-Zero inventory is taken.
+  await page.evaluate(() => localStorage.setItem('net.41chan.zero_opt_in', '1'))
+  await page.reload()
   await waitReady(page)
   // Open the room once in disk mode, so the pre-Zero state already knows it.
   await page.locator('button[title^="under construction"]').first().click().catch(() => {})
@@ -184,6 +230,7 @@ try {
   out.goCacheKeys = d1.tc.filter((c) => /^new cache2\/entries\//.test(c)).map((c) => cacheKey(dir, c.replace(/^new /, '')))
   out.GO = d1.tc.length === 0 ? 'GO' : 'RED'
   out.goTcDiffs = d1.tc.slice(0, 20)
+  out.goAccessTimeLimit = d1.accessTime.slice(0, 20)
   out.goBrowserOwnDiffs = d1.other.slice(0, 20)
 
   // NO-GO

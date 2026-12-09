@@ -231,6 +231,9 @@ console.log('9. held (zeroOptIn.ts; #917: the pills ship, Zero does not)')
   check('the #tc-zero fragment is ignored where Zero is not offered', /return location\.hash === ZERO_HASH && zeroEnabled\(\)/.test(boot))
   check('Settings -> Unfinished features carries the opt-in', /zeroOptInStore\.write\('1'\)/.test(settings) && /zeroOptInStore\.remove\(\)/.test(settings))
   check('the production build has the flag off', /^VITE_ZERO=0$/m.test(src('.env.production')))
+  const state = src('src/client/zeroState.ts')
+  check('the explainer states the browser\'s access-time notes as its limit, plainly (#957)',
+    /a limit of the browser and the system, not a setting/.test(state) && /noting when it last opened its saved copy of Technetium's own files and this site's storage/.test(state))
 }
 
 if (failures) { console.log(`${failures} FAILED`); process.exit(1) }
