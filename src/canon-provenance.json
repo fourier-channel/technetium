@@ -154,9 +154,6 @@
   "id.16": [
    "site"
   ],
-  "tc.91": [
-   "technetium"
-  ],
   "ing.50": [
    "sampling"
   ],
@@ -177,9 +174,6 @@
    "technetium"
   ],
   "tc.163": [
-   "behind"
-  ],
-  "tc.164": [
    "behind"
   ],
   "tc.38": [
@@ -1170,10 +1164,16 @@
   "ops.87": [
    "site"
   ],
+  "tc.91": [
+   "technetium"
+  ],
   "tc.149": [
    "technetium"
   ],
   "ing.63": [
+   "behind"
+  ],
+  "tc.164": [
    "behind"
   ],
   "boo.123": [
@@ -2205,12 +2205,6 @@
    "bug": null
   },
   {
-   "row": "tc.91",
-   "date": "2026-11-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ing.50",
    "date": "2026-09-13",
    "kind": "origin",
@@ -2249,12 +2243,6 @@
   {
    "row": "tc.163",
    "date": "2026-12-08",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.164",
-   "date": "2026-12-07",
    "kind": "origin",
    "bug": null
   },
@@ -4419,6 +4407,12 @@
    "bug": null
   },
   {
+   "row": "tc.91",
+   "date": "2026-11-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "tc.149",
    "date": "2026-09-26",
    "kind": "origin",
@@ -4439,6 +4433,12 @@
   {
    "row": "ing.63",
    "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.164",
+   "date": "2026-12-07",
    "kind": "origin",
    "bug": null
   },
@@ -6000,8 +6000,8 @@
    "tc.60"
   ],
   "src/App.tsx": [
-   "tc.91",
    "tc.155",
+   "tc.91",
    "tc.111"
   ],
   "src/client/accountDataEcho.ts": [
