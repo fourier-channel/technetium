@@ -362,15 +362,15 @@ A Danbooru fork. What differs from stock Danbooru, and why:
 **It serves no media.** Covered above. This is the largest single difference and
 most of the others follow from it.
 
-**Signup is by invite code and new accounts start at Member.** An admin
+**Signup is by invite code and new accounts start restricted.** An admin
 issues an invite code good for one registration, several, or unlimited,
 which can expire or be revoked; without one the signup POST is refused.
-From the booru deploy after 2026-12-09, every new account starts at
-Member; staff may lower one to Restricted. A viewer below Member sees every list as one page of at
-most 20 posts -- page 2 answers 410 Gone -- and that ceiling clamps the
-`limit` parameter too, otherwise the restriction would be one query
-parameter wide. Comments, notes and the forum
-do not exist on this fork; they 404 rather than merely leaving the nav.
+A new account starts at Restricted, and staff raise it to Member. A viewer
+below Member sees every list as one page of at most 20 posts -- page 2
+answers 410 Gone -- and that ceiling clamps the `limit` parameter too,
+otherwise the restriction would be one query parameter wide. Comments,
+notes and the forum do not exist on this fork; they 404 rather than merely
+leaving the nav.
 
 **It looks like a different site.** "Modulation" is a replacement skin and
 post page -- gallery, navbar, landing panel at the root route, a session strip
