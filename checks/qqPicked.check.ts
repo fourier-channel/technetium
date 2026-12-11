@@ -21,7 +21,8 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { FIXTURES } from './qqPromptTags.fixtures.ts'
 import { readSegment } from '../src/qq/qqi.ts'
 import {
-  markOf, matchPicked, overlap, pickedList, pickedListWords, pickedStat, pickedTree, SAME_FOLDER, SAMPLE_TARGET,
+  handOverEstimate, LOCAL_MS_PER_FILE, markOf, matchPicked, NETWORK_MS_PER_FILE, overlap, pickedList, pickedListWords, pickedStat,
+  pickedTree, SAME_FOLDER, SAMPLE_TARGET,
 } from '../src/qq/pickedFolder.ts'
 import { FolderScan, INDEX_DIR, listTree } from '../src/qq/scan.ts'
 import type { Keeper, QqDirHandle, QqFileHandle } from '../src/qq/folderStore.ts'
@@ -190,6 +191,18 @@ console.log('== remembered by fingerprint, never by handle (the real folderStore
   await reloaded.forgetRoot(first.root.id)
   check('forgotten: gone, with this visit\'s snapshot', (await reloaded.listRoots()).every((r) => r.id !== first.root.id) &&
     reloaded.pickedStatFor(first.root.id) === undefined)
+}
+
+console.log('== the hand-over estimate, against what was measured (board #1113)')
+{
+  const local = handOverEstimate(50_000).localSeconds
+  const net = handOverEstimate(50_000).networkSeconds
+  check('50,000 local: the measured 3.3 s, within 10%', Math.abs(local - 3.3) / 3.3 < 0.1, local)
+  check('50,000 over a 1 ms share: the measured 77 s, within 10%', Math.abs(net - 77.4) / 77.4 < 0.1, net)
+  check('the network costs more than the disk, per file', NETWORK_MS_PER_FILE > 10 * LOCAL_MS_PER_FILE)
+  const panel = (await import('node:fs')).readFileSync(new URL('../src/qq/QuickQueuePanel.tsx', import.meta.url), 'utf8')
+  check('the words before a pick say 3 seconds per 50,000 locally and over a minute on a share (what the constants give)',
+    /about 3 seconds for every 50,000 files/.test(panel) && /over a minute for every 50,000 on a/.test(panel) && local < 4 && net > 60)
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nqqPicked: all ok')

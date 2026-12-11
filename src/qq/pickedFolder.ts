@@ -239,3 +239,26 @@ export function folderPickerSupported(): boolean {
   return typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype &&
     typeof indexedDB !== 'undefined'
 }
+
+// --- What a hand-over costs ----------------------------------------------------
+
+/**
+ * What the browser's picker costs before the page sees anything: it lists
+ * and stats every file in the folder, with no progress the page can show.
+ * Measured by tools/probe/qq-picker.mjs in Firefox on vesper, 2026-12-11:
+ * - the computer's own disk: 50,000 files in 3.3 s (2,000 in 0.13 s), linear;
+ * - an SMB share with a 1 ms round trip: 10,000 files in 1.5 s but 50,000 in
+ *   77 s. Past the SMB client's one-second attribute cache every file costs
+ *   its own round trip, so a big folder costs about one round trip per file,
+ *   and Wi-Fi's longer round trips cost more.
+ * Linux's SMB client; Windows' was not measured. Estimates, said as such.
+ */
+export const LOCAL_MS_PER_FILE = 0.066
+export const NETWORK_MS_PER_FILE = 1.55
+
+export function handOverEstimate(files: number): { localSeconds: number; networkSeconds: number } {
+  return { localSeconds: (files * LOCAL_MS_PER_FILE) / 1000, networkSeconds: (files * NETWORK_MS_PER_FILE) / 1000 }
+}
+
+/** Past this many files, or on a network share, a subfolder first is advised. */
+export const BIG_FOLDER = 20_000

@@ -11,7 +11,7 @@ import {
   type Arranged, type ListedEntry, type Permission,
 } from './qqGrid'
 import { createThumbs, renderThumb } from './thumbs'
-import { folderPickerSupported, pickedList, pickedListWords } from './pickedFolder'
+import { BIG_FOLDER, folderPickerSupported, handOverEstimate, pickedList, pickedListWords } from './pickedFolder'
 import { FolderScan, INDEX_DIR, STALL_MS, stalled, storedDeviceId, type ScanPhase, type ScanProgress } from './scan'
 import { childTiles, subtreeOf, tileWords, type ScanFolders, type TileProgress } from './scanRollup'
 
@@ -62,11 +62,6 @@ function size(bytes: number): string {
   return `${(bytes / 1e9).toFixed(2)} GB`
 }
 
-/** What choosing a folder with the browser's picker costs, said before it
- *  is paid (the Scan's rule: the cost first). Measured by
- *  tools/probe/qq-picker.mjs in Firefox on a computer's own disk, 2026-12-11:
- *  50,000 files handed over in 3.3 s, the grid 0.6 s after. Not measured: a
- *  network share or a phone, so the sentence says only that they are slower. */
 /** Said before the browser's folder picker opens, EVERY time (board #1111).
  *  Firefox's picker and Chromium's both call choosing a folder "Upload" and
  *  then ask to confirm uploading every file in it: the browser cannot know
@@ -80,8 +75,30 @@ const PICKER_UPLOAD =
   'Your browser will call this Upload and ask you to confirm. Nothing leaves this device: QuickQueue reads the ' +
   'pictures here and sends no file anywhere until you post one.'
 
+/** What choosing a folder with the browser's picker costs, said before it
+ *  is paid (the Scan's rule: the cost first). The figures are measured
+ *  (pickedFolder.ts LOCAL_MS_PER_FILE, NETWORK_MS_PER_FILE; board #1113). */
 const PICKER_COST =
-  'On a computer\'s own disk that takes about 3 seconds for every 50,000 files; a network share or a phone takes longer.'
+  'Before QuickQueue sees anything, the browser lists every file in the folder and shows no progress while it does: ' +
+  'about 3 seconds for every 50,000 files on this computer\'s own disk, but over a minute for every 50,000 on a ' +
+  'network share, and longer over Wi-Fi. For a very large folder, or one on a network share, pick a subfolder first.'
+
+/** For a folder chosen before: what the hand-over should cost, from its size then. */
+function knownCost(name: string, files: number): string {
+  const e = handOverEstimate(files)
+  return `Last time "${name}" held ${counted(files, 'file')}: about ${duration(e.localSeconds)} on this computer's own disk, ` +
+    `about ${duration(e.networkSeconds)} on a wired network share, longer over Wi-Fi.` +
+    (files > BIG_FOLDER ? ' Picking a subfolder of it is quicker.' : '')
+}
+
+/** Said while the browser has the folder and the page can only wait. Measured
+ *  (board #1113): a reload during a hand-over waits for it to finish, and a
+ *  closed tab does not stop it; quitting the browser does. */
+const PICKER_WAIT =
+  'The browser gives no progress while you choose, nor while it lists. To see that it is working, open the system\'s task ' +
+  'manager (Task Manager on Windows, Activity Monitor on a Mac): the browser shows disk or network activity while it lists. ' +
+  'This page cannot stop the listing: a reload waits for it, and closing the tab does not end it; quitting the browser does. ' +
+  'Stop waiting puts QuickQueue back and ignores the folder when it arrives.'
 
 const FINISHED: ReadonlySet<ScanPhase> = new Set(['done', 'stopped', 'failed'])
 
@@ -178,6 +195,9 @@ export default function QuickQueuePanel() {
   }, [scanPhase])
 
   const root = roots?.find((r) => r.id === rootId) ?? null
+  // A folder chosen again: its size last time gives the wait an estimate.
+  const choosingRoot = choosing?.target != null ? roots?.find((r) => r.id === choosing.target) : undefined
+  const choosingKnown = choosingRoot?.picked?.count ? knownCost(choosingRoot.name, choosingRoot.picked.count) : ''
   const dir: QqDirHandle | null = trail.length > 0 ? trail[trail.length - 1] : (root?.handle ?? null)
   const herePath = trail.map((d) => d.name).join('/')
   const dirKey = root ? `${root.id}/${herePath}` : ''
@@ -452,7 +472,9 @@ export default function QuickQueuePanel() {
   }
 
   const onPicked = async (list: FileList | null) => {
-    const target = choosing?.target ?? null
+    // Stop waiting was pressed: what the browser hands over now is ignored.
+    if (!choosing) return
+    const target = choosing.target
     setChoosing(null)
     if (!list) return
     const got = pickedList(list)
@@ -670,10 +692,13 @@ export default function QuickQueuePanel() {
         )}
         {choosing && <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>}
         {choosing && (
-          <p className="tc-qq-note tc-qq-choosing">
-            Waiting for the folder you choose ({duration(choosingSeconds)}). Once it is chosen, the browser lists
-            everything in it before QuickQueue sees any of it, and shows no progress of its own while it does. {PICKER_COST}
-          </p>
+          <div className="tc-qq-ask tc-qq-choosing">
+            <p className="tc-qq-note">
+              Waiting for the browser: {duration(choosingSeconds)}. {choosingKnown}
+            </p>
+            <p className="tc-qq-note">{PICKER_WAIT}</p>
+            <button type="button" className="tc-pill" onClick={() => setChoosing(null)}>Stop waiting</button>
+          </div>
         )}
         {view === 'pick' && (
           <div className="tc-qq-ask">
@@ -697,7 +722,7 @@ export default function QuickQueuePanel() {
             <p className="tc-qq-note">
               This browser lends QuickQueue a folder for one visit only, so "{root.name}" is chosen again after a
               reload. What this browser kept for it (its index and thumbnails) is used again, so a Scan reads only
-              pictures added or changed since. {PICKER_COST}
+              pictures added or changed since. {root.picked.count ? knownCost(root.name, root.picked.count) : PICKER_COST}
             </p>
             {!choosing && <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>}
             <button type="button" className="tc-pill" onClick={() => void reopen()}>Choose {root.name} again</button>

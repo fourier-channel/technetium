@@ -67,8 +67,15 @@ function png(i, prompt) {
 const rel = (i) => `2026-12-${String(1 + Math.floor(i / PER_FOLDER)).padStart(3, '0')}/ComfyUI_${String(i).padStart(6, '0')}_.png`
 const prompt = (i, v = '') => `1girl, lantern, snow, night sky${v}\nNegative prompt: blurry\nSteps: 20, Sampler: Euler a, Seed: ${i}`
 
-const tmp = mkdtempSync(join(tmpdir(), 'qq-picker-'))
+// QQ_PICKER_BUILD: build the folder here instead of a fresh temp dir (the
+// backing directory of a network share); QQ_PICKER_PICK: the path the browser
+// is handed (the same folder through the share's mount). Measures a hand-over
+// over the network rather than the local disk.
+const build = process.env.QQ_PICKER_BUILD
+const tmp = build ? join(build, `qq-picker-${process.pid}`) : mkdtempSync(join(tmpdir(), 'qq-picker-'))
+if (build) mkdirSync(tmp)
 const root = join(tmp, 'Outputs')
+const pickRoot = process.env.QQ_PICKER_PICK ? join(process.env.QQ_PICKER_PICK, `qq-picker-${process.pid}`, 'Outputs') : root
 const facts = []
 let ok = true
 const expect = (what, cond, detail) => { facts.push(`${cond ? 'ok  ' : 'FAIL'} ${what}${detail === undefined ? '' : ` -- ${detail}`}`); if (!cond) ok = false }
@@ -81,6 +88,7 @@ try {
     writeFileSync(p, png(i, prompt(i)))
   }
   writeFileSync(join(root, 'notes.txt'), 'not a picture')
+  if (pickRoot !== root) facts.push(`picked through ${pickRoot.replace(/qq-picker-\d+/, 'qq-picker-<pid>')}`)
   facts.push(`built ${N} pictures in ${readdirSync(root).length - 1} folders in ${Math.round(performance.now() - tb)} ms`)
 
   const browser = await pw[engine].launch()
@@ -117,7 +125,7 @@ try {
     expect(`before "${button}": the panel says what Upload means`, /Nothing leaves this device/.test(said ?? ''), said)
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
     const setAt = await page.evaluate(() => performance.now())
-    await chooser.setFiles(root)
+    await chooser.setFiles(pickRoot, { timeout: 0 })
     await page.waitForFunction(() => window.__changeAt !== null, null, { timeout: 600_000 })
     await page.locator('.tc-qq[data-view="ready"] .tc-qq-count').filter({ hasText: /picture|folder/ }).waitFor({ timeout: 600_000 })
     const [changeAt, gridAt] = await page.evaluate(() => [window.__changeAt, performance.now()])
@@ -145,8 +153,23 @@ try {
   const access = await page.locator('.tc-qq').getAttribute('data-access')
   expect('the panel offers the folder picker, not "cannot open folders"', access === 'picker', access)
 
+  // Stop waiting: the folder the browser hands over afterwards is ignored.
+  {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Pick a folder' }).click()])
+    const wait = await page.locator('.tc-qq-choosing').textContent()
+    expect('while waiting: no progress said, how to check, and that the page cannot stop it',
+      /no progress/.test(wait ?? '') && /Task Manager/.test(wait ?? '') && /cannot stop the listing/.test(wait ?? ''), wait)
+    await page.getByRole('button', { name: 'Stop waiting' }).click()
+    await chooser.setFiles(pickRoot, { timeout: 0 })
+    await page.waitForTimeout(1500)
+    const roots = await page.locator('.tc-qq-root').count()
+    expect('Stop waiting: the folder handed over afterwards is ignored', roots === 0 && (await page.locator('.tc-qq').getAttribute('data-view')) === 'pick', roots)
+  }
   const t1 = await choose('Pick a folder')
   facts.push(`hand-over (chooser set -> change event): ${t1.handOver} ms; grid after it: ${t1.grid} ms`)
+  // QQ_PICKER_HANDOVER_ONLY=1: the hand-over is all that is measured.
+  steps: {
+  if (process.env.QQ_PICKER_HANDOVER_ONLY) break steps
   if (MUTANT) {
     // The leak the check must catch: one picked file sent to the server.
     await page.evaluate(() => fetch('/qq-mutant-upload', { method: 'POST', body: document.querySelector('.tc-qq-picker').files[0] }).catch(() => {}))
@@ -193,6 +216,7 @@ try {
   facts.push(`scan 2: ${s2.ms} ms; ${s2.after}`)
   expect('only the added and the changed picture are read', /^Scan of "Outputs" finished: 2 pictures read \(1 was indexed but had changed\)/.test(s2.after ?? ''), s2.after)
 
+  }
   expect('no page errors', errors.length === 0, errors.join(' / '))
   facts.push(`sent: ${sent.requests} requests (${[...sent.hosts].map(([h, n]) => `${h} ${n}`).join(', ')}), ${sent.frames} WebSocket frames`)
   expect('NOTHING LEAVES: no request carried a body', sent.bodies.length === 0, sent.bodies.join(', '))
