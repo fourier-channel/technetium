@@ -8,6 +8,8 @@ import { describeInviteError } from '../client/userDirectory'
 import { reportAlways } from '../client/report'
 import { isDirect } from '../client/roomClass'
 import { closeDm, dmCloseWarning, leaveLabel, leaveConfirmLabel } from '../client/dmClose'
+import { describeRenameError, renameEdit, renameRefusal, writeRoomName, type StateSend } from '../client/roomName'
+import { hydraCreators } from '../client/powerLevels'
 
 const PRESET_ICONS = ['💬', '📌', '🎮', '🎨', '🔥', '⭐', '🛠️', '📁', '🤖', '👾', '🧪', '📷'] // ascii-ok: display glyph or label
 
@@ -48,6 +50,12 @@ export function RoomContextMenu({
   const [markingRead, setMarkingRead] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
+  // Renaming for everyone (m.room.name, client/roomName.ts): the draft, the
+  // write in flight, and what went wrong. A failure keeps the text.
+  const [naming, setNaming] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
+  const [nameSaving, setNameSaving] = useState(false)
+  const [nameError, setNameError] = useState<string | null>(null)
 
   // A DM is not left, it is CLOSED: leave, forget, and drop it from m.direct,
   // so it stops being offered as the existing conversation with that person.
@@ -82,6 +90,35 @@ export function RoomContextMenu({
   const muted = settings.isMutedNow(node.roomId)
   const favorite = settings.isFavorite(node.roomId)
   const hasIcon = settings.getIcon(node.roomId) !== undefined
+
+  // May this person rename the room for everyone? The SDK decides (the room's
+  // power levels, a v12 creator's unlimited power); roomName.ts says why not.
+  const me = client?.getUserId() ?? null
+  const serverName = dmRoom?.currentState.getStateEvents('m.room.name', '')?.getContent()?.name
+  const currentName = typeof serverName === 'string' ? serverName : ''
+  const mayName = !!me && !!dmRoom && dmRoom.currentState.maySendStateEvent('m.room.name', me)
+  let nameRefusal: string | null = null
+  if (!mayName && me && dmRoom) {
+    const create = dmRoom.currentState.getStateEvents('m.room.create', '')
+    const creators = hydraCreators(dmRoom.getVersion(), create?.getSender(), create?.getContent())
+    nameRefusal = renameRefusal(dmRoom.currentState.getStateEvents('m.room.power_levels', '')?.getContent(), me, creators) ??
+      'This server does not let you rename this room.'
+  }
+  const saveName = async () => {
+    if (!client || nameSaving) return
+    const edit = renameEdit(nameDraft, currentName)
+    if (!edit.ok) { setNameError(edit.why); return }
+    setNameSaving(true)
+    setNameError(null)
+    try {
+      await writeRoomName(client.sendStateEvent.bind(client) as unknown as StateSend, node.roomId, edit.next)
+      onClose()
+    } catch (err) {
+      reportAlways('room: rename', err)
+      setNameError(describeRenameError(err))
+      setNameSaving(false)
+    }
+  }
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -238,6 +275,55 @@ export function RoomContextMenu({
               ↩ Reset to server name{/* ascii-ok: display glyph or label */}
             </MenuItem>
           )}
+          {!isDm && dmRoom && (naming ? (
+            <div style={{ padding: '2px 6px 6px' }}>
+              <div style={{ display: 'flex', gap: 4 }}>
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(e) => { setNameDraft(e.target.value); setNameError(null) }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveName()
+                    if (e.key === 'Escape') setNaming(false)
+                  }}
+                  placeholder={currentName || node.name || node.roomId}
+                  aria-label="Room name for everyone"
+                  disabled={nameSaving}
+                  autoFocus
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: 12,
+                    padding: '3px 6px',
+                    borderRadius: 5,
+                    border: '1px solid rgba(128,128,128,0.35)',
+                    background: 'transparent',
+                    color: 'inherit',
+                  }}
+                />
+                <button type="button" onClick={() => void saveName()} disabled={nameSaving} style={{ fontSize: 12 }}>
+                  {nameSaving ? 'Renaming...' : 'Rename'}
+                </button>
+              </div>
+              <div style={{ fontSize: 11, marginTop: 3, color: nameError ? 'var(--cpd-color-text-critical-primary, #ff6b6b)' : 'var(--cpd-color-text-secondary)' }} role={nameError ? 'alert' : undefined}>
+                {nameError ?? 'Everyone in the room sees the new name.'}
+              </div>
+            </div>
+          ) : mayName ? (
+            <MenuItem
+              onClick={() => {
+                setNameDraft(currentName || node.name || '')
+                setNameError(null)
+                setNaming(true)
+              }}
+            >
+              ✎ Rename for everyone{/* ascii-ok: display glyph or label */}
+            </MenuItem>
+          ) : (
+            <div className="tc-rename-refused" style={{ fontSize: 11, padding: '2px 8px 6px', color: 'var(--cpd-color-text-secondary)' }}>
+              {nameRefusal}
+            </div>
+          ))}
         </>
       )}
 
