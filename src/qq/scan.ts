@@ -207,6 +207,9 @@ export async function readIndex(root: QqDirHandle): Promise<IndexRead> {
 
 export type Merged = Map<string, Placed & { record: QqiFile }>
 
+/** A file's size and modified time (ms), by path, where they cost nothing. */
+export type FileStat = (path: string) => { size: number; mtime: number } | undefined
+
 export interface ScanPlan {
   adopted: number
   moves: { from: string; to: string }[]
@@ -304,22 +307,35 @@ export function planScan(listedPaths: Iterable<string>, merged: Merged): ScanPla
 export class PlanAsListed {
   adopted = 0
   reparse = 0
+  /** Known paths read again because their size or time changed (only where
+   *  `stat` gives them). */
+  changed = 0
   private readonly merged: Merged
+  private readonly stat: FileStat | undefined
   private readonly names = new Set<string>()
   private readonly listed = new Set<string>()
   private deferred: string[] = []
 
   /** `merged` is read when a path is judged; nothing a scan adds to it before
-   *  then is a path not yet listed. */
-  constructor(merged: Merged) {
+   *  then is a path not yet listed. `stat`, where a file's size and time come
+   *  free (a folder chosen with the browser's picker, pickedFolder.ts), lets
+   *  a changed file be read again instead of adopted by name. */
+  constructor(merged: Merged, stat?: FileStat) {
     this.merged = merged
+    this.stat = stat
     for (const e of merged.values()) this.names.add(pathKey(baseName(e.record.path)))
+  }
+
+  /** The entry no longer describes the file at `path`. */
+  private differs(path: string, e: Placed & { record: QqiFile }): boolean {
+    const now = this.stat?.(path)
+    return !!now && (now.size !== e.record.size || now.mtime !== e.record.mtime)
   }
 
   /** True when the index already holds `path` as the current parser reads it. */
   knows(path: string): boolean {
     const e = this.merged.get(pathKey(path))
-    return !!e && e.parserVersion >= PARSER_VERSION
+    return !!e && e.parserVersion >= PARSER_VERSION && !this.differs(path, e)
   }
 
   /** One folder's images, once listed. Returns the paths to read now. */
@@ -331,6 +347,7 @@ export class PlanAsListed {
       const e = this.merged.get(k)
       if (e) {
         if (e.parserVersion < PARSER_VERSION) { now.push(p); this.reparse++ }
+        else if (this.differs(p, e)) { now.push(p); this.changed++ }
         else this.adopted++
       } else if (this.names.has(pathKey(baseName(p)))) this.deferred.push(p)
       else now.push(p)
@@ -614,6 +631,8 @@ export interface ScanProgress {
   /** Entries the index held when this scan began, from every device. */
   indexed: number
   adopted: number
+  /** Of toRead, indexed pictures whose size or time changed since. */
+  changed: number
   moved: number
   gone: number
   toRead: number
@@ -679,6 +698,8 @@ export interface ScanOptions {
   /** Saved listings: a folder found here is not listed again, and a folder
    *  listed is saved here. */
   listings?: ListingSource | null
+  /** Each file's size and time where they come free (PlanAsListed). */
+  stat?: FileStat
 }
 
 /**
@@ -700,9 +721,9 @@ export const ONE_SCAN_AT_A_TIME =
   'Another tab of this browser is scanning. One scan runs at a time, so two tabs never write the same index file; close that scan first.'
 
 export class FolderScan {
-  private readonly o: Required<Omit<ScanOptions, 'onProgress' | 'locks' | 'keeper' | 'saveTo' | 'listings'>> & Pick<ScanOptions, 'onProgress' | 'locks' | 'keeper' | 'listings'>
+  private readonly o: Required<Omit<ScanOptions, 'onProgress' | 'locks' | 'keeper' | 'saveTo' | 'listings' | 'stat'>> & Pick<ScanOptions, 'onProgress' | 'locks' | 'keeper' | 'listings' | 'stat'>
   private p: ScanProgress = {
-    phase: 'idle', listed: 0, folders: 0, listingIn: '', listingDone: false, startable: false, indexed: 0, adopted: 0, moved: 0, gone: 0, toRead: 0, read: 0,
+    phase: 'idle', listed: 0, folders: 0, listingIn: '', listingDone: false, startable: false, indexed: 0, adopted: 0, changed: 0, moved: 0, gone: 0, toRead: 0, read: 0,
     secondReads: 0, unreadable: 0, saved: 0, unsaved: 0, etaSeconds: null, indexBytes: 0, addBytes: 0,
     savedFolders: 0, savedSince: null, problems: [],
   }
@@ -821,7 +842,7 @@ export class FolderScan {
       }
       // Nothing kept is needed: no write waits on dropping it.
       if (this.keptToDrop && !this.keptRecords.size) await this.dropKept()
-      const planner = new PlanAsListed(this.merged)
+      const planner = new PlanAsListed(this.merged, this.o.stat)
 
       this.set('listing')
       const listings = this.o.listings
@@ -852,6 +873,7 @@ export class FolderScan {
           this.listedFolders.add(folder)
           this.queue(planner.folder(images))
           this.p.adopted = planner.adopted
+          this.p.changed = planner.changed
           if (!this.started && !this.calibrated && this.toRead.length - this.cursor >= Math.max(1, this.o.calibrate)) {
             await this.calibrate()
             if (!this.stopping() && !this.started) this.set('listing')

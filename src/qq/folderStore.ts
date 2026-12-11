@@ -1,5 +1,6 @@
 import type { BrowserCopy } from './listingStore'
 import type { StoredThumb, ThumbStore } from './thumbs'
+import { markOf, matchPicked, pickedStat, pickedTree, type PickedMark } from './pickedFolder'
 
 // ---------------------------------------------------------------------------
 // The folders QuickQueue has been given, remembered on this device.
@@ -63,7 +64,46 @@ export async function pickFolder(): Promise<QqDirHandle> {
 export interface StoredRoot {
   id: number
   name: string
+  /** For a folder chosen with the browser's picker (pickedFolder.ts), this
+   *  visit's snapshot of it, or, before it is chosen again, a handle whose
+   *  read permission is 'prompt': the panel then asks for it again. */
   handle: QqDirHandle
+  /** Set for a folder chosen with the browser's picker: no handle is stored,
+   *  only the folder's name and this fingerprint of its listing. */
+  picked?: PickedMark
+}
+
+/** A row as stored: a File System Access folder keeps its handle; a picked
+ *  one keeps none (a snapshot cannot be stored, and would be stale). */
+interface RootRow { id: number; name: string; handle?: QqDirHandle; picked?: PickedMark }
+
+/** This visit's snapshot of each picked folder chosen again, by root id, and
+ *  the size and time of each of its files. Gone with the page, on purpose:
+ *  the browser hands a folder over for one visit (pickedFolder.ts). */
+const chosen = new Map<number, { handle: QqDirHandle; stat: (path: string) => { size: number; mtime: number } | undefined }>()
+
+function notChosenYet(name: string): QqDirHandle {
+  const refuse = () => Promise.reject(new DOMException(`"${name}" has not been chosen again on this visit`, 'NotAllowedError'))
+  return {
+    kind: 'directory',
+    name,
+    isSameEntry: async () => false,
+    queryPermission: async () => 'prompt',
+    requestPermission: async () => 'prompt',
+    values: () => ({ [Symbol.asyncIterator]: () => ({ next: refuse }) }),
+    getDirectoryHandle: refuse,
+    getFileHandle: refuse,
+  }
+}
+
+function asRoot(r: RootRow): StoredRoot {
+  if (r.handle) return { id: r.id, name: r.name, handle: r.handle }
+  return { id: r.id, name: r.name, handle: chosen.get(r.id)?.handle ?? notChosenYet(r.name), picked: r.picked }
+}
+
+/** A picked folder's size and time per file, on the visit it was chosen. */
+export function pickedStatFor(id: number): ((path: string) => { size: number; mtime: number } | undefined) | undefined {
+  return chosen.get(id)?.stat
 }
 
 const DB_NAME = 'technetium-quickqueue'
@@ -124,14 +164,15 @@ function withStore<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 }
 
 export async function listRoots(): Promise<StoredRoot[]> {
-  const rows = await withStore<StoredRoot[]>(STORE, 'readonly', (s) => s.getAll() as IDBRequest<StoredRoot[]>)
-  return rows.sort((a, b) => a.id - b.id)
+  const rows = await withStore<RootRow[]>(STORE, 'readonly', (s) => s.getAll() as IDBRequest<RootRow[]>)
+  return rows.sort((a, b) => a.id - b.id).map(asRoot)
 }
 
 /** Remembers a picked folder. Picking one already remembered returns that one
  *  rather than a second copy of it. */
 export async function addRoot(handle: QqDirHandle): Promise<StoredRoot> {
   for (const r of await listRoots()) {
+    if (r.picked) continue
     try {
       if (await r.handle.isSameEntry(handle)) return r
     } catch {
@@ -142,6 +183,30 @@ export async function addRoot(handle: QqDirHandle): Promise<StoredRoot> {
   return { id: Number(id), name: handle.name, handle }
 }
 
+/**
+ * Remembers a folder chosen with the browser's picker, for this visit and by
+ * fingerprint after it. A remembered folder of the same name whose
+ * fingerprint mostly matches is this one again (pickedFolder.ts matchPicked):
+ * its kept index and thumbnails are used again. `prefer` is the folder the
+ * user asked to choose again. The fingerprint is refreshed on every choice,
+ * so a folder that changes a little at a time stays known.
+ */
+export async function addPickedRoot(name: string, files: Map<string, File>, prefer?: number): Promise<{ root: StoredRoot; known: boolean }> {
+  const rows = await withStore<RootRow[]>(STORE, 'readonly', (s) => s.getAll() as IDBRequest<RootRow[]>)
+  const paths = [...files.keys()]
+  const picked = markOf(paths)
+  const match = matchPicked(name, paths, rows, prefer)
+  let id: number
+  if (match !== null) {
+    id = match
+    await withStore<IDBValidKey>(STORE, 'readwrite', (s) => s.put({ id, name, picked } satisfies RootRow))
+  } else {
+    id = Number(await withStore<IDBValidKey>(STORE, 'readwrite', (s) => s.add({ name, picked })))
+  }
+  chosen.set(id, { handle: pickedTree(name, files), stat: pickedStat(files) })
+  return { root: asRoot({ id, name, picked }), known: match !== null }
+}
+
 /** Every thumbnail key of one root: `<id>/` and anything after it. */
 function rootThumbs(id: number): IDBKeyRange {
   return IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)
@@ -149,6 +214,7 @@ function rootThumbs(id: number): IDBKeyRange {
 
 /** Forgets a folder, and the index, listing and thumbnails this browser kept for it. */
 export async function forgetRoot(id: number): Promise<void> {
+  chosen.delete(id)
   await withTx([STORE, KEPT, LISTINGS, THUMBS], 'readwrite', (tx) => {
     tx.objectStore(STORE).delete(id)
     tx.objectStore(KEPT).delete(id)

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLightbox, type LightboxItem } from '../ui/lightboxContext'
 import {
-  addRoot, browserKeeper, browserListing, browserThumbs, folderAccessSupported, forgetRoot, listRoots, pickFolder, storeLastRoot, storedLastRoot,
+  addPickedRoot, addRoot, browserKeeper, browserListing, browserThumbs, folderAccessSupported, forgetRoot, listRoots, pickFolder, pickedStatFor,
+  storeLastRoot, storedLastRoot,
   type QqDirHandle, type QqFileHandle, type StoredRoot,
 } from './folderStore'
 import { lazyDir, lazyFile, ListingKeeper, loadListing, savedFolder, type SavedFolder } from './listingStore'
@@ -10,6 +11,7 @@ import {
   type Arranged, type ListedEntry, type Permission,
 } from './qqGrid'
 import { createThumbs, renderThumb } from './thumbs'
+import { folderPickerSupported, pickedList, pickedListWords } from './pickedFolder'
 import { FolderScan, INDEX_DIR, STALL_MS, stalled, storedDeviceId, type ScanPhase, type ScanProgress } from './scan'
 import { childTiles, subtreeOf, tileWords, type ScanFolders, type TileProgress } from './scanRollup'
 
@@ -31,7 +33,7 @@ type Handle = QqDirHandle | QqFileHandle
 
 // One per page: thumbnails outlive a folder switch, and are kept in this
 // browser across reloads (thumbs.ts).
-const thumbs = createThumbs({ store: folderAccessSupported() ? browserThumbs() : null, render: renderThumb })
+const thumbs = createThumbs({ store: folderAccessSupported() || folderPickerSupported() ? browserThumbs() : null, render: renderThumb })
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { void thumbs.flush() })
 
 const MIN_TILE = 112
@@ -59,6 +61,14 @@ function size(bytes: number): string {
   if (bytes < 1e9) return `${(bytes / 1e6).toFixed(1)} MB`
   return `${(bytes / 1e9).toFixed(2)} GB`
 }
+
+/** What choosing a folder with the browser's picker costs, said before it
+ *  is paid (the Scan's rule: the cost first). Measured by
+ *  tools/probe/qq-picker.mjs in Firefox on a computer's own disk, 2026-12-11:
+ *  50,000 files handed over in 3.3 s, the grid 0.6 s after. Not measured: a
+ *  network share or a phone, so the sentence says only that they are slower. */
+const PICKER_COST =
+  'On a computer\'s own disk that takes about 3 seconds for every 50,000 files; a network share or a phone takes longer.'
 
 const FINISHED: ReadonlySet<ScanPhase> = new Set(['done', 'stopped', 'failed'])
 
@@ -106,7 +116,17 @@ interface ScanRun {
 
 export default function QuickQueuePanel() {
   const lightbox = useLightbox()
-  const [supported] = useState(folderAccessSupported)
+  // File System Access where the browser has it; the browser's own folder
+  // picker where not (Firefox): one code path behind QqDirHandle either way
+  // (pickedFolder.ts).
+  const [fsa] = useState(folderAccessSupported)
+  const [supported] = useState(() => folderAccessSupported() || folderPickerSupported())
+  // The folder picker's input, and what a pick from it is for: a new folder
+  // (null) or one remembered folder chosen again. `since` runs the clock: the
+  // browser lists the whole folder before the page hears anything.
+  const pickerRef = useRef<HTMLInputElement | null>(null)
+  const [choosing, setChoosing] = useState<{ target: number | null; since: number } | null>(null)
+  const [choosingSeconds, setChoosingSeconds] = useState(0)
   const [roots, setRoots] = useState<StoredRoot[] | null>(null)
   const [rootId, setRootId] = useState<number | null>(null)
   const [permission, setPermission] = useState<Permission | null>(null)
@@ -193,6 +213,19 @@ export default function QuickQueuePanel() {
   useEffect(() => {
     if (!root || permission !== 'granted') return
     let cancelled = false
+    if (root.picked) {
+      // Deliberately not remembered: the browser hands the whole folder over
+      // on every choice, so its listing is this visit's and costs nothing to
+      // read; a kept one could only be staler than that.
+      queueMicrotask(() => {
+        if (cancelled) return
+        setSaved({
+          rootId: root.id,
+          keeper: new ListingKeeper({ root: root.handle, indexDir: INDEX_DIR, deviceId: storedDeviceId().id, browser: null, onProblem: setProblem }),
+        })
+      })
+      return () => { cancelled = true }
+    }
     const browser = browserListing(root.id)
     void (async () => {
       let listing
@@ -271,6 +304,21 @@ export default function QuickQueuePanel() {
     }
   }, [dir, dirKey, herePath, permission, keeper, needsListing])
 
+  // The folder picker: a folder, not files, and a closed dialog is a choice.
+  useEffect(() => {
+    const input = pickerRef.current
+    if (!input) return
+    input.webkitdirectory = true
+    const cancel = () => setChoosing(null)
+    input.addEventListener('cancel', cancel)
+    return () => input.removeEventListener('cancel', cancel)
+  }, [])
+  useEffect(() => {
+    if (!choosing) return
+    const t = setInterval(() => setChoosingSeconds(Math.floor((performance.now() - choosing.since) / 1000)), 1000)
+    return () => clearInterval(t)
+  }, [choosing])
+
   // A panel taken down mid-scan stops it; what was read after Start is saved.
   useEffect(() => {
     const ref = engineRef
@@ -287,14 +335,22 @@ export default function QuickQueuePanel() {
     // the note below says so before the user says go.
     let write = 'denied'
     let asked = ''
-    try {
-      write = await root.handle.requestPermission({ mode: 'readwrite' })
-    } catch (e) {
-      asked = errorName(e) || 'unknown error'
+    if (!root.picked) {
+      try {
+        write = await root.handle.requestPermission({ mode: 'readwrite' })
+      } catch (e) {
+        asked = errorName(e) || 'unknown error'
+      }
     }
     const device = storedDeviceId()
     const notes: string[] = []
-    if (write !== 'granted') {
+    if (root.picked) {
+      notes.push(
+        `This browser hands QuickQueue a copy of "${root.name}" to read, never to write, so this scan keeps its index in ` +
+        'this browser, not in the folder, and other devices will scan it again. Choosing the folder again on a later ' +
+        'visit uses this index: only pictures added or changed since are read.',
+      )
+    } else if (write !== 'granted') {
       notes.push(
         `${asked ? `Asking to edit "${root.name}" failed (${asked})` : `Editing "${root.name}" was not allowed`}, so this scan ` +
         `keeps its index in this browser, not in the folder, so other devices will scan it again. ` +
@@ -315,7 +371,11 @@ export default function QuickQueuePanel() {
       deviceId: device.id,
       keeper: browserKeeper(target.id),
       saveTo: write === 'granted' ? 'folder' : 'browser',
-      listings: keeper,
+      // A picked folder's listing is this visit's, free to read again, so the
+      // Scan lists it whole rather than from a saved listing ("List again"
+      // means nothing for it: choosing it again is what sees new files).
+      listings: root.picked ? null : keeper,
+      stat: root.picked ? pickedStatFor(root.id) : undefined,
       onProgress: (p) => {
         lastStepRef.current = performance.now()
         setIdleMs(0)
@@ -364,7 +424,48 @@ export default function QuickQueuePanel() {
     setProblem(null)
   }
 
+  // The browser's folder picker. Opened inside the click; what it hands
+  // over arrives in onPicked, after the browser has listed the whole folder.
+  const openPicker = (target: number | null) => {
+    const input = pickerRef.current
+    if (!input) return
+    input.value = ''
+    setChoosingSeconds(0)
+    setChoosing({ target, since: performance.now() })
+    input.click()
+  }
+
+  const onPicked = async (list: FileList | null) => {
+    const target = choosing?.target ?? null
+    setChoosing(null)
+    if (!list) return
+    const got = pickedList(list)
+    if (!got.ok) {
+      setProblem(pickedListWords(got.why))
+      return
+    }
+    try {
+      const { root: added } = await addPickedRoot(got.name, got.files, target ?? undefined)
+      const rs = await listRoots()
+      setRoots(rs)
+      storeLastRoot(added.id)
+      setRootId(added.id)
+      setTrail([])
+      setPermission('granted')
+      const asked = target === null ? null : rs.find((r) => r.id === target)
+      setProblem(asked && asked.id !== added.id
+        ? `"${got.name}" is not the folder "${asked.name}" remembered (most of what that held is not in it), so it is kept as a folder of its own.`
+        : null)
+    } catch (e) {
+      setProblem(`The folder could not be remembered (${errorName(e) || 'unknown error'}). Private windows do this; a normal window keeps folders.`)
+    }
+  }
+
   const pick = async () => {
+    if (!fsa) {
+      openPicker(null)
+      return
+    }
     try {
       const handle = await pickFolder()
       const added = await addRoot(handle)
@@ -384,6 +485,10 @@ export default function QuickQueuePanel() {
 
   const reopen = async () => {
     if (!root) return
+    if (root.picked) {
+      openPicker(root.id)
+      return
+    }
     try {
       setPermission(await root.handle.requestPermission({ mode: 'read' }))
     } catch (e) {
@@ -422,7 +527,17 @@ export default function QuickQueuePanel() {
   }
 
   return (
-    <div className="tc-qq" data-view={view}>
+    <div className="tc-qq" data-view={view} data-access={fsa ? 'fsa' : supported ? 'picker' : 'none'}>
+      {supported && !fsa && (
+        <input
+          ref={pickerRef}
+          type="file"
+          multiple
+          hidden
+          className="tc-qq-picker"
+          onChange={(e) => void onPicked(e.currentTarget.files)}
+        />
+      )}
       <div className="tc-qq-head">
         <div className="tc-qq-roots" role="tablist" aria-label="Folders">
           {roots?.map((r) => (
@@ -454,7 +569,9 @@ export default function QuickQueuePanel() {
             disabled={scanActive}
             title={scanActive
               ? 'A scan is running; one runs at a time'
-              : `Read the prompt of every picture in "${root.name}" into an index kept inside it (${INDEX_DIR})`}
+              : root.picked
+                ? `Read the prompt of every picture in "${root.name}" into an index kept in this browser`
+                : `Read the prompt of every picture in "${root.name}" into an index kept inside it (${INDEX_DIR})`}
             onClick={() => void startScan()}
           >
             Scan
@@ -488,7 +605,15 @@ export default function QuickQueuePanel() {
               listing again: {listedSoFar.toLocaleString()} so far, {duration(listSeconds)}
             </span>
           )}
-          {savedHere && relisting !== dirKey && (
+          {savedHere && relisting !== dirKey && root.picked && (
+            <span className="tc-qq-listed">
+              as chosen {listedWhen(savedHere.at)}
+              <button type="button" onClick={() => openPicker(root.id)} title="Choose this folder again, to see files added, changed or removed since">
+                Choose again
+              </button>
+            </span>
+          )}
+          {savedHere && relisting !== dirKey && !root.picked && (
             <span className="tc-qq-listed">
               listed {listedWhen(savedHere.at)}
               <button type="button" onClick={listAgain} title="List this folder again, to see files added or removed since">
@@ -515,25 +640,41 @@ export default function QuickQueuePanel() {
       <div className="tc-qq-body">
         {view === 'unsupported' && (
           <p className="tc-qq-note">
-            This browser cannot open folders on this device, so QuickQueue has nothing to show. It needs Chrome or
-            Edge on a computer, or Chrome 132 or later on Android. Firefox and Safari do not offer it; Brave offers it
-            only once switched on at brave://flags/#file-system-access-api.
+            This browser cannot open folders on this device, so QuickQueue has nothing to show. It needs Firefox,
+            Chrome or Edge on a computer, or Firefox 142 or Chrome 132 or later on Android.
           </p>
         )}
         {view === 'loading' && <p className="tc-qq-note">Looking for the folders this device remembers...</p>}
+        {choosing && (
+          <p className="tc-qq-note tc-qq-choosing">
+            Waiting for the folder you choose ({duration(choosingSeconds)}). Once it is chosen, the browser lists
+            everything in it before QuickQueue sees any of it, and shows no progress of its own while it does. {PICKER_COST}
+          </p>
+        )}
         {view === 'pick' && (
           <div className="tc-qq-ask">
             <p className="tc-qq-note">
               Pick a folder of pictures to browse it here. Nothing is uploaded: the pictures stay on this device until
               you post one.
+              {!fsa && <> This browser lends QuickQueue a folder for one visit, so it is chosen again after a reload. {PICKER_COST}</>}
             </p>
             <button type="button" className="tc-pill" onClick={() => void pick()}>Pick a folder</button>
           </div>
         )}
-        {view === 'reopen' && root && (
+        {view === 'reopen' && root && !root.picked && (
           <div className="tc-qq-ask">
             <p className="tc-qq-note">This browser asks again before reading "{root.name}" after a restart.</p>
             <button type="button" className="tc-pill" onClick={() => void reopen()}>Reopen {root.name}</button>
+          </div>
+        )}
+        {view === 'reopen' && root?.picked && (
+          <div className="tc-qq-ask">
+            <p className="tc-qq-note">
+              This browser lends QuickQueue a folder for one visit only, so "{root.name}" is chosen again after a
+              reload. What this browser kept for it (its index and thumbnails) is used again, so a Scan reads only
+              pictures added or changed since. {PICKER_COST}
+            </p>
+            <button type="button" className="tc-pill" onClick={() => void reopen()}>Choose {root.name} again</button>
           </div>
         )}
         {view === 'denied' && root && (
@@ -617,7 +758,9 @@ function scanWords(run: ScanRun): string {
       return `Paused with ${counted(left, 'picture')} to read${p.listingDone ? '' : ' so far; the listing goes on'}. ` +
         'Resume carries on from there.'
     case 'done':
-      return `Scan of "${run.rootName}" finished: ${counted(p.read, 'picture')} read, ${counted(p.adopted, 'picture')} already indexed.${savedWords(p)}`
+      return `Scan of "${run.rootName}" finished: ${counted(p.read, 'picture')} read` +
+        (p.changed ? ` (${counted(p.changed, 'was', 'were')} indexed but had changed)` : '') +
+        `, ${counted(p.adopted, 'picture')} already indexed.${savedWords(p)}`
     case 'stopped':
       return p.saved
         ? `Scan stopped. ${counted(p.saved, 'entry', 'entries')} saved; the next scan carries on from them.`
