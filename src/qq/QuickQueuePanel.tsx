@@ -67,6 +67,19 @@ function size(bytes: number): string {
  *  tools/probe/qq-picker.mjs in Firefox on a computer's own disk, 2026-12-11:
  *  50,000 files handed over in 3.3 s, the grid 0.6 s after. Not measured: a
  *  network share or a phone, so the sentence says only that they are slower. */
+/** Said before the browser's folder picker opens, EVERY time (board #1111).
+ *  Firefox's picker and Chromium's both call choosing a folder "Upload" and
+ *  then ask to confirm uploading every file in it: the browser cannot know
+ *  what the page will do with them, and the page cannot change the words. A
+ *  person who reads "upload" before trusting us should stop, so the panel
+ *  says first what will really happen. Deliberately not remembered: it is
+ *  the moment someone decides whether to hand a folder over, and a dismissal
+ *  kept in this browser would hide it from the next person to use it.
+ *  tools/probe/qq-picker.mjs proves the claim: no request carries a file. */
+const PICKER_UPLOAD =
+  'Your browser will call this Upload and ask you to confirm. Nothing leaves this device: QuickQueue reads the ' +
+  'pictures here and sends no file anywhere until you post one.'
+
 const PICKER_COST =
   'On a computer\'s own disk that takes about 3 seconds for every 50,000 files; a network share or a phone takes longer.'
 
@@ -127,6 +140,9 @@ export default function QuickQueuePanel() {
   const pickerRef = useRef<HTMLInputElement | null>(null)
   const [choosing, setChoosing] = useState<{ target: number | null; since: number } | null>(null)
   const [choosingSeconds, setChoosingSeconds] = useState(0)
+  // "Add folder" with the picker says what the browser is about to ask
+  // (PICKER_UPLOAD) before it opens, so it asks first, here.
+  const [askAdd, setAskAdd] = useState(false)
   const [roots, setRoots] = useState<StoredRoot[] | null>(null)
   const [rootId, setRootId] = useState<number | null>(null)
   const [permission, setPermission] = useState<Permission | null>(null)
@@ -558,7 +574,7 @@ export default function QuickQueuePanel() {
           ))}
         </div>
         {supported && (
-          <button type="button" className="tc-pill" onClick={() => void pick()}>
+          <button type="button" className="tc-pill" onClick={() => (fsa || view === 'pick' ? void pick() : setAskAdd(true))}>
             Add folder
           </button>
         )}
@@ -645,6 +661,14 @@ export default function QuickQueuePanel() {
           </p>
         )}
         {view === 'loading' && <p className="tc-qq-note">Looking for the folders this device remembers...</p>}
+        {askAdd && !choosing && view !== 'pick' && (
+          <div className="tc-qq-ask">
+            <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>
+            <button type="button" className="tc-pill" onClick={() => { setAskAdd(false); openPicker(null) }}>Choose a folder</button>
+            <button type="button" className="tc-pill" onClick={() => setAskAdd(false)}>Cancel</button>
+          </div>
+        )}
+        {choosing && <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>}
         {choosing && (
           <p className="tc-qq-note tc-qq-choosing">
             Waiting for the folder you choose ({duration(choosingSeconds)}). Once it is chosen, the browser lists
@@ -658,6 +682,7 @@ export default function QuickQueuePanel() {
               you post one.
               {!fsa && <> This browser lends QuickQueue a folder for one visit, so it is chosen again after a reload. {PICKER_COST}</>}
             </p>
+            {!fsa && !choosing && <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>}
             <button type="button" className="tc-pill" onClick={() => void pick()}>Pick a folder</button>
           </div>
         )}
@@ -674,6 +699,7 @@ export default function QuickQueuePanel() {
               reload. What this browser kept for it (its index and thumbnails) is used again, so a Scan reads only
               pictures added or changed since. {PICKER_COST}
             </p>
+            {!choosing && <p className="tc-qq-note tc-qq-upload-note">{PICKER_UPLOAD}</p>}
             <button type="button" className="tc-pill" onClick={() => void reopen()}>Choose {root.name} again</button>
           </div>
         )}

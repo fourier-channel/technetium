@@ -3,7 +3,7 @@
 // the harness page tools/visual/qq-react.html?nofsa=1 on the dev server.
 //
 //   PLAYWRIGHT_FROM=<a package.json beside playwright-core> \
-//     node tools/probe/qq-picker.mjs [pictures=2000] [firefox|chromium] [harness url]
+//     node tools/probe/qq-picker.mjs [pictures=2000] [firefox|chromium] [harness url] [mutant]
 //
 // It builds a folder of small PNGs, each with an A1111-style prompt, in dated
 // subfolders, in a temp dir it removes at the end, then:
@@ -16,6 +16,15 @@
 //  4. One picture rewritten, one added, the page reloaded: the folder is
 //     remembered and asks to be chosen again; chosen, a Scan reads exactly the
 //     two (one counted as changed).
+//  5. NOTHING LEAVES (board #1111: the browser's picker calls this "Upload").
+//     Every request and WebSocket frame the page makes, from before the
+//     picker opens through both Scans, the grid and the full-screen view, is
+//     recorded; it fails if any request carries a body (a method other than
+//     GET or HEAD) or if any URL or frame names a picked file, its folder or
+//     its prompt. `mutant` as the fourth argument posts one picked file to the
+//     dev server after the first pick: that run MUST fail, or the recording
+//     is not seeing what the page sends. The words before the picker opens
+//     (the panel's PICKER_UPLOAD) are checked to be on screen first.
 // Prints facts and PASS or FAIL. What it does NOT prove: Firefox's own native
 // folder dialog (Playwright answers the chooser), Firefox for Android, an SMB
 // share, or anything against a homeserver.
@@ -30,6 +39,9 @@ const N = Number(process.argv[2] || 2000)
 const engine = process.argv[3] || 'firefox'
 const URL_ = process.argv[4] || 'http://127.0.0.1:5173/tools/visual/qq-react.html?nofsa=1'
 const PER_FOLDER = 500
+const MUTANT = process.argv[5] === 'mutant'
+// What would name a picked file, its folder or its prompt if it left.
+const LEAK = /ComfyUI_|Outputs|2026-12-0\d\d|lantern|Negative prompt|IHDR|parameters/
 
 function chunk(type, data) {
   const out = Buffer.alloc(12 + data.length)
@@ -76,6 +88,24 @@ try {
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message)))
+  // Everything the page sends, from before the first pick to the end.
+  const sent = { requests: 0, hosts: new Map(), bodies: [], named: [], frames: 0, namedFrames: [] }
+  const record = (r) => {
+    sent.requests++
+    const u = new URL(r.url())
+    sent.hosts.set(u.host, (sent.hosts.get(u.host) ?? 0) + 1)
+    if (!['GET', 'HEAD'].includes(r.method())) sent.bodies.push(`${r.method()} ${u.pathname}`)
+    const where = decodeURIComponent(r.url())
+    if (LEAK.test(where)) sent.named.push(u.pathname)
+    const body = r.postDataBuffer()
+    if (body && LEAK.test(body.toString('latin1'))) sent.named.push(`body of ${u.pathname}`)
+  }
+  ctx.on('request', record)
+  page.on('websocket', (ws) => ws.on('framesent', (f) => {
+    sent.frames++
+    const text = typeof f.payload === 'string' ? f.payload : Buffer.from(f.payload).toString('latin1')
+    if (LEAK.test(text)) sent.namedFrames.push(text.slice(0, 40).replace(LEAK, '<name>'))
+  }))
 
   const words = () => page.locator('.tc-qq-scan-words').textContent()
   const choose = async (button) => {
@@ -83,6 +113,8 @@ try {
       window.__changeAt = null
       document.querySelector('.tc-qq-picker').addEventListener('change', () => { window.__changeAt = performance.now() }, { capture: true, once: true })
     })
+    const said = await page.locator('.tc-qq-upload-note').first().textContent().catch(() => null)
+    expect(`before "${button}": the panel says what Upload means`, /Nothing leaves this device/.test(said ?? ''), said)
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()])
     const setAt = await page.evaluate(() => performance.now())
     await chooser.setFiles(root)
@@ -115,6 +147,11 @@ try {
 
   const t1 = await choose('Pick a folder')
   facts.push(`hand-over (chooser set -> change event): ${t1.handOver} ms; grid after it: ${t1.grid} ms`)
+  if (MUTANT) {
+    // The leak the check must catch: one picked file sent to the server.
+    await page.evaluate(() => fetch('/qq-mutant-upload', { method: 'POST', body: document.querySelector('.tc-qq-picker').files[0] }).catch(() => {}))
+    facts.push('MUTANT: posted one picked file to the dev server')
+  }
   const count = await page.locator('.tc-qq-count').textContent()
   expect('the root shows its dated folders', /folder/.test(count ?? ''), count)
   const listed = await page.locator('.tc-qq-listed').textContent()
@@ -146,7 +183,7 @@ try {
   await page.locator('.tc-qq').waitFor()
   const again = page.getByRole('button', { name: 'Choose Outputs again' })
   await again.waitFor({ timeout: 10_000 })
-  const reopenNote = await page.locator('.tc-qq-ask .tc-qq-note').textContent()
+  const reopenNote = await page.locator('.tc-qq-ask .tc-qq-note').first().textContent()
   expect('after a reload: remembered, chosen again, and says why', /one visit/.test(reopenNote ?? ''), reopenNote)
   const t2 = await choose('Choose Outputs again')
   facts.push(`hand-over again: ${t2.handOver} ms; grid after it: ${t2.grid} ms`)
@@ -157,6 +194,10 @@ try {
   expect('only the added and the changed picture are read', /^Scan of "Outputs" finished: 2 pictures read \(1 was indexed but had changed\)/.test(s2.after ?? ''), s2.after)
 
   expect('no page errors', errors.length === 0, errors.join(' / '))
+  facts.push(`sent: ${sent.requests} requests (${[...sent.hosts].map(([h, n]) => `${h} ${n}`).join(', ')}), ${sent.frames} WebSocket frames`)
+  expect('NOTHING LEAVES: no request carried a body', sent.bodies.length === 0, sent.bodies.join(', '))
+  expect('NOTHING LEAVES: no URL or body named a picked file, folder or prompt', sent.named.length === 0, sent.named.slice(0, 5).join(', '))
+  expect('NOTHING LEAVES: no WebSocket frame named one', sent.namedFrames.length === 0, sent.namedFrames.slice(0, 3).join(' | '))
   await browser.close()
 } catch (e) {
   expect('the run finished', false, String(e?.message ?? e).split('\n')[0])
