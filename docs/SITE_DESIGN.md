@@ -362,10 +362,12 @@ A Danbooru fork. What differs from stock Danbooru, and why:
 **It serves no media.** Covered above. This is the largest single difference and
 most of the others follow from it.
 
-**Signup is by invite code and new accounts start restricted.** An admin
+**Signup is by invite code and new accounts start in safe mode.** An admin
 issues an invite code good for one registration, several, or unlimited,
 which can expire or be revoked; without one the signup POST is refused.
-A new account starts at Restricted, and staff raise it to Member. A viewer
+A new account starts at Member, locked in safe mode until it is age-checked;
+existing Members are unchanged, and an existing Restricted account stays
+Restricted until staff raise it to Member. A viewer
 below Member sees every list as one page of at most 20 posts -- page 2
 answers 410 Gone -- and that ceiling clamps the `limit` parameter too,
 otherwise the restriction would be one query parameter wide. Comments,

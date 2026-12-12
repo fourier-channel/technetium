@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-10T01:09:40Z",
-  "hydrated_hash": "sha256c:6b6ca60aa5a2e2ec3ce56c93e7f6786291d2378da22dc84117c0b0543d102bb1",
+  "hydrated_at": "2026-12-12T08:20:44Z",
+  "hydrated_hash": "sha256c:cbe756178d3a8f5d39155e501137b5c61ff0fca1e10a05348858aad5c5814c69",
   "pinned": null,
   "source": "coherence://brain/SITE_DESIGN.md"
 }
