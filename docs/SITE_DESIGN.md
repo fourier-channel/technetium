@@ -388,8 +388,8 @@ navigation alike -- not
 merely hidden from the page. The post page answers 404, the image is refused,
 and the tag names themselves are missing from tag lists and autocomplete. The
 only ways past are the creator's own grant and a live published page.
-Separately, a signed-out visitor sees general-rated posts only, and pages that
-are not public answer 404.
+Separately, a signed-out visitor sees posts rated general or sensitive only,
+and pages that are not public answer 404.
 
 **Some content waits for review.** An admin can flag a tag, and the tag and
 every post carrying it disappear at once for everyone but admins, the Owner and
