@@ -4,7 +4,7 @@
 // the user list if needed -- don't constrain it to its own panel." So: the
 // popup's top-left sits on its control and it grows right and down; only the
 // WINDOW clamps it.
-import { placeUnfurl, POPUP_MARGIN } from '../src/ui/popupPlacement.ts'
+import { placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect, type Placement, type Size } from '../src/ui/popupPlacement.ts'
 import { readFileSync } from 'node:fs'
 
 let failures = 0
@@ -72,6 +72,40 @@ console.log('\n-- the component uses the rule and escapes every clip --')
   check('fixed, over the page', /position:\s*fixed/.test(block))
   check('above the lightbox (1000) and below dialogs (2000)', /z-index:\s*1001/.test(block), block)
   check('never seen before it is placed', /\.tc-anchored-pop:not\(\[data-placed\]\)\s*\{\s*visibility:\s*hidden/.test(css))
+}
+
+console.log('\n-- placeClear: beside its control, never over it (the dock, board #1488) --')
+{
+  type Place = (a: AnchorRect, s: Size, v: Size) => Placement
+  const sweep = (place: Place) => {
+    let n = 0
+    const bad: unknown[] = []
+    for (const v of [{ w: 1280, h: 800 }, { w: 400, h: 700 }, { w: 1920, h: 1080 }, { w: 320, h: 240 }]) {
+      for (const size of [{ w: 422, h: 140 }, { w: 300, h: 500 }, { w: 200, h: 2000 }]) {
+        for (let top = 8; top + 28 <= v.h - 8; top += 13) {
+          for (const left of [8, v.w / 2, v.w - 120]) {
+            const a = { left, top, right: left + 114, bottom: top + 28 }
+            const p = place(a, size, v)
+            const h = Math.min(size.h, p.maxH)
+            n++
+            const overlaps = p.y < a.bottom && p.y + h > a.top
+            const off = p.y < POPUP_MARGIN || p.y + h > v.h - POPUP_MARGIN || (p.x < POPUP_MARGIN && size.w <= v.w - 2 * POPUP_MARGIN)
+            if (overlaps || off) bad.push({ v, size, a, p })
+          }
+        }
+      }
+    }
+    return { n, bad }
+  }
+  const got = sweep(placeClear)
+  check(`never over the button and always in the window, at ${got.n} placements`, got.n > 1000 && got.bad.length === 0, got.bad.slice(0, 2))
+  check('SABOTAGE placeUnfurl (opens ON its control) is judged wrong', sweep(placeUnfurl).bad.length > 0)
+  const docked = placeClear({ left: 8, top: 764, right: 122, bottom: 792 }, { w: 422, h: 140 }, { w: 1280, h: 800 })
+  check('a dock in the bottom-left corner opens it above, whole', docked.y + 140 <= 764 && docked.y >= POPUP_MARGIN && docked.x === 8, docked)
+  const top = placeClear({ left: 929, top: 8, right: 1043, bottom: 36 }, { w: 422, h: 140 }, { w: 1280, h: 800 })
+  check('a dock in the top-right corner opens it below, slid left to stay whole', top.y >= 36 && top.x + 422 <= 1280 - POPUP_MARGIN, top)
+  const panel = readFileSync('src/ui/BlocklistControl.tsx', 'utf8')
+  check('the blocklist panel is placed by placeClear', /placeClear\(anchor,/.test(panel) && !/usePopupAt\(/.test(panel))
 }
 
 if (failures > 0) {

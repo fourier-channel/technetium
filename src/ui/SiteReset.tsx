@@ -6,6 +6,7 @@ import { useClient } from '../client/clientContextValue'
 import { useInterfacePrefs } from '../client/interfaceStore'
 import { BlocklistPanel } from './BlocklistControl'
 import { useBlocks, useHiddenInRoom } from './useBlocklist'
+import type { AnchorRect } from './popupPlacement'
 import { ZeroButton } from './ZeroButton'
 import { isZeroOn, zeroAskLeave } from '../client/zeroState'
 import { zeroEnabled } from '../client/zeroOptIn'
@@ -46,7 +47,7 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
   const blocks = useBlocks()
   const hidden = useHiddenInRoom(client, roomId)
   const { prefs, update } = useInterfacePrefs(client)
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [at, setAt] = useState<AnchorRect | null>(null)
 
   // Lent anew whenever what it reads changes; the dock redraws its buttons.
   useEffect(() => {
@@ -63,7 +64,8 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
         ? {
             'tc.blocklist.open': (anchor: unknown) => {
               const r = anchor as DOMRect | undefined
-              setAt((open) => (open ? null : { x: r?.left ?? 8, y: r ? r.top - 6 : 8 }))
+              const rect = r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: 8, top: 8, right: 8, bottom: 8 }
+              setAt((open) => (open ? null : rect))
             },
             'tc.blocklist.count': () => hidden,
             'dock.corner.load': () => prefs.dockCorner,
@@ -78,7 +80,7 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
       <fourier-dock ref={dock} surface="tc" />
       {ZERO_OFFERED && <ZeroButton />}
       {at && client && (
-        <BlocklistPanel x={at.x} y={at.y} blocks={blocks} hidden={hidden} trigger={dock} onClose={() => setAt(null)} />
+        <BlocklistPanel anchor={at} blocks={blocks} hidden={hidden} trigger={dock} onClose={() => setAt(null)} />
       )}
     </>
   )

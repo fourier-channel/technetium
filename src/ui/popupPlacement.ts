@@ -50,3 +50,22 @@ export function placeUnfurl(anchor: AnchorRect, size: Size, vp: Size, margin = P
   y = Math.max(margin, y)
   return { x: Math.round(x), y: Math.round(y), maxH }
 }
+
+// Beside its control and never over it: the dock's panels (board #1488). The
+// dock sits in a corner the person chose, and a panel opened over it would
+// hide the very button that closes it. Below the control when it fits, else
+// above when that fits, else on the roomier side with its height capped to
+// that side. Horizontally as placeUnfurl: rightward, slid left only as far as
+// the window demands.
+export function placeClear(anchor: AnchorRect, size: Size, vp: Size, margin = POPUP_MARGIN, gap = 6): Placement {
+  let x = anchor.left
+  if (x + size.w > vp.w - margin) x = vp.w - margin - size.w
+  x = Math.max(margin, x)
+  const below = Math.max(0, vp.h - margin - (anchor.bottom + gap))
+  const above = Math.max(0, anchor.top - gap - margin)
+  const r = (y: number, maxH: number) => ({ x: Math.round(x), y: Math.round(y), maxH: Math.floor(maxH) })
+  if (size.h <= below) return r(anchor.bottom + gap, below)
+  if (size.h <= above) return r(anchor.top - gap - size.h, above)
+  if (below >= above) return r(anchor.bottom + gap, below)
+  return r(anchor.top - gap - above, above)
+}

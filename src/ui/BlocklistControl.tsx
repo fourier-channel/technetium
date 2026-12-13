@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BlocklistRefused,
@@ -8,7 +8,8 @@ import {
 } from '../client/booruBlocklist'
 import { editBlocklist } from '../client/useMediaTags'
 import { BOORU_ORIGIN } from '../client/booruUrl'
-import { usePopupAt, usePopupFocus } from './popupFocus'
+import { usePopupFocus } from './popupFocus'
+import { placeClear, type AnchorRect } from './popupPlacement'
 
 // ---------------------------------------------------------------------------
 // The person's booru blocklist, edited from Technetium (operator, approved
@@ -40,15 +41,14 @@ function messageOf(err: unknown): string {
 
 /** The panel; the dock's blocklist button opens it (ui/SiteReset.tsx). */
 export function BlocklistPanel({
-  x,
-  y,
+  anchor,
   blocks,
   hidden,
   trigger,
   onClose,
 }: {
-  x: number
-  y: number
+  /** The button that opened it; the panel sits beside it, never over it. */
+  anchor: AnchorRect
   blocks: readonly Block[]
   hidden: number
   /** What opened it: a press there toggles, so it does not also close. */
@@ -62,7 +62,15 @@ export function BlocklistPanel({
   // Never `disabled` while sending: disabling the focused input drops focus
   // to the page, which reads as focus leaving the panel and closes it.
   const [busy, setBusy] = useState(false)
-  usePopupAt(ref, x, y)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const p = placeClear(anchor, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight })
+    el.style.left = `${p.x}px`
+    el.style.top = `${p.y}px`
+    el.style.maxHeight = `${p.maxH}px`
+  }, [anchor])
   usePopupFocus(ref)
   useEffect(() => input.current?.focus(), [])
 
@@ -105,7 +113,7 @@ export function BlocklistPanel({
       aria-label="Your blocklist"
       aria-busy={busy}
       tabIndex={-1}
-      style={{ position: 'fixed', left: x, top: y }}
+      style={{ position: 'fixed', left: anchor.left, top: anchor.bottom + 6 }}
       data-testid="blocklist-panel"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
