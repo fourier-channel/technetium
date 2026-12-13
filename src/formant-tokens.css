@@ -604,6 +604,12 @@
   from { opacity: 0; }
 }
 
+/* ANIMATIONS OFF IS REDUCED MOTION, CHOSEN (the dock's toggle, formant
+   dock.js; the Developer, boards #1649 and #1661). The dock marks the root
+   data-fourier-animations="off"; every motion block in this file is then
+   repeated under that mark, so a surface gets both from one stylesheet.
+   Reduced motion still wins where the person asked for it: the media query
+   holds whatever the toggle says. tokens.test.mjs holds the pairs equal. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --mod-raise-scale:  1;
@@ -613,6 +619,14 @@
     --mod-dur-draw:     0s;
     --mod-draw-stagger: 0ms;
   }
+}
+:root[data-fourier-animations="off"] {
+  --mod-raise-scale:  1;
+  --mod-sweep-period: 0s;
+  --mod-dur-control:  0s;
+  --mod-dur-settle:   0s;
+  --mod-dur-draw:     0s;
+  --mod-draw-stagger: 0ms;
 }
 
 /* ===========================================================================
@@ -748,6 +762,14 @@
     --mod-hype-spin-down: 0ms;
   }
 }
+:root[data-fourier-animations="off"] {
+  --mod-hype-period: 0s;
+  --mod-hype-rise: 0px;
+  --mod-hype-jitter: 0px;
+  --mod-hype-tilt: 0deg;
+  --mod-hype-spin-period: 0s;
+  --mod-hype-spin-down: 0ms;
+}
 
 /* ===========================================================================
  * TAG POP -- a tag arriving, and a tag leaving.
@@ -797,6 +819,10 @@
     --mod-tag-pop-out-dur: 1ms;
   }
 }
+:root[data-fourier-animations="off"] {
+  --mod-tag-pop-in-dur:  1ms;
+  --mod-tag-pop-out-dur: 1ms;
+}
 
 /* Rotation only -- the gradient is painted once and turned. (The note sits
    OUTSIDE the block on purpose: a colon inside a keyframes comment reads as a
@@ -809,3 +835,4 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --mod-lamp-swirl-period: 0s; }
 }
+:root[data-fourier-animations="off"] { --mod-lamp-swirl-period: 0s; }

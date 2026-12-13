@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-13T20:27:38Z",
-  "hydrated_hash": "sha256c:5a0edd82a3e1f81ce8b3f607289053f43f2aa80c97d3bde2a2187a948ba599ab",
+  "hydrated_at": "2026-12-13T22:29:01Z",
+  "hydrated_hash": "sha256c:bf60b5f0ebb440325578d394b2982b44f1e5c0b73e95aa49493f822ded008440",
   "pinned": null,
   "source": "coherence://fourier-formant/dock.js"
 }

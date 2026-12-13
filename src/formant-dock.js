@@ -154,6 +154,16 @@ export function anchorBox(rect, vw, vh) {
   return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width) };
 }
 
+/** Where a popup opened above the dock (rect: its box) should go instead:
+ *  "down" when its top is off the screen, "up" when its bottom is, else null
+ *  (it fits where it is). At home under a header, above can be off screen. */
+export function popupSide(rect, vh) {
+  if (!rect || !(rect.height > 0)) return null;
+  if (rect.top < 0) return "down";
+  if (rect.bottom > vh) return "up";
+  return null;
+}
+
 // The sound preference: formant sounds.js's contract, mirrored (the test
 // holds the two equal).
 export const SOUND_PREF_KEY = "fourier-dock-sound";
@@ -368,6 +378,14 @@ const STYLE = `
 :host([hidden]), :host([data-empty]) { display: none; }
 :host([corner="anchor"]) { inset: auto; left: var(--fourier-dock-x, 0px); top: var(--fourier-dock-y, 0px); width: var(--fourier-dock-width, auto); }
 :host([corner="anchor"]) .row { min-width: 0; }
+/* At home the dock has the anchor's width, not its own: each button is a
+   container, and one too narrow for its label shows the icon alone, the name
+   kept as with labels off. Wide enough again, the labels come back. */
+:host([corner="anchor"]) .row > button { padding-inline: 4px; container-type: inline-size; }
+@container (max-width: 103px) {
+  .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .badge { min-width: 0; }
+}
 .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :host([labels="off"]) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .corners hr { border: none; border-top: 1px solid var(--mod-line); margin: 2px 0; width: 100%; }
@@ -380,7 +398,7 @@ button:hover, button:focus-visible { color: var(--mod-accent); background: var(-
 button[aria-busy="true"] { cursor: progress; opacity: 0.6; }
 button[data-refused] { cursor: not-allowed; opacity: 0.45; }
 button[data-on] { color: var(--mod-accent); box-shadow: inset 0 0 0 1px var(--mod-accent), 0 0 12px 2px color-mix(in srgb, var(--mod-accent) 45%, transparent); }
-svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .error { border: 1px solid var(--mod-active-fg); color: var(--mod-active-fg); border-radius: var(--mod-tag-tile-radius);
   background: var(--mod-surface); padding: 5px 10px; text-transform: lowercase; }
 .panel { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(340px, calc(100vw - 16px)); box-sizing: border-box;
@@ -600,11 +618,18 @@ export function defineDock(registry = customElements) {
       window.addEventListener("pointerdown", away, true);
       window.addEventListener("keydown", away, true);
       this.volumeOff = () => { window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", away, true); };
-      this.root.append(box);
+      this.show(box);
     }
     closeSoon() {
       clearTimeout(this.volumeTimer);
       this.volumeTimer = setTimeout(() => this.closeVolume(), 700);
+    }
+    // A popup appended to the dock opens toward the room there is.
+    show(node) {
+      this.root.append(node);
+      const side = popupSide(node.getBoundingClientRect(), window.innerHeight);
+      if (side === "down") { node.style.bottom = "auto"; node.style.top = "calc(100% + 6px)"; }
+      if (side === "up") { node.style.top = "auto"; node.style.bottom = "calc(100% + 6px)"; }
     }
     chooseLabels(on) {
       this.setAttribute("labels", on ? "on" : "off");
@@ -647,7 +672,7 @@ export function defineDock(registry = customElements) {
       };
       window.addEventListener("pointerdown", close, true);
       window.addEventListener("keydown", close, true);
-      this.root.append(m);
+      this.show(m);
       m.querySelector("[aria-checked=true]").focus();
     }
     connectedCallback() {
@@ -791,7 +816,7 @@ export function defineDock(registry = customElements) {
         e.preventDefault(); e.stopPropagation(); panel.remove(); btn.focus();
       });
       go.addEventListener("click", () => { panel.remove(); this.run(id, spec, name, btn); });
-      this.root.append(panel);
+      this.show(panel);
       cancel.focus();
     }
     async run(id, spec, name, btn) {
@@ -819,7 +844,7 @@ export function defineDock(registry = customElements) {
         const close = el("button", { type: "button" }, "close");
         close.addEventListener("click", () => panel.remove());
         panel.append(close);
-        this.root.append(panel);
+        this.show(panel);
         return;
       }
       if (result && result.reload) location.reload();
