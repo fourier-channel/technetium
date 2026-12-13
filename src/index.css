@@ -5876,11 +5876,11 @@ select.tc-input { padding-right: 4px; }
   --mod-surface-3: color-mix(in srgb, var(--tc-zero-base-surface-3) 25%, #000);
 }
 
-/* TEMPORARY REVIEW AID (#1367 item 7, ui/caseCompare.ts): the chrome in all
+/* TEMPORARY REVIEW AID (#1367 item 7, ui/reviewCompare.ts): the chrome in all
    caps or all lowercase, for the Developer to choose by looking. Off unless
    the page was opened with ?case=upper or ?case=lower. What people wrote --
    messages, topics, names in the timeline -- is never transformed. Delete
-   with caseCompare.ts once he picks. */
+   with reviewCompare.ts once he picks. */
 :root[data-tc-case='upper'] :is(.tc-scroll nav, .tc-titlebar, .tc-panel-head, .tc-settings, .tc-pill, .tc-head-pill,
   .tc-composer-send, .tc-settings-head, .tc-io-check, .tc-pulltab-tip, .tc-me-name) {
   text-transform: uppercase;
@@ -5894,3 +5894,29 @@ select.tc-input { padding-right: 4px; }
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* TEMPORARY REVIEW AID (#1367 item 6, ui/reviewCompare.ts): the chrome's
+   face, for the Developer to choose by looking. Off unless the page was
+   opened with ?font=plex or ?font=grotesk.
+   - plex: IBM Plex Sans for the chrome, IBM Plex Mono for data: the faces
+     the domain moved to and formant's --mod-face / --mod-face-data name.
+   - grotesk: Space Grotesk for the chrome (today's room list face, now
+     everywhere), Inconsolata as the one mono.
+   Both put the shell on --tc-ui-font (App.tsx sets an inline sans-serif,
+   hence !important) and let form controls inherit it. Message text and the
+   text box keep TODAY's face, the browser's sans-serif, in both. Delete with
+   reviewCompare.ts once he picks. */
+:root[data-tc-font='plex'] {
+  --tc-ui-font: 'IBM Plex Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mod-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --tc-mono: var(--mod-mono);
+  --mono: var(--mod-mono);
+}
+:root[data-tc-font='grotesk'] {
+  --mod-mono: 'Inconsolata', ui-monospace, monospace;
+  --tc-mono: var(--mod-mono);
+  --mono: var(--mod-mono);
+}
+:root[data-tc-font] .tc-screen { font-family: var(--tc-ui-font) !important; }
+:where(:root[data-tc-font] .tc-screen) :where(button, input, select, textarea) { font-family: inherit; }
+:root[data-tc-font] :is(.tc-row-body, .tc-bubble, .tc-composer-input) { font-family: sans-serif; }

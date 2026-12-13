@@ -21,6 +21,19 @@ import '@fontsource/space-grotesk/500.css'
 import '@fontsource/space-grotesk/600.css'
 import '@fontsource/space-grotesk/700.css'
 
+// IBM Plex: TEMPORARY with the ?font= review aid (ui/reviewCompare.ts) until
+// the Developer picks. The same fontsource 5.3.0 files the domain serves
+// (byte-identical); bundled onto this origin like the faces above, and a face
+// is only downloaded when something on the page uses it.
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/400-italic.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-sans/700.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
+import '@fontsource/ibm-plex-mono/600.css'
+
 import './index.css'
 // Formant last, and canon before the bridge. Two orderings matter here:
 // formant-tokens.css must define --mod-* before the bridge reads them, and
@@ -34,10 +47,10 @@ import { ClientProvider } from './client/ClientContext'
 import { CryptoArrivalHost } from './onboarding/CryptoArrivalHost'
 import { SpaceProvider } from './ui/SpaceProvider'
 import { handleStepUpCallback } from './client/adminStepUp'
-import { applyCaseCompare } from './ui/caseCompare'
+import { applyReviewCompares } from './ui/reviewCompare'
 
 // TEMPORARY (#1367 item 7): ?case=upper|lower for the Developer to compare.
-applyCaseCompare()
+applyReviewCompares()
 import { bootWantsZero, bootZero } from './client/zeroBoot'
 
 // The administrator step-up's pop-up lands here with its code: it hands the
