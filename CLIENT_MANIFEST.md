@@ -189,12 +189,13 @@ root commit `352e50b`). Project renamed `matrix-client` -> `technetium`.
   the swappable CSS var `--tc-ui-font` so the future settings UI changes it in
   one place rather than hard-coding a family across components.
 - `@fontsource/ibm-plex-sans@5.3.0`, `@fontsource/ibm-plex-mono@5.3.0` (added
-  2026-12-13, board #1367 item 6): IBM Plex, the face the public site moved to
-  and formant names as the house face, so the Developer can compare it against
-  Space Grotesk on the preview (`?font=plex|grotesk|off`). Rationale: the same
-  package the domain's self-hosted copies came from (identical bytes), so the
-  two surfaces stay one source and nothing loads from another host. Temporary
-  until he picks; it goes if Plex is not chosen.
+  2026-12-13, board #1367 item 6; made THE face by board #1373, "Go with Plex
+  for everything"): IBM Plex, the face the public site moved to and formant
+  names as the house face (`--mod-face`, `--mod-face-data`). Rationale: the
+  same package the domain's self-hosted copies came from (identical bytes), so
+  the two surfaces stay one source and nothing loads from another host. Space
+  Grotesk and Inter stay only as name faces a person may choose for their
+  look; Inconsolata is no longer imported.
 - (`matrix-js-sdk@41.6.0` already present; crypto-wasm rides along, not pinned)
 
 `dompurify` / `@matrix-org/matrix-wysiwyg` still deferred to later phases.

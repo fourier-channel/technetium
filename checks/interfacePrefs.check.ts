@@ -47,6 +47,7 @@ const refused: [string, unknown][] = [
   ['an unknown mode', { mode: 'compact' }],
   ['a styled that is not a boolean', { styled: 'yes' }],
   ['a swipe that is not a boolean', { swipe: 1 }],
+  ['a DM alert that is not a boolean', { dmLight: 'yes' }],
   ['panel tabs as a string', { panelTabs: 'false' }],
   ['a fractional spacing', { spacing: 4.5 }],
   ['a spacing below range', { spacing: SPACING_MIN - 1 }],
@@ -78,7 +79,8 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
           TONES.slice(0, k).forEach((t, i) => { colors[t] = `#${(0x102030 * (i + 1)).toString(16).padStart(6, '0')}` })
           for (const swipe of [true, false])
             for (const panelTabs of [true, false])
-              samples.push({ mode, styled, spacing, colors, swipe, panelTabs })
+              for (const dm of [0, 1, 2, 3, 4, 5, 6, 7])
+                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4) })
         }
   const bad = samples.filter((p) => {
     const back = parseInterfacePrefs(JSON.parse(JSON.stringify(serializeInterfacePrefs(p))))

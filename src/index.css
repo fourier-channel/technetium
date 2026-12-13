@@ -11,14 +11,19 @@
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* ONE FACE (Developer 2026-12-13, board #1373: "Go with Plex for
+     everything"): IBM Plex Sans for the chrome and message text, Plex Mono
+     the only mono, both read through formant's own tokens (--mod-face,
+     --mod-face-data). checks/fontFaces.check.ts holds it. */
+  --sans: var(--mod-face);
+  --heading: var(--mod-face);
+  /* Compound's tokens name Inter and Inconsolata; anything reading them gets
+     Plex too. */
+  --cpd-font-family-sans: var(--mod-face);
+  --cpd-font-family-mono: var(--mod-face-data);
 
-  /* Techy-but-readable UI face for the room list (and future chrome). A single
-     swappable variable so the upcoming settings UI can change it in one place.
-     Falls back through Inter to the system sans if the font fails to load. */
-  --tc-ui-font: 'Space Grotesk', 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* The chrome's face, one variable so it changes in one place. */
+  --tc-ui-font: var(--mod-face);
 
   /* Unread / ping accent (orange). Bright = pulse peak, base = steady unread. */
   --tc-unread: #ff9a3c;
@@ -117,7 +122,7 @@ p {
 
 code,
 .counter {
-  font-family: var(--mono);
+  font-family: var(--mod-face-data);
   display: inline-flex;
   border-radius: 4px;
   color: var(--text-h);
@@ -185,7 +190,7 @@ code {
 }
 /* Inline code: subtle pill, monospace, slightly smaller than the body. */
 .tc-message-html code {
-  font-family: var(--mono);
+  font-family: var(--mod-face-data);
   font-size: 0.86em;
   padding: 1px 5px;
   border-radius: 4px;
@@ -1239,7 +1244,7 @@ code {
 .tc-bur-script {
   margin: 0;
   padding-left: 22px;
-  font-family: var(--cpd-font-family-mono, ui-monospace, monospace);
+  font-family: var(--mod-face-data);
   font-size: 12px;
   max-height: 180px;
   overflow: auto;
@@ -2828,7 +2833,7 @@ code {
   white-space: pre-line;
   text-align: center;
   border-style: dashed;
-  font-family: var(--tc-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--mod-face-data);
   font-size: 9px;
   line-height: 1.25;
   color: var(--cpd-color-text-secondary, #6b7480);
@@ -2850,7 +2855,7 @@ code {
   min-width: 0;
 }
 .tc-tcard-room {
-  font-family: var(--tc-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--mod-face-data);
   font-size: 11px;
   color: var(--tc-link, #6ea8fe);
   white-space: nowrap;
@@ -2858,7 +2863,7 @@ code {
   text-overflow: ellipsis;
 }
 .tc-tcard-date {
-  font-family: var(--tc-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--mod-face-data);
   font-size: 10px;
   color: var(--cpd-color-text-secondary, #6b7480);
   margin-left: auto;
@@ -2886,7 +2891,7 @@ code {
   gap: 0 6px;
   align-items: baseline;
   font-size: 10px;
-  font-family: var(--tc-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--mod-face-data);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
@@ -2937,7 +2942,7 @@ code {
   padding-left: 2px;
 }
 .tc-tcard-life > b {
-  font-family: var(--tc-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--mod-face-data);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -3340,7 +3345,7 @@ code {
 .tc-manage-session input[type='checkbox'] { accent-color: var(--mod-accent); }
 .tc-settings code,
 .tc-manage-session code {
-  font-family: var(--mod-mono);
+  font-family: var(--mod-face-data);
   font-size: 11.5px;
   line-height: 1.4;
   padding: 1px 6px;
@@ -3413,7 +3418,7 @@ code {
   border: 1px solid var(--mod-line);
   border-radius: var(--mod-radius-sm);
   background: var(--mod-surface-2);
-  font-family: var(--mod-mono);
+  font-family: var(--mod-face-data);
   font-size: 12.5px;
   word-break: break-all;
   user-select: all;
@@ -3452,7 +3457,7 @@ code {
 .tc-device-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-device-id {
   color: var(--mod-ink-faint);
-  font-family: var(--mod-mono);
+  font-family: var(--mod-face-data);
   font-size: 10.5px;
 }
 
@@ -4404,14 +4409,12 @@ code {
      with the newer style that is more rectangular, but keep the border").
      Every pressable pill in Tc reads this one variable. */
   --tc-pill-radius: var(--mod-tag-tile-radius);
-  /* The room list's Direct Messages section (NavTree.tsx): the height of its
-     header row, and the radius that makes the COLLAPSED section a stadium --
-     half its outer height, the header plus the 1px border above and below.
-     Fixed, so the opened section is a rounded rectangle rather than a taller
-     stadium whose ends cut into the faces (2026-10-05). One definition; the
-     check reads both files. */
+  /* The Direct Messages section (ui/DmList.tsx): the height of its button.
+     Its corner is --tc-pill-radius like every pill (board #1373). */
   --tc-dm-head-h: 22px;
-  --tc-dm-radius: calc((var(--tc-dm-head-h) + 2px) / 2);
+  /* One alert beat: a burst of the hype tag's motion, one --mod-hype-period
+     long, then rest, so four periods in all. */
+  --tc-dm-alert-cycle: calc(var(--mod-hype-period) * 4);
 }
 .tc-pill {
   padding: 3px 10px;
@@ -4861,27 +4864,18 @@ code {
 }
 
 .tc-density-btn {
+  /* The header pill (board #1373), kept in capitals as the display switch. */
   flex: 0 0 auto;
   margin-left: 2px;
   font-size: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 4px 7px;
-  border-radius: 6px;
-  border: 1px solid rgba(128, 128, 128, 0.3);
-  background: transparent;
-  color: var(--cpd-color-text-secondary);
-  cursor: pointer;
+  padding: 0 7px;
 }
-.tc-density-btn[aria-pressed='true'] {
-  color: var(--mod-accent, #3fa34d);
-  border-color: rgba(56, 224, 138, 0.45);
-}
-@supports (color: rgb(from white r g b / 1)) {
-  .tc-density-btn[aria-pressed='true'] {
-    border-color: rgb(from var(--mod-accent) r g b / 0.45);
-  }
-}
+.tc-density-btn[aria-pressed='true'] { color: var(--mod-accent, #3fa34d); }
+/* The member list's Room / All / Nearby: three pills sharing the row. */
+.tc-mode-pill { flex: 1; padding: 0 4px; }
+.tc-dm-start { flex: 1; }
 
 /* ---------------------------------------------------------------------------
    Server Permissions (ui-depth-v1 U8).
@@ -5007,7 +5001,7 @@ code {
      styling, which drew the id at twice the size of every setting below it. */
   font-size: 12px;
   padding: 1px 6px;
-  font-family: var(--mod-mono);
+  font-family: var(--mod-face-data);
 }
 .tc-perm-settings {
   display: grid;
@@ -5108,7 +5102,7 @@ code {
   color: var(--mod-ink-faint);
 }
 .tc-bulk-who { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; color: var(--mod-ink); }
-.tc-bulk-id { font-family: var(--mod-mono); font-size: 11px; color: var(--mod-ink-dim); overflow-wrap: anywhere; }
+.tc-bulk-id { font-family: var(--mod-face-data); font-size: 11px; color: var(--mod-ink-dim); overflow-wrap: anywhere; }
 .tc-bulk-levels,
 .tc-bulk-picks { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 .tc-bulk-other { display: inline-flex; align-items: center; gap: 6px; color: var(--mod-ink-dim); }
@@ -5188,7 +5182,7 @@ code {
 }
 .tc-reset-shown > p { margin: 0; }
 .tc-reset-password {
-  font-family: var(--mod-mono);
+  font-family: var(--mod-face-data);
   font-size: 16px;
   letter-spacing: 0.06em;
   color: var(--mod-ink);
@@ -5462,7 +5456,7 @@ select.tc-input { padding-right: 4px; }
    userline's absent rule is more specific than these. */
 [data-name-font='grotesk'] { font-family: 'Space Grotesk', var(--tc-ui-font); }
 [data-name-font='inter'] { font-family: 'Inter', var(--tc-ui-font); }
-[data-name-font='mono'] { font-family: 'Inconsolata', var(--mod-mono); }
+[data-name-font='mono'] { font-family: var(--mod-face-data); }
 [data-name-font='serif'] { font-family: Georgia, 'Times New Roman', serif; }
 [data-name-color='green'] { color: var(--tc-look-green); }
 [data-name-color='orange'] { color: var(--tc-look-orange); }
@@ -5563,7 +5557,7 @@ select.tc-input { padding-right: 4px; }
    by a later class. */
 .tc-prof-hero { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 6px 0; font-family: var(--tc-ui-font); color: var(--mod-ink); }
 .tc-prof-hero-name { font-size: 16px; font-weight: 700; }
-.tc-prof-hero-id { font-family: var(--mod-mono); font-size: 11px; color: var(--mod-ink-dim); }
+.tc-prof-hero-id { font-family: var(--mod-face-data); font-size: 11px; color: var(--mod-ink-dim); }
 .tc-prof-sample {
   box-sizing: border-box;
   display: flex;
@@ -5837,6 +5831,80 @@ select.tc-input { padding-right: 4px; }
 .tc-io-reset { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 .tc-io-reset .tc-settings-note { margin: 0; }
 
+/* ---------------------------------------------------------------------------
+   The Direct Messages button's alerts (Developer 2026-12-13, board #1373;
+   the decision is ui/dmStrip.ts dmAlert, the choices Interface Options'
+   dmAnimate / dmLight). They beat from the moment a conversation waits until
+   it is read, with no end in between: the one sanctioned infinite animation
+   (memory infinite-animations-cost-a-core), because the person turned it on
+   to have their attention taken. So: transform and opacity only, a burst
+   then rest, and the colour is the palette's "look here first" orange.
+   --------------------------------------------------------------------------- */
+.tc-dm-filter { display: block; margin: 6px 0 0 10px; }
+.tc-dm-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 10px 0; }
+.tc-dm-alerts-label { font-size: 10px; color: var(--cpd-color-text-secondary); margin-right: 2px; }
+.tc-dm-head { position: relative; }
+/* The glow: a STATIC ring and halo painted once; only its opacity moves. */
+.tc-dm-head::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--tc-pill-radius);
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--mod-active-fg) 70%, transparent),
+    0 0 14px 3px color-mix(in srgb, var(--mod-active-fg) 55%, transparent);
+  opacity: 0;
+}
+/* Lit and still (reduced motion, or animations off): the glow holds low. */
+.tc-dm-head[data-light]::after { opacity: 0.3; }
+.tc-dm-lamp {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mod-active-fg);
+}
+.tc-dm-lamp::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px 3px var(--mod-active-fg);
+  opacity: 0.3;
+}
+.tc-dm-head[data-beat]::after,
+.tc-dm-head[data-beat] .tc-dm-lamp::after {
+  animation: tc-dm-glow var(--tc-dm-alert-cycle) ease-in-out infinite;
+}
+.tc-dm-head[data-jiggle] {
+  animation: tc-dm-jiggle var(--tc-dm-alert-cycle) ease-in-out infinite;
+}
+@keyframes tc-dm-glow {
+  0%, 25%, 100% { opacity: 0.3; }
+  6%            { opacity: 1; }
+}
+/* formant's mod-hype-move, the hype tag's jiggle, step for step, squeezed
+   into the first quarter (one hype period) and then at rest. Its stops
+   0/12/24/36/48/60/72/100% land at 0/3/6/9/12/15/18/25% here.
+   checks/dmAlert.check.ts compares the two, so the motion stays canon's. */
+@keyframes tc-dm-jiggle {
+  0%   { transform: translate(0,                     0)                   rotate(0deg); }
+  3%   { transform: translate(var(--mod-hype-jitter), var(--mod-hype-rise)) rotate(var(--mod-hype-tilt)); }
+  6%   { transform: translate(calc(var(--mod-hype-jitter) * -1), 0)        rotate(calc(var(--mod-hype-tilt) * -1)); }
+  9%   { transform: translate(var(--mod-hype-jitter), calc(var(--mod-hype-rise) * 0.45)) rotate(var(--mod-hype-tilt)); }
+  12%  { transform: translate(calc(var(--mod-hype-jitter) * -0.6), 0)      rotate(0deg); }
+  15%  { transform: translate(0,                     calc(var(--mod-hype-rise) * 0.2)) rotate(calc(var(--mod-hype-tilt) * -0.5)); }
+  18%  { transform: translate(var(--mod-hype-jitter), 0)                   rotate(0deg); }
+  25%, 100% { transform: translate(0,                     0)                   rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-dm-head[data-jiggle],
+  .tc-dm-head[data-beat]::after,
+  .tc-dm-head[data-beat] .tc-dm-lamp::after { animation: none; }
+}
+
 /* Zero mode (client/zero.ts; TC_ZERO.md). The button: raised and unlit when
    off, pressed in and lit when on -- static states only, no glow and no
    animation (an infinite animation costs a core at idle). */
@@ -5894,31 +5962,3 @@ select.tc-input { padding-right: 4px; }
   text-transform: none;
   letter-spacing: normal;
 }
-
-/* TEMPORARY REVIEW AID (#1367 item 6, ui/reviewCompare.ts): the chrome's
-   face, for the Developer to choose by looking. Off unless the page was
-   opened with ?font=plex or ?font=grotesk.
-   - plex: IBM Plex Sans for the chrome, IBM Plex Mono for data: the faces
-     the domain moved to and formant's --mod-face / --mod-face-data name.
-   - grotesk: Space Grotesk for the chrome (today's room list face, now
-     everywhere), Inconsolata as the one mono.
-   Both put the shell on --tc-ui-font (App.tsx sets an inline sans-serif,
-   hence !important) and let form controls inherit it. Message text and the
-   text box keep TODAY's face, the browser's sans-serif, in both. Delete with
-   reviewCompare.ts once he picks. */
-:root[data-tc-font='plex'] {
-  --tc-ui-font: 'IBM Plex Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mod-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --tc-mono: var(--mod-mono);
-  --mono: var(--mod-mono);
-}
-:root[data-tc-font='grotesk'] {
-  --mod-mono: 'Inconsolata', ui-monospace, monospace;
-  --tc-mono: var(--mod-mono);
-  --mono: var(--mod-mono);
-}
-:root[data-tc-font] .tc-screen { font-family: var(--tc-ui-font) !important; }
-:where(:root[data-tc-font] .tc-screen) :where(button, input, select, textarea) { font-family: inherit; }
-/* !important: the text box sets an inline font-family: inherit (Composer.tsx),
-   which would otherwise hand it the chrome face. */
-:root[data-tc-font] :is(.tc-row-body, .tc-bubble, .tc-composer-input) { font-family: sans-serif !important; }

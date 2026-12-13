@@ -39,5 +39,15 @@ for (const f of ['NavTree.tsx', 'AvatarPill.tsx', 'ProfileCard.tsx', 'DmList.tsx
   check(`${f} has no stadium pill left`, !/borderRadius: 999,|border-radius: 999px/.test(src))
 }
 
+console.log('== board #1373: the member list\'s scope toggle, FULL, the DM section and + DM')
+const members = read('ui/MemberList.tsx')
+check('Room / All / Nearby are pills', /className="tc-head-pill tc-mode-pill" aria-pressed=\{active\}/.test(members))
+check('FULL is a pill', /className="tc-head-pill tc-density-btn"/.test(members))
+check('+ DM is a pill', /className="tc-head-pill tc-dm-start"/.test(members))
+const modeBtn = members.slice(members.indexOf('function ModeBtn'), members.indexOf('\n}\n', members.indexOf('function ModeBtn')))
+check('no rounded-6 mode button is left', modeBtn.length > 0 && !/borderRadius/.test(modeBtn), modeBtn.slice(0, 80))
+check('the density rule sets no corner of its own', !/border-radius/.test(rule(index, '.tc-density-btn')))
+check('the DM section takes the pill corner', /borderRadius: 'var\(--tc-pill-radius\)'/.test(read('ui/DmList.tsx')))
+
 console.log(failures ? `\n${failures} FAILED` : '\npillShape: all ok')
 if (failures) process.exit(1)

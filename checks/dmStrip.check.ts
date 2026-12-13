@@ -102,9 +102,13 @@ check('opened by hand: stays open with nothing waiting', dmSectionOpen({ open: t
 check('folded by hand over what waited: stays folded', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a']) === false)
 check('folded by hand, a NEW conversation waits: unfolds', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a', '!b']) === true)
 check('folded by hand, the old one read, the same one again later: stays folded', dmSectionOpen({ open: false, waitingAtClick: ['!a'] }, ['!a']) === false)
+check('Expand off: a waiting conversation does not unfold it', dmSectionOpen(null, ['!a'], false) === false)
+check('Expand off: a new one after a fold does not either', dmSectionOpen({ open: false, waitingAtClick: [] }, ['!b'], false) === false)
+check('Expand off: the person\'s own click still opens it', dmSectionOpen({ open: true, waitingAtClick: [] }, ['!a'], false) === true)
+check('Expand on is the default (the behaviour before the option)', dmSectionOpen(null, ['!a']) === dmSectionOpen(null, ['!a'], true))
 {
   const dl = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src/ui/DmList.tsx'), 'utf8')
-  check('DmList derives the fold from dmSectionOpen, not a bare boolean', /const dmOpen = dmSectionOpen\(dmFold, waitingIds\)/.test(dl) && !/useState\(false\)[^\n]*\n?[^\n]*dmOpen|setDmOpen/.test(dl))
+  check('DmList derives the fold from dmSectionOpen, not a bare boolean', /const dmOpen = dmSectionOpen\(dmFold, waitingIds, io\.dmExpand\)/.test(dl) && !/useState\(false\)[^\n]*\n?[^\n]*dmOpen|setDmOpen/.test(dl))
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }

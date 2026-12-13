@@ -93,8 +93,10 @@ for (const f of files) {
 // Not vacuous: the scan found the tree's tokens at all, and the two this check
 // was written for.
 check('tree: the scan sees reads and definitions', read.size > 40 && defined.size > 100, { reads: read.size, defined: defined.size })
-check('tree: --tc-line and --tc-mono are read and defined',
-  read.has('--tc-line') && read.has('--tc-mono') && defined.has('--tc-line') && defined.has('--tc-mono'))
+// (--tc-mono was the second until board #1373 folded the monos into formant's
+// --mod-face-data; fontFaces.check.ts holds that.)
+check('tree: --tc-line and --mod-face-data are read and defined',
+  read.has('--tc-line') && read.has('--mod-face-data') && defined.has('--tc-line') && defined.has('--mod-face-data'))
 
 const missing = [...read.entries()].filter(([t]) => !defined.has(t))
 check('tree: every --tc-*/--mod-* token read is defined somewhere',

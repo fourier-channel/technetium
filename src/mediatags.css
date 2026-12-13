@@ -425,7 +425,7 @@
 }
 
 .mtags-id {
-  font-family: var(--mono, ui-monospace, "SFMono-Regular", Menlo, monospace);
+  font-family: var(--mod-face-data);
   font-size: 0.66rem;
   color: var(--mod-ink-dim);
   text-decoration: none;

@@ -10,7 +10,8 @@ import type { TreeNode } from '../client/spaces'
 import { useRoomListSettings, nextDmFilter } from './roomListSettings'
 import { useReducedMotion } from './reducedMotion'
 import { useNavShared } from './navShared'
-import { DM_AVATAR, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, dmSectionOpen, dmStripRooms, dmTitle, dmWaitingRooms, type DmFold } from './dmStrip'
+import { useInterfacePrefs } from '../client/interfaceStore'
+import { DM_AVATAR, dmAlert, dmFaceBadge, dmFaceBadgeStyle, dmFaceStyle, dmSectionOpen, dmStripRooms, dmTitle, dmWaitingRooms, type DmFold } from './dmStrip'
 import { EpicycleReveal, RoomIcon } from './RoomIcon'
 import { RoomContextMenu } from './RoomContextMenu'
 import { UserPicker } from './UserPicker'
@@ -67,7 +68,11 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
   const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const rooms = nav.tree?.orphanRooms ?? []
   const waitingIds = dmWaitingRooms(rooms, notifs, isMutedNow).map((n) => n.roomId)
-  const dmOpen = dmSectionOpen(dmFold, waitingIds)
+  // The person's alert choices (board #1373), in Interface Options' account
+  // data so they follow them to every device.
+  const { prefs: io, update: updateIo } = useInterfacePrefs(client)
+  const dmOpen = dmSectionOpen(dmFold, waitingIds, io.dmExpand)
+  const alert = dmAlert(waitingIds.length, io, animate)
   // Which rooms are DMs, asked of the server's own verdict first (isDirect:
   // the create event's stamp, then m.direct). Recomputed each render: a memo
   // keyed on the client would never see a new DM.
@@ -91,19 +96,13 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
         data-prov="dm-strip"
         style={{
           margin: '2px 4px 6px',
-          // The whole section is ONE container that grows downwards. Its
-          // radius is FIXED at half its COLLAPSED height (--tc-dm-radius,
-          // index.css): collapsed that is a true stadium, the pill it has
-          // always looked like; opened, it is a rounded rectangle whose
-          // corners clear the faces. It used to take the pill radius
-          // (999px), which a browser clamps to half of WHATEVER height the
-          // box has -- so the opened section became a stadium too, and its
-          // semicircular ends cut into the faces at the corners (operator,
-          // 2026-10-05: "the DM window, shape is wrong").
-          // The line is .tc-pill's (index.css), so the header's pills are
-          // this section's kin.
+          // The whole section is ONE container that grows downwards, on the
+          // grid-row transition below; what sits under it (the + DM button,
+          // MemberList.tsx) travels down with its edge, never a jump. Its
+          // corner is the pill's, the tag tile's (Developer 2026-12-13, board
+          // #1373, the pill makeover; it replaces the 2026-10-05 stadium).
           border: '1px solid var(--tc-pill-line)',
-          borderRadius: 'var(--tc-dm-radius)',
+          borderRadius: 'var(--tc-pill-radius)',
           // Deliberately NOT overflow:hidden. The waiting glow reaches ~16px
           // past a face, and a face near the pill's edge would have had its
           // glow sliced off by the corner -- clipping the one thing the strip
@@ -116,6 +115,11 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
       >
         <button
           type="button"
+          className="tc-dm-head"
+          data-jiggle={alert.jiggle || undefined}
+          data-light={alert.light || undefined}
+          data-beat={alert.beat || undefined}
+          aria-expanded={dmOpen}
           onClick={() => {
             if (!dmOpen) setDmRevealKey((k) => k + 1) // replay icon reveals on open
             setDmFold({ open: !dmOpen, waitingAtClick: waitingIds })
@@ -125,8 +129,7 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
             alignItems: 'center',
             gap: 6,
             width: '100%',
-            // The collapsed face's height, the one the radius is half of
-            // (plus the border): fixed, so the two cannot drift apart.
+            // One fixed height, border-box: the collapsed pill's.
             boxSizing: 'border-box',
             height: 'var(--tc-dm-head-h)',
             padding: '0 10px',
@@ -144,30 +147,9 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
         >
           <span style={{ fontSize: 9, opacity: 0.7 }}>{dmOpen ? '▾' : '▸'}</span>{/* ascii-ok: display glyph or label */}
           Direct Messages
+          {alert.light && <span className="tc-dm-lamp" aria-hidden="true" />}
           <span style={{ marginLeft: 'auto', opacity: 0.7 }}>{rooms.length}</span>
         </button>
-        {dmOpen && (
-          <button
-            type="button"
-            onClick={() => setDmFilter(nextDmFilter(dmFilter))}
-            title={'Cycle which conversations show: Recent -> Favorites Only -> All'}
-            style={{
-              display: 'block',
-              margin: '4px 0 0 10px',
-              padding: '2px 9px',
-              borderRadius: 'var(--tc-pill-radius)',
-              border: '1px solid rgba(128,128,128,0.35)',
-              background: 'transparent',
-              color: 'var(--cpd-color-text-secondary)',
-              fontSize: 10,
-              letterSpacing: 0.4,
-              textTransform: 'uppercase',
-              cursor: 'pointer',
-            }}
-          >
-            {dmFilter === 'recent' ? 'Recent' : dmFilter === 'favorites' ? 'Favorites Only' : 'All'}
-          </button>
-        )}
         <div
           style={{
             display: 'grid',
@@ -176,6 +158,37 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
           }}
         >
           <div style={{ overflow: 'hidden', minHeight: 0 }}>
+            {dmOpen && (
+              <button
+                type="button"
+                className="tc-head-pill tc-dm-filter"
+                onClick={() => setDmFilter(nextDmFilter(dmFilter))}
+                title={'Cycle which conversations show: Recent -> Favorites Only -> All'}
+              >
+                {dmFilter === 'recent' ? 'Recent' : dmFilter === 'favorites' ? 'Favorites Only' : 'All'}
+              </button>
+            )}
+            {dmOpen && (
+              <div className="tc-dm-alerts" role="group" aria-label="On a new message">
+                <span className="tc-dm-alerts-label">On a new message</span>
+                {([
+                  ['dmExpand', 'Expand', 'Open this section by itself when a message arrives'],
+                  ['dmAnimate', 'Animate', 'Jiggle the Direct Messages button until you read it'],
+                  ['dmLight', 'Light', 'Light an orange lamp on the button, and glow, until you read it'],
+                ] as const).map(([key, label, title]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="tc-head-pill"
+                    aria-pressed={io[key]}
+                    title={title}
+                    onClick={() => updateIo((p) => ({ ...p, [key]: !p[key] }))}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {/* gap widened from 7 (operator: too tightly packed). */}
             {/* Padding is set by the GLOW, not the face: it reaches ~16px,
                 so a tighter inset would let it touch the pill's border. */}

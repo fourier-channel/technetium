@@ -23,6 +23,9 @@
 // names.
 //   EXEMPT   bounded by something other than the page being open; the entry
 //            says by what.
+//   SANCTIONED  infinite by a ruling, because the PERSON turned it on to have
+//            their attention taken; still transform and opacity only, and
+//            the entry says what turns it on and what ends it.
 //   LOADERS  infinite while a load runs, and removed when it finishes, on
 //            success and on error, so they end (coordinator relaying the
 //            Developer, 2026-12-03: loaders need no ruling on that condition).
@@ -54,6 +57,20 @@ const EXEMPT: Record<string, string> = {
     + 'opacity equivalent. Bounded by the user being INSIDE the layout editor '
     + 'with something selected -- it does not exist on the ordinary surface, '
     + 'which is what the rule is about. One small SVG rect.',
+}
+
+// Infinite by ruling: the Developer, 2026-12-13 (board #1373), on the Direct
+// Messages alerts: "This is one place where an infinite animation is
+// appropriate: the user sets it purposely, and it is intended to grab
+// attention, therefore it should not go dormant." Not exempt from the
+// compositable rule below: they are checked like any other.
+const SANCTIONED: Record<string, string> = {
+  'tc-dm-glow': 'The Light alert on the Direct Messages button (ui/dmStrip.ts dmAlert): '
+    + 'on only when the person chose Light AND a conversation is waiting; ends when it is read. '
+    + 'Opacity only, a burst then rest.',
+  'tc-dm-jiggle': 'The Animate alert on the Direct Messages button (ui/dmStrip.ts dmAlert): '
+    + 'on only when the person chose Animate AND a conversation is waiting; ends when it is read. '
+    + 'Transform only, the hype jiggle then rest.',
 }
 
 // Infinite while their load runs; they must still touch transform and opacity
@@ -139,11 +156,15 @@ console.log('\n-- every infinite animation resolves to keyframes --')
 
 console.log('\n-- nothing runs forever but the named entries --')
 {
-  const stray = infinite.filter((u) => !EXEMPT[u.name] && !LOADERS[u.name])
-  check('every infinite animation is EXEMPT or a LOADER by name', stray.length === 0,
+  const stray = infinite.filter((u) => !EXEMPT[u.name] && !LOADERS[u.name] && !SANCTIONED[u.name])
+  check('every infinite animation is EXEMPT, SANCTIONED or a LOADER by name', stray.length === 0,
     stray.map((u) => `${u.name} (${u.file}:${u.line}) -- give it a count`))
   for (const name of Object.keys(LOADERS)) {
     check(`LOADER ${name} is still infinite (else delete the entry)`,
+      infinite.some((u) => u.name === name))
+  }
+  for (const name of Object.keys(SANCTIONED)) {
+    check(`SANCTIONED ${name} is still infinite (else delete the entry)`,
       infinite.some((u) => u.name === name))
   }
 }

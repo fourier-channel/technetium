@@ -98,5 +98,4 @@
      the bridge existed, and defined nowhere -- every one of them drew its own
      literal fallback (a cool white hairline, a private mono stack). */
   --tc-line:   var(--mod-line);
-  --tc-mono:   var(--mod-mono);
 }

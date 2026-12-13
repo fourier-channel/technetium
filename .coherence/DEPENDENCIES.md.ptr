@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-13T01:56:54Z",
-  "hydrated_hash": "sha256c:138087bc58fe6758615d086952950db1f3e0a1798794c74e82978c1b3fece57b",
+  "hydrated_at": "2026-12-13T02:35:51Z",
+  "hydrated_hash": "sha256c:fe01916debfe779e59b30afd5021ee8a15085d237394bd288db22f234704c354",
   "pinned": null,
   "source": "coherence://brain/DEPENDENCIES.md"
 }

@@ -232,8 +232,43 @@ export interface DmFold {
   waitingAtClick: readonly string[]
 }
 
-export function dmSectionOpen(fold: DmFold | null, waitingIds: readonly string[]): boolean {
+// `expand` is the person's "Expand on new message" (board #1373, in Interface
+// Options' account data, on by default because that is the behaviour above).
+// Off, only their own click opens the section; a waiting face still shows on
+// the closed strip (dmWaitingRooms), and the other two alerts still fire.
+export function dmSectionOpen(fold: DmFold | null, waitingIds: readonly string[], expand = true): boolean {
+  if (!expand) return fold?.open ?? false
   if (fold === null) return waitingIds.length > 0
   if (fold.open) return true
   return waitingIds.some((id) => !fold.waitingAtClick.includes(id))
+}
+
+// ---------------------------------------------------------------------------
+// THE ALERTS ON THE DIRECT MESSAGES BUTTON (Developer 2026-12-13, board
+// #1373). Three, chosen by the person and combinable:
+//   expand  -- the section opens by itself (dmSectionOpen above);
+//   animate -- the button jiggles, the hype tag's motion (formant
+//              mod-hype-move), as a burst every few seconds;
+//   light   -- an orange lamp on the button, and the whole button glows and
+//              fades back, on the same beat.
+// They run from the moment a conversation is waiting until it is read, with
+// no end in between: the one sanctioned infinite animation in Tc, because
+// the person turned it on to have their attention taken (memory
+// infinite-animations-cost-a-core). Transform and opacity only.
+//
+// Reduced motion (the OS setting) or Tc's own animations switch off: no
+// jiggle, and the lamp and glow hold steady rather than beating. The alert is
+// still there; it just does not move.
+// ---------------------------------------------------------------------------
+
+export interface DmAlert {
+  jiggle: boolean
+  light: boolean
+  /** Whether the light beats (false: lit and still). */
+  beat: boolean
+}
+
+export function dmAlert(waiting: number, prefs: { dmAnimate: boolean; dmLight: boolean }, animate: boolean): DmAlert {
+  const on = waiting > 0
+  return { jiggle: on && prefs.dmAnimate && animate, light: on && prefs.dmLight, beat: on && prefs.dmLight && animate }
 }

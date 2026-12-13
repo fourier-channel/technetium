@@ -112,7 +112,7 @@ const box: CSSProperties = {
 }
 
 const title: CSSProperties = {
-  fontFamily: 'Inconsolata, monospace',
+  fontFamily: 'var(--mod-face-data)',
   fontSize: '1.35rem',
   letterSpacing: '0.02em',
   marginBottom: '0.75rem',

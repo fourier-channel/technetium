@@ -36,6 +36,10 @@ export interface InterfacePrefs {
   swipe: boolean
   /** On a one-slot screen, the tabs on the panel edges. See phoneNav. */
   panelTabs: boolean
+  /** The Direct Messages alerts (ui/dmStrip.ts dmAlert, board #1373). */
+  dmExpand: boolean
+  dmAnimate: boolean
+  dmLight: boolean
 }
 
 export const SPACING_MIN = 0
@@ -79,9 +83,15 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   spacing: SPACING_DEFAULT,
   swipe: true,
   panelTabs: true,
+  dmExpand: true,
+  dmAnimate: false,
+  dmLight: false,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
+
+/** The on/off choices, read, written and compared the same way. */
+const BOOLEAN_KEYS = ['swipe', 'panelTabs', 'dmExpand', 'dmAnimate', 'dmLight'] as const
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -102,7 +112,7 @@ export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
     if (typeof content.styled !== 'boolean') return null
     out.styled = content.styled
   }
-  for (const k of ['swipe', 'panelTabs'] as const) {
+  for (const k of BOOLEAN_KEYS) {
     if (content[k] === undefined) continue
     if (typeof content[k] !== 'boolean') return null
     out[k] = content[k]
@@ -129,8 +139,7 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
   if (p.mode !== DEFAULT_PREFS.mode) out.mode = p.mode
   if (p.styled !== DEFAULT_PREFS.styled) out.styled = p.styled
   if (p.spacing !== DEFAULT_PREFS.spacing) out.spacing = p.spacing
-  if (p.swipe !== DEFAULT_PREFS.swipe) out.swipe = p.swipe
-  if (p.panelTabs !== DEFAULT_PREFS.panelTabs) out.panelTabs = p.panelTabs
+  for (const k of BOOLEAN_KEYS) if (p[k] !== DEFAULT_PREFS[k]) out[k] = p[k]
   const colors: Record<string, string> = {}
   for (const t of TONES) if (p.colors[t]) colors[t] = p.colors[t]
   if (Object.keys(colors).length) out.colors = colors
@@ -139,7 +148,7 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
 
 export function samePrefs(a: InterfacePrefs, b: InterfacePrefs): boolean {
   if (a.mode !== b.mode || a.styled !== b.styled || a.spacing !== b.spacing) return false
-  if (a.swipe !== b.swipe || a.panelTabs !== b.panelTabs) return false
+  if (BOOLEAN_KEYS.some((k) => a[k] !== b[k])) return false
   return TONES.every((t) => (a.colors[t] ?? null) === (b.colors[t] ?? null))
 }
 

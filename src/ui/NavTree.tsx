@@ -62,7 +62,7 @@ function computeDefaultPanelWidth(tree: NavTreeShape | null): number {
   const names: string[] = []
   const walk = (nodes: TreeNode[]) => nodes.forEach((n) => { names.push(n.name); walk(n.children) })
   walk(tree.spaces)
-  const font = '600 13px "Space Grotesk", system-ui, sans-serif'
+  const font = '600 13px "IBM Plex Sans", system-ui, sans-serif'
   const widths = names.map((n) => measureText(n, font)).sort((a, b) => b - a)
   if (widths.length === 0) return 260
   const widest = widths[0]
@@ -1233,7 +1233,7 @@ function BooruRow({ active, onSelect }: { active: boolean; onSelect: () => void 
         borderRadius: 6,
         margin: `${ROW_MARGIN_Y}px 4px`,
         fontWeight: 600,
-        fontFamily: 'var(--tc-ui-font, "Space Grotesk", system-ui, sans-serif)',
+        fontFamily: 'var(--tc-ui-font)',
         fontSize: 13,
         color: 'var(--cpd-color-text-primary)',
         background: active ? 'var(--cpd-color-bg-subtle-primary)' : 'transparent',

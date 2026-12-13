@@ -419,7 +419,7 @@ function App() {
         `}</style>
       </div>
     )}
-    <div className="tc-screen" style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif' }}>
+    <div className="tc-screen" style={{ display: 'flex', flexDirection: 'column', fontFamily: 'var(--tc-ui-font)' }}>
       <BetaBanner />
       <div
         style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}
@@ -907,7 +907,7 @@ function Centered({ children }: { children: React.ReactNode }) {
       style={{
         maxWidth: 360,
         margin: '4rem auto',
-        fontFamily: 'sans-serif',
+        fontFamily: 'var(--tc-ui-font)',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.75rem',

@@ -202,7 +202,7 @@ export function MemberList({
             it changes what this panel looks like and nothing else. */}
         <button
           type="button"
-          className="tc-density-btn"
+          className="tc-head-pill tc-density-btn"
           aria-pressed={density === 'rich'}
           title={
             overridden
@@ -250,16 +250,8 @@ export function MemberList({
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 4, padding: '0 6px 6px' }}>
-        <button
-          type="button"
-          onClick={() => setPicker('dm')}
-          title="Start a direct message"
-          style={miniBtn}
-        >
-          + DM
-        </button>
-        {room && (
+      {room && (
+        <div style={{ display: 'flex', gap: 4, padding: '0 6px 6px' }}>
           <button
             type="button"
             onClick={() => setPicker('invite')}
@@ -268,12 +260,13 @@ export function MemberList({
           >
             + Invite
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Your conversations, under the button that starts one (L30): they
-          moved here from the room list, because every one of them is with a
-          person on this server. */}
+      {/* Your conversations (L30): they moved here from the room list,
+          because every one of them is with a person on this server. The
+          button that starts one sits UNDER them (Developer 2026-12-13, board
+          #1373) and rides down with the section's edge as it opens. */}
       {onSelectRoom && (
         <DmList
           onSelectRoom={onSelectRoom}
@@ -282,6 +275,16 @@ export function MemberList({
           openRoomId={space.leaves.dock.open ? dockRoom?.roomId ?? null : null}
         />
       )}
+      <div style={{ display: 'flex', gap: 4, padding: '0 6px 6px' }}>
+        <button
+          type="button"
+          className="tc-head-pill tc-dm-start"
+          onClick={() => setPicker('dm')}
+          title="Start a direct message"
+        >
+          + DM
+        </button>
+      </div>
 
       {room && canApprove && knockers.length > 0 && (
         <div style={{ padding: '0 6px 6px' }}>
@@ -544,25 +547,10 @@ function ModeBtn({
   onClick: () => void
   children: React.ReactNode
 }) {
+  // The pill (board #1373): the header pills' shape and border, pressed when
+  // it is the list's mode.
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        flex: 1,
-        fontSize: 11,
-        padding: '4px 0',
-        borderRadius: 6,
-        border: 'none',
-        cursor: 'pointer',
-        background: active
-          ? 'var(--cpd-color-bg-action-primary-rest)'
-          : 'var(--cpd-color-bg-subtle-secondary)',
-        color: active
-          ? 'var(--cpd-color-text-on-solid-primary, #fff)'
-          : 'var(--cpd-color-text-secondary)',
-      }}
-    >
+    <button type="button" className="tc-head-pill tc-mode-pill" aria-pressed={active} onClick={onClick}>
       {children}
     </button>
   )

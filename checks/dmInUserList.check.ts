@@ -31,11 +31,13 @@ console.log('\n-- it left the room list --')
 
 console.log('\n-- it arrived in the user list, whole --')
 {
-  check('the user list renders it, under the button that starts one',
-    /<DmList\s+onSelectRoom=\{onSelectRoom\}[\s\S]*?\/>/.test(members) && members.indexOf('<DmList') > members.indexOf('+ DM'))
+  // Board #1373 moved the button that starts one UNDER the section, so it
+  // rides down as the section opens.
+  check('the user list renders it, above the button that starts one',
+    /<DmList\s+onSelectRoom=\{onSelectRoom\}[\s\S]*?\/>/.test(members) && members.indexOf('<DmList') < members.indexOf('+ DM'))
   check('App opens a chosen conversation through selectRoom (the dock), and a phone puts the list away',
     /onSelectRoom=\{\(room\) => \{\s*selectRoom\(room\)\s*if \(membersAlone\) closeMembers\(\)/.test(app))
-  check('the stadium-to-rectangle shape came with it', /borderRadius: 'var\(--tc-dm-radius\)'/.test(dm))
+  check('it wears the pill corner (board #1373; dmShape.check.ts)', /borderRadius: 'var\(--tc-pill-radius\)'/.test(dm))
   check('the Recent / Favorites Only / All filter came with it', /setDmFilter\(nextDmFilter\(dmFilter\)\)/.test(dm))
   check('a closed section still shows what is waiting', /: dmWaitingRooms\(rooms, notifs, isMutedNow\)/.test(dm))
   check('an invite is accepted on click, the DM adopted from the inviter read BEFORE the join',
