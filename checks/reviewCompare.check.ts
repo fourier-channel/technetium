@@ -31,7 +31,9 @@ check('plex names IBM Plex Sans for the chrome and Plex Mono for data',
 check('the shell takes the chrome face over App.tsx\'s inline sans-serif',
   /:root\[data-tc-font\] \.tc-screen \{ font-family: var\(--tc-ui-font\) !important; \}/.test(css))
 check('message text and the text box keep today\'s face in both',
-  /:root\[data-tc-font\] :is\(\.tc-row-body, \.tc-bubble, \.tc-composer-input\) \{ font-family: sans-serif; \}/.test(css))
+  /:root\[data-tc-font\] :is\(\.tc-row-body, \.tc-bubble, \.tc-composer-input\) \{ font-family: sans-serif !important; \}/.test(css))
+const composer = readFileSync(new URL('../src/ui/Composer.tsx', import.meta.url), 'utf8')
+check('(the !important is needed while the text box carries an inline font-family)', /fontFamily: 'inherit'/.test(composer))
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
 check('Plex is self-hosted from the bundle (fontsource), no other host',
   /import '@fontsource\/ibm-plex-sans\/400\.css'/.test(main) && /import '@fontsource\/ibm-plex-mono\/400\.css'/.test(main) && !/fonts\.googleapis/.test(main + css))

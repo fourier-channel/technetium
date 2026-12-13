@@ -5919,4 +5919,6 @@ select.tc-input { padding-right: 4px; }
 }
 :root[data-tc-font] .tc-screen { font-family: var(--tc-ui-font) !important; }
 :where(:root[data-tc-font] .tc-screen) :where(button, input, select, textarea) { font-family: inherit; }
-:root[data-tc-font] :is(.tc-row-body, .tc-bubble, .tc-composer-input) { font-family: sans-serif; }
+/* !important: the text box sets an inline font-family: inherit (Composer.tsx),
+   which would otherwise hand it the chrome face. */
+:root[data-tc-font] :is(.tc-row-body, .tc-bubble, .tc-composer-input) { font-family: sans-serif !important; }
