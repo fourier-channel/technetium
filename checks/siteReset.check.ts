@@ -46,12 +46,16 @@ console.log('== mounted signed in AND signed out')
   const errorBranch = app.slice(app.indexOf("if (status === 'error') {"), app.indexOf("if (status === 'starting'"))
   check('the error screen, where a purge that could not finish reports, mounts it too', /<SiteReset \/>/.test(errorBranch), errorBranch.slice(0, 200))
   const shell = app.slice(app.indexOf('<div className="tc-me">'))
-  check('and the signed-in header still does', /<SiteReset \/>/.test(shell.slice(0, shell.indexOf('/>\n      {/*'))))
+  check('and the signed-in header still does, lending it the session', /<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(shell.slice(0, 4000)))
 }
 
 console.log('== nothing in it needs a session')
 {
-  check('it reads only purge from the context, never the client', /const \{ purge \} = useClient\(\)/.test(reset) && !/\bclient\b/.test(reset.replace(/\/\/.*$/gm, '').replace(/^import .*$/gm, '').replace(/useClient/g, '')))
+  check('it reads only purge from the context', /const \{ purge \} = useClient\(\)/.test(reset))
+  check('the session is an optional prop, absent by default', /client = null, roomId = null/.test(reset))
+  check('what needs a session is lent only with one (purge, refresh and the guard never wait for it)',
+    /\.\.\.\(client\s*\?\s*\{[\s\S]*?'tc\.blocklist\.open'[\s\S]*?'dock\.corner\.save'[\s\S]*?\}\s*:\s*\{\}\)/.test(reset)
+    && reset.indexOf("'tc.purge'") < reset.indexOf('...(client'))
   const ctx = read('src/client/ClientContext.tsx')
   const purge = ctx.slice(ctx.indexOf('const purge = async'), ctx.indexOf('// The server has rejected'))
   check('and purge does not stop at a missing client', !/if \(!client|if \(!clientRef\.current|if \(!c\)/.test(purge))

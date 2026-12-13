@@ -1,18 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { RoomEvent, type MatrixClient } from 'matrix-js-sdk'
 import {
   BlocklistRefused,
-  blockedMedia,
   compileRule,
-  currentBlocks,
-  onBlocked,
-  onBlocklistChanged,
   type Block,
   type BlocklistOp,
 } from '../client/booruBlocklist'
 import { editBlocklist } from '../client/useMediaTags'
-import { hiddenInRoom } from '../client/hiddenInRoom'
 import { BOORU_ORIGIN } from '../client/booruUrl'
 import { usePopupAt, usePopupFocus } from './popupFocus'
 
@@ -22,10 +16,10 @@ import { usePopupAt, usePopupFocus } from './popupFocus'
 // then I can witness posts appearing and disappearing immediately in front
 // of me, in realtime").
 //
-// THE BOORU'S OWN CONTROL, joined to the left of the purge/refresh rectangle
-// under the name card, as on the booru (modulation navbar: the blocklist
-// left of the reset rectangle; chanbooru blocklist_component). Same drawing,
-// same panel, same words, so one list reads as one thing on both surfaces.
+// THE BOORU'S OWN CONTROL: the button is the dock's (formant dock.js, one
+// registry for every surface; ui/SiteReset.tsx lends it this panel and the
+// count from ui/useBlocklist.ts). Same panel, same words as on the booru, so
+// one list reads as one thing on both surfaces.
 //
 // ONE LIST. Every edit goes to the account (useMediaTags editBlocklist ->
 // PATCH /modulation/settings) and the list the booru answers with is the one
@@ -39,88 +33,13 @@ import { usePopupAt, usePopupFocus } from './popupFocus'
 // says why); a picture whose tags are not read yet matches nothing.
 // ---------------------------------------------------------------------------
 
-const BLOCK_ICON = (
-  <svg className="tc-site-reset-icon" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" focusable="false">
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M6 6l12 12" />
-  </svg>
-)
-
-function useBlocks(): readonly Block[] {
-  return useSyncExternalStore(onBlocklistChanged, currentBlocks)
-}
-
-function useHiddenInRoom(client: MatrixClient | null, roomId: string | null): number {
-  const [count, setCount] = useState(0)
-  useEffect(() => {
-    const recount = () => setCount(hiddenInRoom(client, roomId, blockedMedia()))
-    recount()
-    const stop = onBlocked(recount)
-    if (!client || !roomId) return stop
-    const onTimeline = (_ev: unknown, room: { roomId?: string } | undefined) => {
-      if (room?.roomId === roomId) recount()
-    }
-    client.on(RoomEvent.Timeline, onTimeline)
-    return () => {
-      stop()
-      client.off(RoomEvent.Timeline, onTimeline)
-    }
-  }, [client, roomId])
-  return count
-}
-
-export function BlocklistControl({ client, roomId }: { client: MatrixClient | null; roomId: string | null }) {
-  const blocks = useBlocks()
-  const hidden = useHiddenInRoom(client, roomId)
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const trigger = useRef<HTMLButtonElement | null>(null)
-
-  const toggle = () => {
-    if (at) return setAt(null)
-    const r = trigger.current?.getBoundingClientRect()
-    setAt(r ? { x: r.left, y: r.bottom + 6 } : { x: 8, y: 8 })
-  }
-
-  return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className="tc-blocklist-trigger"
-        aria-haspopup="dialog"
-        aria-expanded={at !== null}
-        aria-label={`Blocklist: ${hidden} hidden in this room, ${blocks.length} blocks`}
-        title="Blocklist: the tags hidden from you, here and on the booru"
-        onClick={toggle}
-        data-testid="blocklist-trigger"
-      >
-        {BLOCK_ICON}
-        {/* The badge's room is always reserved, so a count arriving or leaving
-            never moves the rectangle (no-forced-reflow). */}
-        <span className={'tc-blocklist-count' + (hidden > 0 ? ' is-shown' : '')} aria-hidden="true">
-          {hidden > 99 ? '99+' : hidden}
-        </span>
-      </button>
-      {at && (
-        <BlocklistPanel
-          x={at.x}
-          y={at.y}
-          blocks={blocks}
-          hidden={hidden}
-          trigger={trigger}
-          onClose={() => setAt(null)}
-        />
-      )}
-    </>
-  )
-}
-
 function messageOf(err: unknown): string {
   if (err instanceof BlocklistRefused) return err.message
   return err instanceof Error ? err.message : String(err)
 }
 
-function BlocklistPanel({
+/** The panel; the dock's blocklist button opens it (ui/SiteReset.tsx). */
+export function BlocklistPanel({
   x,
   y,
   blocks,
@@ -132,7 +51,8 @@ function BlocklistPanel({
   y: number
   blocks: readonly Block[]
   hidden: number
-  trigger: RefObject<HTMLButtonElement | null>
+  /** What opened it: a press there toggles, so it does not also close. */
+  trigger: RefObject<HTMLElement | null>
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement | null>(null)

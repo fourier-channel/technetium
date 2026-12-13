@@ -30,3 +30,12 @@ export interface FourierDockElement extends HTMLElement {
   provide(map: Record<string, (...args: unknown[]) => unknown>): void
 }
 export function defineDock(registry?: CustomElementRegistry): void
+
+// The element in TSX: <fourier-dock surface="tc" ref={...} />.
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'fourier-dock': { surface: string; ref?: import('react').Ref<FourierDockElement> }
+    }
+  }
+}

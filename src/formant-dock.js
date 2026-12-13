@@ -113,7 +113,10 @@ export function asCorner(v) { return CORNERS.includes(v) ? v : null; }
 
 // A run is { needs: [primitive names], optional?: true, run: async (ctx) =>
 // result }. ctx = { env, call(name, ...args), site }. A result is
-// { failed: [what could not be done], reload?: true }. `state` names a
+// { failed: [what could not be done], reload?: true }. `badge` names a
+// primitive answering a number shown on the button (0 shows nothing).
+// A surface's `guard`, when it provides one, is asked before any press is
+// handled; returning true means the surface took the press itself. `state` names a
 // primitive answering whether the button is on (Zero). `optional` means the
 // button is shown only where its primitives are provided (a held feature is
 // simply not provided), instead of being refused.
@@ -121,7 +124,8 @@ const generic = {
   purge: { needs: [], run: async (ctx) => ({ failed: await purgeStorage(ctx.env), reload: true }) },
   refresh: { needs: [], run: async (ctx) => { await hardRefresh(ctx.env); return { failed: [], reload: true } } },
 };
-const lent = (name) => ({ needs: [name], run: async (ctx) => (await ctx.call(name)) || { failed: [] } });
+// A lent run is handed the pressed button's box, so a panel can open at it.
+const lent = (name) => ({ needs: [name], run: async (ctx) => (await ctx.call(name, ctx.anchor)) || { failed: [] } });
 
 // The booru's purge: its own three server steps, each on its own and each
 // failure named (#1421), then the generic clear.
@@ -152,8 +156,17 @@ export const SURFACES = Object.freeze({
   // Tc can do; Zero is a held feature, shown only where Tc provides it.
   "tc": {
     buttons: ["blocklist", "purge", "refresh", "zero"],
+    // While Zero is on nothing may touch storage or the network: every press
+    // goes to Tc's guard first, which asks to leave Zero and swallows it.
+    guard: "tc.guard",
+    words: {
+      what: "Purge signs you out of Technetium and the booru, if you are signed in, and deletes everything Technetium " +
+        "stored in this browser except your encryption keys, so your encrypted messages still open when you sign " +
+        "back in. To delete the keys as well, use the reset at the bottom of Manage session. What 41chan keeps, and why: ",
+    },
     run: {
-      blocklist: lent("tc.blocklist.open"),
+      // Optional: signed out (the landing) there is no blocklist to open.
+      blocklist: { ...lent("tc.blocklist.open"), badge: "tc.blocklist.count", optional: true },
       purge: lent("tc.purge"),
       refresh: generic.refresh,
       zero: { ...lent("tc.zero.toggle"), optional: true, state: "tc.zero.on" },
@@ -304,6 +317,7 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 :host([corner$="right"]) .corners { left: auto; right: 0; }
 .corners button { justify-content: flex-start; }
 .corners button[aria-checked="true"] { color: var(--mod-accent); }
+.badge { font: 500 10px var(--mod-face-data, monospace); color: var(--mod-active-fg); min-width: 2.2em; text-align: start; }
 .handle { display: none; }
 @media (max-width: 600px) {
   .handle { display: flex; border: 1px solid var(--mod-line); border-radius: var(--mod-tag-tile-radius); background: var(--mod-surface); }
@@ -442,6 +456,16 @@ export function defineDock(registry = customElements) {
         const def = BUTTONS[b.name];
         const btn = el("button", { type: "button", title: def.title, "data-button": b.name });
         btn.append(glyph(def.icon), el("span", {}, def.label));
+        const badge = spec.run[b.name].badge;
+        const n = badge && this.primitives.has(badge) ? Number(this.primitives.get(badge)()) : 0;
+        // The badge's room is always reserved, so a count arriving or leaving
+        // never moves the row (no-forced-reflow).
+        if (badge) {
+          const tag = el("span", { class: "badge" }, n > 99 ? "99+" : String(n));
+          if (n > 0) btn.setAttribute("aria-label", def.label + ": " + n + " hidden here");
+          else tag.style.visibility = "hidden";
+          btn.append(tag);
+        }
         const state = spec.run[b.name].state
         if (state && this.primitives.has(state) && this.primitives.get(state)()) btn.setAttribute("data-on", "")
         if (b.missing.length) {
@@ -450,7 +474,12 @@ export function defineDock(registry = customElements) {
           btn.setAttribute("data-refused", "");
           btn.setAttribute("title", def.title + " -- " + why);
         } else {
-          btn.addEventListener("click", () => (def.confirm ? this.ask(id, spec, b.name, btn) : this.run(id, spec, b.name, btn)));
+          btn.addEventListener("click", () => {
+            const guard = spec.guard && this.primitives.get(spec.guard);
+            if (guard && guard(b.name)) return;
+            if (def.confirm) this.ask(id, spec, b.name, btn);
+            else this.run(id, spec, b.name, btn);
+          });
         }
         row.append(btn);
       }
@@ -463,7 +492,10 @@ export function defineDock(registry = customElements) {
       const site = location.hostname.replace(/^www\./, "");
       const panel = el("div", { class: "panel", role: "alertdialog", "aria-label": BUTTONS[name].label });
       const what = el("p", {}, (spec.words && spec.words.what) || genericWhat(site));
-      what.append(el("a", { href: PIP2.href, title: PIP2.title }, "PIP"));
+      // PIP2, written PIP<sup>2</sup> as on every surface (board #1486).
+      const pip = el("a", { href: PIP2.href, title: PIP2.title, target: "_blank", rel: "noopener noreferrer" }, "PIP");
+      pip.append(el("sup", {}, "2"));
+      what.append(pip, ".");
       const go = el("button", { type: "button" }, "purge it");
       const cancel = el("button", { type: "button" }, "cancel");
       const row = el("div", { class: "go" });
@@ -480,6 +512,7 @@ export function defineDock(registry = customElements) {
       const ctx = {
         env: window,
         site: location.hostname,
+        anchor: btn.getBoundingClientRect(),
         call: (n, ...args) => {
           const fn = this.primitives.get(n);
           if (!fn) throw new Error("this surface did not provide " + n);

@@ -94,15 +94,3 @@ export async function executePurge(win: PurgeWindow): Promise<{ plan: BrowserPur
   return { plan, failed }
 }
 
-// The files a hard refresh refetches past the cache: the page and every
-// same-origin resource it loaded. A lookalike host that merely starts with
-// this origin's letters is not this origin.
-export function refreshUrls(pageUrl: string, entries: readonly { name: string }[], origin: string): string[] {
-  return [pageUrl, ...entries.map((e) => e.name).filter((n) => n.startsWith(`${origin}/`))]
-}
-
-// The question every surface asks before a purge, in the operator's words.
-export const PURGE_QUESTION =
-  "Are you sure you want to do this? While we're confident that our services are configured to work properly " +
-  'regardless of the age of your access token, that token itself is unique, and you are performing an ' +
-  'irreversible action.'

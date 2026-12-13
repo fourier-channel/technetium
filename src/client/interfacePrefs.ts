@@ -42,7 +42,14 @@ export interface InterfacePrefs {
   dmLight: boolean
   /** Ask before a person dropped on the DM panel becomes a new DM (client/dragToDm.ts). */
   dmDropConfirm: boolean
+  /** Where the person put the dock (formant dock.js, board #1436); null until
+   *  they move it, and the dock stands bottom-left. Kept here so it follows
+   *  them to every device, and a purge of this browser leaves it alone. */
+  dockCorner: DockCorner | null
 }
+
+export type DockCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
+export const DOCK_CORNERS: readonly DockCorner[] = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
 
 export const SPACING_MIN = 0
 export const SPACING_MAX = 24
@@ -89,6 +96,7 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   dmAnimate: false,
   dmLight: false,
   dmDropConfirm: true,
+  dockCorner: null,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -107,6 +115,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
   if (!isRecord(content)) return null
   const out: InterfacePrefs = { ...DEFAULT_PREFS, colors: {} }
+  if (content.dockCorner !== undefined) {
+    if (!(DOCK_CORNERS as readonly unknown[]).includes(content.dockCorner)) return null
+    out.dockCorner = content.dockCorner as DockCorner
+  }
   if (content.mode !== undefined) {
     if (content.mode !== 'bubbles' && content.mode !== 'irc') return null
     out.mode = content.mode
@@ -140,6 +152,7 @@ export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
 export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   if (p.mode !== DEFAULT_PREFS.mode) out.mode = p.mode
+  if (p.dockCorner !== null) out.dockCorner = p.dockCorner
   if (p.styled !== DEFAULT_PREFS.styled) out.styled = p.styled
   if (p.spacing !== DEFAULT_PREFS.spacing) out.spacing = p.spacing
   for (const k of BOOLEAN_KEYS) if (p[k] !== DEFAULT_PREFS[k]) out[k] = p[k]
@@ -150,7 +163,7 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
 }
 
 export function samePrefs(a: InterfacePrefs, b: InterfacePrefs): boolean {
-  if (a.mode !== b.mode || a.styled !== b.styled || a.spacing !== b.spacing) return false
+  if (a.mode !== b.mode || a.styled !== b.styled || a.spacing !== b.spacing || a.dockCorner !== b.dockCorner) return false
   if (BOOLEAN_KEYS.some((k) => a[k] !== b[k])) return false
   return TONES.every((t) => (a.colors[t] ?? null) === (b.colors[t] ?? null))
 }

@@ -32,7 +32,6 @@ import { ThreadPanel } from './ui/ThreadPanel'
 import { PersonRouterContext, createPersonRouter } from './ui/personRouter'
 import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
 import { SiteReset } from './ui/SiteReset'
-import { BlocklistControl } from './ui/BlocklistControl'
 import { ManageSession } from './ui/ManageSession'
 import { DeviceElsewhere } from './ui/DeviceElsewhere'
 import { ProfilePanel } from './ui/ProfilePanel'
@@ -476,10 +475,10 @@ function App() {
                 Options
               </button>
             </div>
-            {/* The blocklist joined to the left of purge/refresh, as on the booru. */}
+            {/* The dock (formant): blocklist, purge, refresh, in the person's
+                corner of the screen; Zero stays here while it is held. */}
             <div className="tc-me-reset">
-              <BlocklistControl client={client} roomId={selectedRoomId} />
-              <SiteReset />
+              <SiteReset client={client} roomId={selectedRoomId} />
             </div>
           </div>
         }

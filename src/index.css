@@ -4139,29 +4139,10 @@ code {
   text-align: center;
 }
 
-/* Refresh and purge, one rectangle, each half the option (2026-10-03), under
-   the four pills. Quieter than they are: a maintenance control, not a place. */
-.tc-site-reset {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  position: relative;
-  border: 1px solid var(--mod-line);
-  border-radius: var(--mod-radius-sm);
-  overflow: hidden;
-}
-.tc-site-reset > button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 6px;
-  border: none;
-  background: transparent;
-  color: var(--mod-ink-dim);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
+/* Refresh, purge and the blocklist are formant's dock now (src/formant-dock.js,
+   ui/SiteReset.tsx), drawn in its own shadow root. These classes remain for the
+   Zero button and its question, which still sit beside it while Zero is held. */
+fourier-dock:not(:defined) { display: none; }
 .tc-site-reset-icon {
   fill: none;
   stroke: currentColor;
@@ -4169,9 +4150,6 @@ code {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tc-site-reset > button + button { border-left: 1px solid var(--mod-line); }
-.tc-site-reset > button:hover { color: var(--mod-ink); background: var(--mod-surface-2); }
-.tc-site-reset > button:focus-visible { outline: 2px solid var(--mod-accent); outline-offset: -2px; }
 .tc-site-reset-ask {
   z-index: 1002;
   width: min(24rem, calc(100vw - 16px));
@@ -4190,33 +4168,7 @@ code {
 .tc-site-reset-row { display: flex; gap: 6px; }
 .tc-site-reset-go { color: var(--mod-alarm-ink); border-color: var(--mod-alarm-line); }
 
-/* The blocklist (2026-11-20), joined to the LEFT of the refresh and purge
-   rectangle as on the booru: one row of three equal cells, the block icon
-   sharing purge's left border. Its count's room is always reserved, so a
-   number arriving or leaving moves nothing (no-forced-reflow). */
-.tc-me-reset { display: grid; grid-template-columns: 1fr 2fr; }
-.tc-me-reset > .tc-site-reset { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.tc-blocklist-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  padding: 3px 6px;
-  border: 1px solid var(--mod-line);
-  border-right: none;
-  border-radius: var(--mod-radius-sm) 0 0 var(--mod-radius-sm);
-  background: transparent;
-  color: var(--mod-ink-dim);
-  font: inherit;
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.tc-blocklist-trigger:hover { color: var(--mod-ink); background: var(--mod-surface-2); }
-.tc-blocklist-trigger:focus-visible { outline: 2px solid var(--mod-accent); outline-offset: -2px; }
-.tc-blocklist-count { min-width: 3ch; text-align: left; visibility: hidden; }
-.tc-blocklist-count.is-shown { visibility: visible; }
+/* The blocklist panel; the dock's blocklist button opens it at the button. */
 .tc-blocklist-panel {
   z-index: 1002;
   width: min(22rem, calc(100vw - 16px));

@@ -215,20 +215,21 @@ console.log('\n-- the room count is the pictures the timeline hides --')
     hiddenInRoom(client, '!r:x', byMxc) !== 2)
 }
 
-console.log('\n-- the control: joined left of purge/refresh, locks honoured --')
+console.log('\n-- the control: a button on the dock, locks honoured --')
 {
+  // The blocklist is the dock's button now (formant dock.js, surface "tc"):
+  // SiteReset lends it the panel and the count, only with a session.
   const app = readFileSync('src/App.tsx', 'utf8')
+  const reset = readFileSync('src/ui/SiteReset.tsx', 'utf8')
   const row = app.slice(app.indexOf('<div className="tc-me-reset">'))
-  const joined = (src: string) => {
-    const r = src.slice(src.indexOf('<div className="tc-me-reset">'))
-    const b = r.indexOf('<BlocklistControl'), s = r.indexOf('<SiteReset />'), end = r.indexOf('</div>')
-    return src.includes('<div className="tc-me-reset">') && b >= 0 && b < s && s < end
-  }
-  check('the block control sits in one row with SiteReset, on its left', joined(app), row.slice(0, 200))
+  check('the signed-in header hosts the dock with the session and room',
+    app.includes('<div className="tc-me-reset">') && /^<div className="tc-me-reset">\s*<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(row), row.slice(0, 200))
   check('in the signed-in header', app.indexOf('<div className="tc-me">') < app.indexOf('<div className="tc-me-reset">'))
-  check('SABOTAGE swapped order is judged wrong',
-    !joined(app.replace('<BlocklistControl client={client} roomId={selectedRoomId} />\n              <SiteReset />',
-      '<SiteReset />\n              <BlocklistControl client={client} roomId={selectedRoomId} />')))
+  check('no second blocklist button outside the dock', !/<BlocklistControl\b/.test(app) && !/export function BlocklistControl\b/.test(readFileSync('src/ui/BlocklistControl.tsx', 'utf8')))
+  const lends = (src: string) => /'tc\.blocklist\.open':[\s\S]*?setAt\(/.test(src) && /'tc\.blocklist\.count': \(\) => hidden/.test(src)
+    && /\{at && client && \(\s*<BlocklistPanel /.test(src)
+  check('SiteReset lends the panel and the hidden count, and draws the panel', lends(reset))
+  check('SABOTAGE a panel drawn without a session is judged wrong', !lends(reset.replace('{at && client && (', '{at && (')))
 
   const ui = readFileSync('src/ui/BlocklistControl.tsx', 'utf8')
   const lockedGuard = (src: string) => /\{!b\.locked && \(\s*<button[^>]*?\n?\s*type="button"\s*className="tc-blocklist-pill-remove"/.test(src)
@@ -236,8 +237,11 @@ console.log('\n-- the control: joined left of purge/refresh, locks honoured --')
   check('SABOTAGE an unguarded remove button is judged wrong',
     !lockedGuard(ui.replace('{!b.locked && (', '{(')))
   check('the panel shows the booru\'s refusal', /role="alert"/.test(ui) && /BlocklistRefused/.test(ui))
+  // The count is the dock's badge (formant dock.js; formant's own tests
+  // measure the width either way): hidden by visibility, never removed.
+  const dockJs = readFileSync('src/formant-dock.js', 'utf8')
   check('the count\'s room is always reserved (visibility, not display)',
-    /\.tc-blocklist-count \{[^}]*visibility: hidden/.test(readFileSync('src/index.css', 'utf8')))
+    /badge: "tc\.blocklist\.count"/.test(dockJs) && /else tag\.style\.visibility = "hidden";\s*btn\.append\(tag\)/.test(dockJs))
   check('rules Tc cannot apply are marked', /not applied in Tc/.test(ui))
   const inputDisabled = (src: string) => {
     const at = src.indexOf('className="tc-blocklist-input"')

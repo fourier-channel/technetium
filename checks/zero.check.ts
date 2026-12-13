@@ -200,9 +200,12 @@ console.log('8. wiring')
 {
   const src = (p: string) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8')
   const reset = src('ui/SiteReset.tsx'), button = src('ui/ZeroButton.tsx'), player = src('ui/ClipPlayer.tsx'), ctx = src('client/ClientContext.tsx')
-  const refreshAt = reset.indexOf('aria-label="Hard refresh"')
-  check('the Zero button sits immediately right of Hard refresh', refreshAt > 0 && /aria-label="Hard refresh"[\s\S]*?<\/button>\s*\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
-  check('Hard refresh and Purge ask how to leave while Zero is on', (reset.match(/isZeroOn\(\) \? zeroAskLeave\(\)/g) || []).length === 2)
+  check('the Zero button sits immediately right of the dock', /<fourier-dock ref=\{dock\} surface="tc" \/>\s*\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
+  // Every dock press goes through Tc's guard first (formant dock.js: a
+  // surface's guard runs before any button and returning true stops it).
+  check('every dock button asks how to leave while Zero is on',
+    /'tc\.guard': \(\) => \{\s*if \(!isZeroOn\(\)\) return false\s*zeroAskLeave\(\)\s*return true/.test(reset)
+    && /guard: "tc\.guard"/.test(src('formant-dock.js')))
   check('pressed state is aria-pressed, right click opens settings', /aria-pressed=\{on\}/.test(button) && /onContextMenu=/.test(button))
   check('Discard is the default (focused) exit', /autoFocus onClick=\{\(\) => \{ setAsk\(null\); void leaveZero\(prefs\.endSession \? 'end' : 'discard'\)/.test(button))
   check('sound and video fetch nothing in Zero', /if \(!client \|\| isZeroOn\(\)\) return/.test(player) && player.indexOf('if (zeroOn)') < player.indexOf("if (st.state === 'ready')"))

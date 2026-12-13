@@ -49,6 +49,7 @@ const refused: [string, unknown][] = [
   ['a swipe that is not a boolean', { swipe: 1 }],
   ['a DM alert that is not a boolean', { dmLight: 'yes' }],
   ['a drop confirmation that is not a boolean', { dmDropConfirm: 0 }],
+  ['a dock corner that is not one of the four', { dockCorner: 'middle' }],
   ['panel tabs as a string', { panelTabs: 'false' }],
   ['a fractional spacing', { spacing: 4.5 }],
   ['a spacing below range', { spacing: SPACING_MIN - 1 }],
@@ -81,7 +82,7 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
           for (const swipe of [true, false])
             for (const panelTabs of [true, false])
               for (const dm of [0, 1, 2, 3, 4, 5, 6, 7, 8, 15])
-                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8) })
+                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8), dockCorner: ([null, 'bottom-left', 'top-right', 'bottom-right'] as const)[dm & 3] })
         }
   const bad = samples.filter((p) => {
     const back = parseInterfacePrefs(JSON.parse(JSON.stringify(serializeInterfacePrefs(p))))

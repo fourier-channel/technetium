@@ -20,7 +20,12 @@ const link = src('ui/Pip2Link.tsx')
 check('Pip2Link reads the one address and opens a new tab',
   /href=\{PIP2_URL\}/.test(link) && /target="_blank"/.test(link) && /rel="noopener noreferrer"/.test(link))
 check('the signed-out landing links it, spelled out', /<Pip2Link full \/>/.test(src('onboarding/AuthLanding.tsx')))
-check('the purge question links it', /<Pip2Link \/>/.test(src('ui/SiteReset.tsx')))
+// The purge question is the dock's (formant dock.js), written PIP<sup>2</sup>.
+const dock = src('formant-dock.js')
+check('the purge question links it, at the same address, PIP with a raised 2',
+  dock.includes(`href: "${PIP2_URL}"`) && /el\("a", \{ href: PIP2\.href[^)]*target: "_blank", rel: "noopener noreferrer" \}, "PIP"\)/.test(dock)
+  && /pip\.append\(el\("sup", \{\}, "2"\)\)/.test(dock)
+  && dock.includes(`title: "${PIP2_EXPANSION}"`))
 
 // No second address: nothing else in the client spells out a 41chan.net
 // policy page, so a move of the page is one edit.
