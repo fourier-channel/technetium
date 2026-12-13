@@ -1,11 +1,10 @@
 /* fourier-formant: tokens -- CANON.
  *
- * The vocabulary of the Fourier interface: values, and the semantic names that
- * map onto them. Nothing else -- no components, no selectors, no build step.
- * Every stack can consume values; no two of these stacks can consume a
- * component, because a server-rendered ViewComponent and a client-rendered
- * React component are not one object and the attempt to unify them produces an
- * abstraction that fits neither.
+ * The vocabulary of the Fourier interface: values and the semantic names that
+ * map onto them, and, since 2026-12-13, small shared web components (plain ES
+ * modules, no build step), so a control such as the dock, which carries the
+ * same buttons to the same place on every surface, is written once and used
+ * as is everywhere.
  *
  * THE RULE THIS FILE ENFORCES: names, not values, cross a boundary. Refer to
  * --mod-creator-fg, never to the hex it happens to hold. A hex that crosses a
