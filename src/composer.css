@@ -56,6 +56,10 @@
 .tc-composer-input {
   box-sizing: border-box;
   height: var(--tc-composer-h);
+  /* The autosize effect writes scrollHeight as an inline height, and one line
+     measures under the bar (about 30px): min-height keeps the resting box the
+     same height as the buttons beside it (#1367 item 1). */
+  min-height: var(--tc-composer-h);
   max-height: 140px;
   overflow-y: auto;
 }
