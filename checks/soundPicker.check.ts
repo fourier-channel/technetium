@@ -140,7 +140,12 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
 const files = walk(join(root, 'src')).map((f) => [relative(root, f).split('\\').join('/'), readFileSync(f, 'utf8')] as const)
 const marks = files.filter(([f]) => f.endsWith('.tsx')).flatMap(([f, s]) => [...s.matchAll(/\bdata-sound-slot="([^"]*)"/g)].map((m) => `${m[1]}@${f}`))
 const marked = marks.map((m) => m.split('@')[0]).sort()
-check('each slot is marked exactly once, and nothing else is marked', JSON.stringify(marked) === JSON.stringify(Object.keys(SOUND_SLOTS).sort()), marks)
+// The chime's control is the dock's sound button (board #1647), in the dock's
+// shadow root: the host finds it on the event's path instead of a mark.
+const pickerHost = readFileSync(join(root, 'src/ui/SoundPickerHost.tsx'), 'utf8')
+const chimeByDock = /n\.getAttribute\('data-button'\) === 'sound' && \(n\.getRootNode\(\) as ShadowRoot\)\.host\?\.localName === 'fourier-dock'/.test(pickerHost) && /const s = inDock \? 'chime' :/.test(pickerHost)
+check('each slot is marked exactly once (the chime by the dock\'s sound button), and nothing else is marked',
+  chimeByDock && JSON.stringify([...marked, 'chime'].sort()) === JSON.stringify(Object.keys(SOUND_SLOTS).sort()), marks)
 check('the unfold slot is the room list', marks.includes('unfold@src/ui/NavTree.tsx'))
 
 console.log('sound picker: each sound plays its formant action')

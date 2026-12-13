@@ -50,6 +50,12 @@ const refused: [string, unknown][] = [
   ['a DM alert that is not a boolean', { dmLight: 'yes' }],
   ['a drop confirmation that is not a boolean', { dmDropConfirm: 0 }],
   ['a dock corner that is not one of the four', { dockCorner: 'middle' }],
+  ['dock labels as a string', { dockLabels: 'off' }],
+  ['animations as a number', { animations: 0 }],
+  ['a sound that is not an object', { sound: true }],
+  ['a sound with a fractional volume', { sound: { on: true, volume: 4.5 } }],
+  ['a sound volume above 100', { sound: { on: true, volume: 101 } }],
+  ['a sound with no on', { sound: { volume: 5 } }],
   ['panel tabs as a string', { panelTabs: 'false' }],
   ['a fractional spacing', { spacing: 4.5 }],
   ['a spacing below range', { spacing: SPACING_MIN - 1 }],
@@ -82,7 +88,7 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
           for (const swipe of [true, false])
             for (const panelTabs of [true, false])
               for (const dm of [0, 1, 2, 3, 4, 5, 6, 7, 8, 15])
-                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8), dockCorner: ([null, 'bottom-left', 'top-right', 'bottom-right'] as const)[dm & 3] })
+                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8), dockCorner: ([null, 'bottom-left', 'top-right', 'bottom-right'] as const)[dm & 3], dockLabels: ([null, true, false] as const)[dm % 3], animations: ([null, false, true] as const)[dm % 3], sound: ([null, { on: true, volume: 0 }, { on: false, volume: 100 }, { on: true, volume: 5 }] as const)[dm & 3] })
         }
   const bad = samples.filter((p) => {
     const back = parseInterfacePrefs(JSON.parse(JSON.stringify(serializeInterfacePrefs(p))))

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { AnchorRect } from './popupPlacement'
 import { createPortal } from 'react-dom'
 import { useClient } from '../client/clientContextValue'
 import {
@@ -8,67 +9,58 @@ import {
 import { usePopupAt, usePopupFocus } from './popupFocus'
 
 // ---------------------------------------------------------------------------
-// The Zero button: immediately right of Hard refresh (Developer, 2026-12-08:
+// Zero's 0, in the dock beside Hard refresh (Developer, 2026-12-08:
 // "when active it looks depressed and the 0 icon lights up"). Static states
 // only -- pressed and lit, no glow, no animation (TC_ZERO.md section 5 item 4).
-// Left click turns Zero on (the explainer first, once) or asks how to leave;
-// right click opens its settings (ruling #831 item 2). The mechanism is
+// A press turns Zero on (the explainer first, once) or asks how to leave;
+// its settings (ruling #831 item 2) are a button in both questions, since a
+// right click on the dock is the dock's own menu. The mechanism is
 // client/zero.ts, the flows ClientContext's enterZero / leaveZero.
 // ---------------------------------------------------------------------------
 
 type Ask = { kind: 'explain' | 'leave' | 'settings' | 'progress'; x: number; y: number }
 
-export function ZeroButton() {
+export type ZeroApi = { press: (at: AnchorRect | null) => void; on: boolean }
+
+// The dock draws the 0 (formant dock.js, board #1647: one control, not two);
+// this is everything behind it -- the explainer, the leave question, the
+// settings and the progress -- placed at the dock's button. `api` is how
+// SiteReset reaches it: the dock's button calls apiRef.current.press, and the
+// button's lit state reads apiRef.current.on.
+export function ZeroControl({ apiRef, dockBox }: { apiRef: RefObject<ZeroApi | null>; dockBox: () => AnchorRect | null }) {
   const { client, enterZero, leaveZero, keyBackup } = useClient()
   const zero = useZero()
   const [prefs, setPrefs] = useZeroPrefs(client)
   const [ask, setAsk] = useState<Ask | null>(null)
-  const btn = useRef<HTMLButtonElement | null>(null)
   const on = zero.phase === 'on' || zero.phase === 'leaving'
   const busy = zero.phase === 'entering' || zero.phase === 'leaving'
 
-  const at = (kind: Ask['kind']) => {
-    const r = btn.current?.getBoundingClientRect()
+  const at = (kind: Ask['kind'], r: AnchorRect | null = dockBox()) => {
     setAsk(r ? { kind, x: Math.max(8, r.right - 300), y: r.bottom + 6 } : { kind, x: 8, y: 8 })
   }
-  // Hard refresh in Zero asks how to leave instead of reloading (a reload is
-  // a Discard that cannot write the crypto store in time); SiteReset asks.
   useEffect(() => onZeroAskLeave(() => at('leave')))
 
   const start = () => {
     setAsk(null)
     void enterZero()
   }
-  const onClick = () => {
-    if (busy) { at('progress'); return }
+  const press = (r: AnchorRect | null) => {
+    if (busy) { at('progress', r); return }
     if (ask) { setAsk(null); return }
-    if (on) { at('leave'); return }
-    if (!prefs.explained) { at('explain'); return }
+    if (on) { at('leave', r); return }
+    if (!prefs.explained) { at('explain', r); return }
     start()
   }
+  useEffect(() => {
+    apiRef.current = { press, on }
+  })
   if (!client && zero.phase === 'off') return null
 
   const encrypted = !!client?.getCrypto()
   const backupOn = !!keyBackup?.activeVersion
+  const toSettings = <button type="button" className="tc-pill" onClick={() => at('settings')}>Zero settings</button>
   return (
     <>
-      <button
-        ref={btn}
-        type="button"
-        className={'tc-zero' + (on ? ' tc-zero--on' : '')}
-        aria-label={ZERO_TITLE}
-        aria-pressed={on}
-        title={ZERO_TITLE}
-        onClick={onClick}
-        onContextMenu={(e) => { e.preventDefault(); at('settings') }}
-      >
-        <svg className="tc-site-reset-icon tc-zero-icon" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" focusable="false">
-          {/* A slashed zero, the terminal's 0 (Developer 2026-12-13, board
-              #1374: "a techier-font 0 for zero mode, one with a slash"). */}
-          <rect x="6.5" y="4" width="11" height="16" rx="5.5" />
-          <line x1="15" y1="7.5" x2="9" y2="16.5" />
-        </svg>
-      </button>
       {ask && (
         <ZeroPopup x={ask.x} y={ask.y} onClose={() => setAsk(null)} label={ZERO_TITLE}>
           {ask.kind === 'explain' && (
@@ -77,6 +69,7 @@ export function ZeroButton() {
               <div className="tc-site-reset-row">
                 <button type="button" className="tc-pill tc-site-reset-go" onClick={() => { setPrefs((p) => ({ ...p, explained: true })); start() }}>Turn Zero on</button>
                 <button type="button" className="tc-pill" onClick={() => setAsk(null)}>Cancel</button>
+                {toSettings}
               </div>
             </>
           )}
@@ -92,6 +85,7 @@ export function ZeroButton() {
                 <button type="button" className="tc-pill" autoFocus onClick={() => { setAsk(null); void leaveZero(prefs.endSession ? 'end' : 'discard') }}>Discard</button>
                 <button type="button" className="tc-pill tc-site-reset-go" onClick={() => { setAsk(null); void leaveZero('keep') }}>Keep</button>
                 <button type="button" className="tc-pill" onClick={() => setAsk(null)}>Stay in Zero</button>
+                {toSettings}
               </div>
             </>
           )}

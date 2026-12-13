@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { MatrixClient } from 'matrix-js-sdk'
 import '../formant-dock.js'
 import type { FourierDockElement } from '../formant-dock'
@@ -8,12 +8,14 @@ import { BlocklistPanel } from './BlocklistControl'
 import { useBlocks, useHiddenInRoom } from './useBlocklist'
 import type { AnchorRect } from './popupPlacement'
 import { dockReserve } from './dockReserve'
-import { ZeroButton } from './ZeroButton'
-import { isZeroOn, zeroAskLeave } from '../client/zeroState'
+import { ZeroControl, type ZeroApi } from './ZeroButton'
+import { isZeroOn, useZero, zeroAskLeave } from '../client/zeroState'
+import { RoomListSettingsContext } from './roomListSettings'
+import { playChime, primeChime } from '../client/notificationChime'
 import { zeroEnabled } from '../client/zeroOptIn'
 
-// Zero mode is HELD (client/zeroOptIn.ts): the 0 is drawn only where it is
-// offered. Read once at load, before Zero could swap the storage globals.
+// Zero mode is HELD (client/zeroOptIn.ts): the dock's 0 is lent only where
+// it is offered. Read once at load, before Zero could swap the storage globals.
 const ZERO_OFFERED = zeroEnabled()
 
 // ---------------------------------------------------------------------------
@@ -33,6 +35,13 @@ const ZERO_OFFERED = zeroEnabled()
 //   dock.corner.load/save   where the person put it, in Interface Options'
 //                       account data, so it follows them; signed out, the
 //                       dock keeps it in this browser instead (formant says so)
+//   dock.labels.load/save   the labels checkbox, the same way (board #1647)
+//   dock.anchor         the dock's home under Manage session and Options
+//                       ([data-dock-home], App.tsx): the default position
+//   dock.sound.*, dock.animations.*   the room list's sound and animations,
+//                       which follow the account (RoomListSettingsProvider);
+//                       turning sound on plays the chime once, in the press
+//   tc.zero.toggle / tc.zero.on   Zero's 0, where Zero is offered
 //
 // Hard refresh is formant's own generic run: the page and every same-origin
 // file it loaded, past the cache, then a reload -- what Tc did before.
@@ -50,6 +59,12 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
   const hidden = useHiddenInRoom(client, roomId)
   const { prefs, update } = useInterfacePrefs(client)
   const [at, setAt] = useState<AnchorRect | null>(null)
+  // Absent on the landing and the error screen: the dock keeps these in this
+  // browser there.
+  const rl = useContext(RoomListSettingsContext)
+  const zero = useZero()
+  const zeroApi = useRef<ZeroApi | null>(null)
+  const zeroLent = ZERO_OFFERED && (!!client || zero.phase !== 'off')
 
   // Lent anew whenever what it reads changes; the dock redraws its buttons.
   useEffect(() => {
@@ -71,11 +86,37 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
             },
             'tc.blocklist.count': () => hidden,
             'dock.corner.load': () => prefs.dockCorner,
-            'dock.corner.save': (c: unknown) => update((p) => ({ ...p, dockCorner: c as typeof p.dockCorner })),
+            'dock.corner.save': (c: unknown) => update((p) => ({ ...p, dockCorner: (c ?? null) as typeof p.dockCorner })),
+            'dock.labels.load': () => prefs.dockLabels,
+            'dock.labels.save': (on: unknown) => update((p) => ({ ...p, dockLabels: on === true })),
+          }
+        : {}),
+      ...(client && rl
+        ? {
+            'dock.sound.load': () => ({ on: rl.soundEnabled, volume: rl.soundVolume }),
+            'dock.sound.save': (v: unknown) => {
+              const next = v as { on: boolean; volume: number }
+              // This press is the gesture a browser wants before a tab may
+              // sound; turning sound on previews the chime at its volume.
+              if (next.on && !rl.soundEnabled) void primeChime().then((ok) => { if (ok) void playChime('unread', next.volume) })
+              rl.setSound(next.on, next.volume)
+            },
+            'dock.animations.load': () => rl.animationsEnabled,
+            'dock.animations.save': (on: unknown) => rl.setAnimationsEnabled(on === true),
+          }
+        : {}),
+      'dock.anchor': () => document.querySelector<HTMLElement>('[data-dock-home]'),
+      ...(zeroLent
+        ? {
+            'tc.zero.toggle': (anchor: unknown) => {
+              const r = anchor as DOMRect | undefined
+              zeroApi.current?.press(r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null)
+            },
+            'tc.zero.on': () => zero.phase === 'on' || zero.phase === 'leaving',
           }
         : {}),
     })
-  }, [client, hidden, prefs.dockCorner, purge, update])
+  }, [client, hidden, prefs.dockCorner, prefs.dockLabels, purge, update, rl, zero.phase, zeroLent])
 
   // Room for the dock: every column of the shell it spans gives up a strip at
   // its edge (ui/dockReserve.ts decides; board #1503). Measured here, where
@@ -93,7 +134,10 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
       frame = 0
       const cols = columns()
       const r = d.getBoundingClientRect()
-      const res = r.width > 0 && r.height > 0
+      // At home the dock stands over its own slot, which keeps its height:
+      // no column gives anything up.
+      const home = d.getAttribute('corner') === 'anchor'
+      const res = !home && r.width > 0 && r.height > 0
         ? dockReserve(r, row.getBoundingClientRect(), cols.map((c) => c.getBoundingClientRect()))
         : null
       cols.forEach((c, i) => {
@@ -133,12 +177,14 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
       {at && client && (
         <BlocklistPanel anchor={at} blocks={blocks} hidden={hidden} trigger={dock} onClose={() => setAt(null)} />
       )}
+      {zeroLent && <ZeroControl apiRef={zeroApi} dockBox={() => dockZeroBox(dock.current)} />}
     </>
   )
 }
 
-/** Zero's 0, where Zero is offered: in the name card's row (App.tsx), apart
- *  from the dock while Zero is held. */
-export function ZeroSlot() {
-  return <>{ZERO_OFFERED && <ZeroButton />}</>
+/** The dock's 0, for a question asked without a press (the guard). */
+function dockZeroBox(d: FourierDockElement | null): AnchorRect | null {
+  const b = d?.shadowRoot?.querySelector('[data-button="zero"]') ?? d
+  const r = b?.getBoundingClientRect()
+  return r && r.width > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null
 }

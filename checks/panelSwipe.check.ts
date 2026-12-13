@@ -161,7 +161,9 @@ console.log('== wiring: the shell yields only vertical pan; the gutter is the ta
     && /\[data-target\$='-fold'\]\[data-pull='left'\] \.tc-pulltab-tip \{[^}]*left: 100%/.test(css)
     && /target="sidebar-fold"/.test(app) && /target="members-fold"/.test(app))
   const nav = readFileSync(new URL('../src/ui/NavTree.tsx', import.meta.url), 'utf8')
-  check('the closed volume row is inert, out of the tab order', /inert=\{!soundEnabled\}/.test(nav))
+  // The volume row left the room list for the dock (board #1647): its slider
+  // overlays the dock and takes no room, so no row here is left to fold.
+  check('the room list draws no volume row: the dock owns the volume', !/type="range"|tc-volume/.test(nav))
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }

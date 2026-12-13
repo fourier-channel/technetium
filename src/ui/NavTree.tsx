@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Room } from 'matrix-js-sdk'
-import { playChime, primeChime } from '../client/notificationChime'
 import { playUnfoldSound, type SoundHandle } from '../client/soundEffects'
 import { gateOpen, soundGate } from '../client/soundGate'
 import { INTRO_START_MS, INTRO_STEP_MS, unfoldCuePlan } from './soundCues'
@@ -102,7 +101,7 @@ export function NavTree({
   // The tree and the counts are held once, by App, and shared with the user
   // list's Direct Messages section (navShared.ts, L30).
   const { nav: { tree, loading, stale }, notifs } = useNavShared()
-  const { animationsEnabled, setAnimationsEnabled, soundEnabled, setSoundEnabled, soundVolume, setSoundVolume } =
+  const { animationsEnabled, soundEnabled, soundVolume } =
     useRoomListSettings()
   const reduced = useReducedMotion()
   const animate = animationsEnabled && !reduced
@@ -367,85 +366,9 @@ export function NavTree({
           .room-pulse-letter::after { animation: none; }
         }
       `}</style>
-      {/* Master animations toggle (seed for the future settings UI). */}
-      <div style={{ padding: '2px 10px 8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* Animations pill: a sine wave; glows on, dims off; on hover-while-on
-              the wave flows to show what it does. */}
-          <button
-            type="button"
-            onClick={() => setAnimationsEnabled(!animationsEnabled)}
-            title="Room-list animations"
-            className={animationsEnabled ? 'tc-pill tc-pill-on' : 'tc-pill'}
-          >
-            <svg width="26" height="14" viewBox="0 0 26 14" style={{ overflow: 'hidden' }}>
-              <path
-                className="tc-wave"
-                d="M-12,7 Q-9,2.5 -6,7 T0,7 T6,7 T12,7 T18,7 T24,7 T30,7 T36,7"
-              />
-            </svg>
-          </button>
-          {/* Sound pill: the notification sound (NotificationChime) -- a speaker;
-              on drops a volume slider. */}
-          <button
-            type="button"
-            onClick={() => {
-              // This click is the gesture a browser wants before it lets a tab
-              // make a sound; taking it here means the first chime is heard.
-              // Turning sound on plays the chime once, as a preview, at the
-              // slider's volume; turning it off plays nothing (Developer,
-              // 2026-12-03).
-              if (!soundEnabled) {
-                void primeChime().then((ok) => {
-                  if (ok) void playChime('unread', soundVolume)
-                })
-              }
-              setSoundEnabled(!soundEnabled)
-            }}
-            title="Notification sound: a chime for new messages and mentions in rooms you are not looking at"
-            data-sound-slot="chime"
-            className={soundEnabled ? 'tc-pill tc-pill-on' : 'tc-pill'}
-          >
-            <svg width="18" height="16" viewBox="0 0 18 16">
-              <path d="M2,6 H5 L9,3 V13 L5,10 H2 Z" fill="currentColor" stroke="none" />
-              {soundEnabled ? (
-                <>
-                  <path d="M11.5,6 Q13,8 11.5,10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  <path d="M13.6,4.4 Q16.2,8 13.6,11.6" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                </>
-              ) : (
-                <line x1="11" y1="4.5" x2="16" y2="11.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              )}
-            </svg>
-          </button>
-        </div>
-        {/* Volume slider descends from the speaker pill when sound is on. */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateRows: soundEnabled ? '1fr' : '0fr',
-            transition: 'grid-template-rows 220ms ease',
-          }}
-        >
-          {/* Closed, the row is clipped to nothing but the slider is still in
-              the page: inert keeps it out of the tab order and away from a
-              screen reader until sound is on. */}
-          <div style={{ overflow: 'hidden', minHeight: 0 }} inert={!soundEnabled}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 2px 1px', fontSize: 10, color: 'var(--cpd-color-text-secondary)' }}>
-              <span>Vol</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={soundVolume}
-                onChange={(e) => setSoundVolume(Number(e.target.value))}
-                style={{ flex: 1, accentColor: 'var(--cpd-color-bg-accent-rest, #3390ff)', cursor: 'pointer' }}
-              />
-              <span style={{ width: 30, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{soundVolume}%</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* The animations and sound toggles, with the volume, are the dock's
+          (formant dock.js, board #1647): one control each, on every surface,
+          kept in the account. This list still obeys them. */}
       {onSelectBooru && (
         <BooruRow active={booruActive} onSelect={onSelectBooru} />
       )}

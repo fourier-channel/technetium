@@ -5897,6 +5897,10 @@ select.tc-input { padding-right: 4px; }
   .tc-dm-head[data-beat]::after,
   .tc-dm-head[data-beat] .tc-dm-lamp::after { animation: none; }
 }
+/* Animations off (the dock, below): the alert still shows, standing still --
+   the lamp lit at its brightest, no beat, no jiggle (Developer, #1661). */
+html[data-fourier-animations='off'] .tc-dm-head[data-beat]::after,
+html[data-fourier-animations='off'] .tc-dm-head[data-beat] .tc-dm-lamp::after { opacity: 1; }
 
 /* Drag a person onto the DM panel (board 1373 item 4; client/dragToDm.ts,
    ui/personDrag.ts, ui/DmDropPrompt.tsx). While a person is carried, every
@@ -5943,6 +5947,24 @@ html[data-person-drag] [data-dm-drop][data-drop-hot] { outline: 2px solid var(--
 .tc-dmdrop-actions { display: flex; gap: 6px; }
 .tc-dmdrop-actions button { flex: 1; text-transform: lowercase; }
 
+/* The dock's home (formant dock.js "dock.anchor", board #1647): under Manage
+   session and Options. While the dock stands here the slot keeps its height,
+   so it covers nothing; anywhere else the slot is empty and takes none. */
+.tc-me-dock { height: 0; }
+html[data-fourier-dock-corner='anchor'] .tc-me-dock { height: var(--fourier-dock-h, 0px); margin-top: 4px; }
+
+/* ANIMATIONS OFF IS EVERY ANIMATION (the dock's toggle, formant dock.js; the
+   Developer, board #1661). The dock marks the root; nothing on the page then
+   animates or transitions, whatever it is. Script-driven motion asks
+   ui/reducedMotion.ts, which reads the same mark. Anything that waits for an
+   animation or transition to end already ends on a timer (G-tc06). */
+html[data-fourier-animations='off'] *,
+html[data-fourier-animations='off'] *::before,
+html[data-fourier-animations='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 /* Zero mode (client/zero.ts; TC_ZERO.md). The button: raised and unlit when
    off, pressed in and lit when on. On, it carries a thick, bright glow
    (Developer 2026-12-13, board #1374: "a much thicker/brighter glow when
@@ -5963,10 +5985,13 @@ html[data-person-drag] [data-dm-drop][data-drop-hot] { outline: 2px solid var(--
 }
 .tc-site-reset > button.tc-zero--on:hover { color: var(--mod-accent); background: var(--mod-surface-3); }
 .tc-zero-progress {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 2px;
+  /* Beside the dock's 0, wherever the dock stands: the dock publishes its
+     corner and size on the root (formant dock.js). Over the page; it moves
+     nothing. */
+  position: fixed;
+  left: 8px;
+  bottom: calc(var(--fourier-dock-h, 28px) + 14px);
+  z-index: 2147483000;
   font-size: 11px;
   color: var(--mod-ink-dim);
   white-space: nowrap;
@@ -5990,4 +6015,3 @@ html[data-person-drag] [data-dm-drop][data-drop-hot] { outline: 2px solid var(--
   --mod-surface-2: color-mix(in srgb, var(--tc-zero-base-surface-2) 25%, #000);
   --mod-surface-3: color-mix(in srgb, var(--tc-zero-base-surface-3) 25%, #000);
 }
-

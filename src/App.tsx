@@ -31,7 +31,7 @@ import { phoneNav } from './client/interfacePrefs'
 import { ThreadPanel } from './ui/ThreadPanel'
 import { PersonRouterContext, createPersonRouter } from './ui/personRouter'
 import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
-import { SiteReset, ZeroSlot } from './ui/SiteReset'
+import { SiteReset } from './ui/SiteReset'
 import { ManageSession } from './ui/ManageSession'
 import { DeviceElsewhere } from './ui/DeviceElsewhere'
 import { ProfilePanel } from './ui/ProfilePanel'
@@ -480,10 +480,10 @@ function App() {
                 Options
               </button>
             </div>
-            {/* Zero's 0 stays here while Zero is held; the dock is the shell's. */}
-            <div className="tc-me-reset">
-              <ZeroSlot />
-            </div>
+            {/* The dock's home (board #1647): it stands here unless the
+                person put it in a corner. The dock itself is the shell's
+                (SiteReset), so a phone showing another panel still has it. */}
+            <div className="tc-me-dock" data-dock-home="" />
           </div>
         }
       />

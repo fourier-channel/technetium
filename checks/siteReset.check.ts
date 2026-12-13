@@ -66,5 +66,30 @@ console.log('== nothing in it needs a session')
   check('nor does the sign-out it starts with (every client use is optional)', !/if \(!c\) return|if \(!client\) return/.test(end) && /c\?\.stopClient\(\)/.test(end))
 }
 
+console.log('== the dock\'s home, labels, sound and animations (board #1647)')
+{
+  const css = read('src/index.css')
+  check('the home is under Manage session and Options, and the dock is lent it',
+    /<div className="tc-me-actions">[\s\S]*?<\/div>\s*\{\/\*[\s\S]*?\*\/\}\s*<div className="tc-me-dock" data-dock-home="" \/>/.test(app)
+    && /'dock\.anchor': \(\) => document\.querySelector<HTMLElement>\('\[data-dock-home\]'\)/.test(reset))
+  check('the home slot takes the dock\'s height only while the dock stands there',
+    /\.tc-me-dock \{ height: 0; \}/.test(css) && /html\[data-fourier-dock-corner='anchor'\] \.tc-me-dock \{ height: var\(--fourier-dock-h, 0px\)/.test(css))
+  check('at home no column gives up a strip for it', /const home = d\.getAttribute\('corner'\) === 'anchor'\s*\n[\s\S]*?const res = !home &&/.test(reset))
+  check('labels follow the account', /'dock\.labels\.load': \(\) => prefs\.dockLabels/.test(reset) && /'dock\.labels\.save': \(on: unknown\) => update\(\(p\) => \(\{ \.\.\.p, dockLabels: on === true \}\)\)/.test(reset))
+  check('sound and animations are the room list\'s, lent only signed in, inside its provider',
+    /\.\.\.\(client && rl\s*\? \{\s*'dock\.sound\.load': \(\) => \(\{ on: rl\.soundEnabled, volume: rl\.soundVolume \}\)/.test(reset)
+    && /'dock\.animations\.save': \(on: unknown\) => rl\.setAnimationsEnabled\(on === true\)/.test(reset))
+  const prov = read('src/ui/RoomListSettingsProvider.tsx')
+  check('the account\'s choice wins over this browser\'s, and a choice writes both',
+    /const animationsEnabled = prefs\.animations \?\? settings\.animationsEnabled/.test(prov) && /const soundEnabled = prefs\.sound\?\.on \?\? settings\.soundEnabled/.test(prov)
+    && /setSettings\(\(s\) => \(\{ \.\.\.s, soundEnabled: on, soundVolume: v \}\)\)\s*update\(\(p\) => \(\{ \.\.\.p, sound: \{ on, volume: v \} \}\)\)/.test(prov))
+  // Board #1661: Animations off is every animation on the surface.
+  check('animations off stops every animation and transition in the page',
+    /html\[data-fourier-animations='off'\] \*,\s*html\[data-fourier-animations='off'\] \*::before,\s*html\[data-fourier-animations='off'\] \*::after \{\s*animation: none !important;\s*transition: none !important;/.test(css))
+  const rm = read('src/ui/reducedMotion.ts')
+  check('script-driven motion reads the same mark, live', /return \(query\(\)\?\.matches \?\? false\) \|\| animationsOff\(\)/.test(rm) && /attributeFilter: \['data-fourier-animations'\]/.test(rm))
+  check('the DM alert stays lit, standing still', /html\[data-fourier-animations='off'\] \.tc-dm-head\[data-beat\] \.tc-dm-lamp::after \{ opacity: 1; \}/.test(css))
+}
+
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\nsite reset: all checks passed')

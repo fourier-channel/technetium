@@ -200,13 +200,19 @@ console.log('8. wiring')
 {
   const src = (p: string) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8')
   const reset = src('ui/SiteReset.tsx'), button = src('ui/ZeroButton.tsx'), player = src('ui/ClipPlayer.tsx'), ctx = src('client/ClientContext.tsx')
-  check('the Zero button sits in the name card\'s row, apart from the dock', /<div className="tc-me-reset">\s*<ZeroSlot \/>/.test(src('App.tsx')) && /export function ZeroSlot\(\)/.test(reset))
+  // Board #1647: one control, the dock's 0; the name card's row has none.
+  check('the 0 is the dock\'s: Tc lends its press and its state, and draws no 0 of its own',
+    /'tc\.zero\.toggle': \(anchor: unknown\) => \{[\s\S]*?zeroApi\.current\?\.press\(/.test(reset) && /'tc\.zero\.on': \(\) => zero\.phase === 'on' \|\| zero\.phase === 'leaving'/.test(reset)
+    && !/ZeroSlot|tc-me-reset/.test(src('App.tsx')) && !/aria-pressed|title=\{ZERO_TITLE\}/.test(button)
+    && /zero: \{ \.\.\.lent\("tc\.zero\.toggle"\), optional: true, state: "tc\.zero\.on" \}/.test(src('formant-dock.js')))
   // Every dock press goes through Tc's guard first (formant dock.js: a
   // surface's guard runs before any button and returning true stops it).
   check('every dock button asks how to leave while Zero is on',
     /'tc\.guard': \(\) => \{\s*if \(!isZeroOn\(\)\) return false\s*zeroAskLeave\(\)\s*return true/.test(reset)
     && /guard: "tc\.guard"/.test(src('formant-dock.js')))
-  check('pressed state is aria-pressed, right click opens settings', /aria-pressed=\{on\}/.test(button) && /onContextMenu=/.test(button))
+  // The dock marks a lit 0 (data-on); a right click there is the dock's own
+  // menu, so Zero's settings are a button in both of its questions.
+  check('its settings are reached from the explainer and the leave question', (button.match(/\{toSettings\}/g) || []).length === 2 && /onClick=\{\(\) => at\('settings'\)\}>Zero settings</.test(button))
   check('Discard is the default (focused) exit', /autoFocus onClick=\{\(\) => \{ setAsk\(null\); void leaveZero\(prefs\.endSession \? 'end' : 'discard'\)/.test(button))
   check('sound and video fetch nothing in Zero', /if \(!client \|\| isZeroOn\(\)\) return/.test(player) && player.indexOf('if (zeroOn)') < player.indexOf("if (st.state === 'ready')"))
   const main = src('main.tsx'), boot = src('client/zeroBoot.ts')
@@ -220,7 +226,7 @@ console.log('8. wiring')
   check('the Zero styles are static: no animation, transition or backdrop-filter', zcss.length > 100 && !/animation|transition|backdrop-filter/.test(zcss))
   // Board #1374: a slashed zero, and a thick, bright glow when on -- held, not animated.
   const zb = src('ui/ZeroButton.tsx')
-  check('the icon is a slashed zero', /<rect x="6\.5" y="4" width="11" height="16" rx="5\.5" \/>/.test(zb) && /<line x1="15" y1="7\.5" x2="9" y2="16\.5" \/>/.test(zb))
+  check('the icon is a slashed zero: the dock draws formant\'s', /zero: "M12 4c3 0 5\.5 2\.5 5\.5 5\.5v5c0 3-2\.5 5\.5-5\.5 5\.5s-5\.5-2\.5-5\.5-5\.5v-5C6\.5 6\.5 9 4 12 4M15 7\.5L9 16\.5"/.test(src('formant-dock.js')) && !/<rect|<svg/.test(zb))
   check('on, the button glows: a ring and a wide halo, and the glyph a double drop-shadow',
     /button\.tc-zero--on \{[^}]*0 0 14px 3px/.test(zcss) && /tc-zero--on \.tc-zero-icon \{[^}]*drop-shadow\(.*\)\) drop-shadow\(/.test(zcss))
 }
@@ -235,7 +241,8 @@ console.log('9. held (zeroOptIn.ts; #917: the pills ship, Zero does not)')
   check('a store that throws, or none, is off', !zeroEnabledFrom({}, store('1', true)) && !zeroEnabledFrom({}, null))
   const src = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
   const reset = src('src/ui/SiteReset.tsx'), boot = src('src/client/zeroBoot.ts'), settings = src('src/ui/SettingsDialog.tsx')
-  check('the 0 is drawn only where Zero is offered', /const ZERO_OFFERED = zeroEnabled\(\)/.test(reset) && (reset.match(/<ZeroButton/g) || []).length === 1 && /\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
+  check('the 0 is lent only where Zero is offered', /const ZERO_OFFERED = zeroEnabled\(\)/.test(reset) && /const zeroLent = ZERO_OFFERED && /.test(reset)
+    && /\.\.\.\(zeroLent\s*\? \{\s*'tc\.zero\.toggle'/.test(reset) && (reset.match(/<ZeroControl/g) || []).length === 1 && /\{zeroLent && <ZeroControl /.test(reset))
   check('the #tc-zero fragment is ignored where Zero is not offered', /return location\.hash === ZERO_HASH && zeroEnabled\(\)/.test(boot))
   check('Settings -> Unfinished features carries the opt-in', /zeroOptInStore\.write\('1'\)/.test(settings) && /zeroOptInStore\.remove\(\)/.test(settings))
   check('the production build has the flag off', /^VITE_ZERO=0$/m.test(src('.env.production')))

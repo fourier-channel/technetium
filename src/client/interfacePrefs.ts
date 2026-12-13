@@ -46,6 +46,15 @@ export interface InterfacePrefs {
    *  they move it, and the dock stands bottom-left. Kept here so it follows
    *  them to every device, and a purge of this browser leaves it alone. */
   dockCorner: DockCorner | null
+  /** The dock's labels (board #1647): null until the person chooses, and on. */
+  dockLabels: boolean | null
+  /** Sound on or muted, and its volume 0..100 as an integer (no floats in
+   *  account data, G-bf04); the dock's sound button (board #1647). null until
+   *  the person chooses here: the room list's old value, kept in this
+   *  browser, stands until then (ui/RoomListSettingsProvider.tsx). */
+  sound: { on: boolean; volume: number } | null
+  /** Animations on or off, from the dock (board #1647); null as for sound. */
+  animations: boolean | null
 }
 
 export type DockCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
@@ -97,6 +106,9 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   dmLight: false,
   dmDropConfirm: true,
   dockCorner: null,
+  dockLabels: null,
+  sound: null,
+  animations: null,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -118,6 +130,16 @@ export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
   if (content.dockCorner !== undefined) {
     if (!(DOCK_CORNERS as readonly unknown[]).includes(content.dockCorner)) return null
     out.dockCorner = content.dockCorner as DockCorner
+  }
+  for (const k of ['dockLabels', 'animations'] as const) {
+    if (content[k] === undefined) continue
+    if (typeof content[k] !== 'boolean') return null
+    out[k] = content[k]
+  }
+  if (content.sound !== undefined) {
+    const v = content.sound
+    if (!isRecord(v) || typeof v.on !== 'boolean' || typeof v.volume !== 'number' || !Number.isInteger(v.volume) || v.volume < 0 || v.volume > 100) return null
+    out.sound = { on: v.on, volume: v.volume }
   }
   if (content.mode !== undefined) {
     if (content.mode !== 'bubbles' && content.mode !== 'irc') return null
@@ -153,6 +175,9 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
   const out: Record<string, unknown> = {}
   if (p.mode !== DEFAULT_PREFS.mode) out.mode = p.mode
   if (p.dockCorner !== null) out.dockCorner = p.dockCorner
+  if (p.dockLabels !== null) out.dockLabels = p.dockLabels
+  if (p.animations !== null) out.animations = p.animations
+  if (p.sound !== null) out.sound = { on: p.sound.on, volume: p.sound.volume }
   if (p.styled !== DEFAULT_PREFS.styled) out.styled = p.styled
   if (p.spacing !== DEFAULT_PREFS.spacing) out.spacing = p.spacing
   for (const k of BOOLEAN_KEYS) if (p[k] !== DEFAULT_PREFS[k]) out[k] = p[k]
@@ -164,6 +189,8 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
 
 export function samePrefs(a: InterfacePrefs, b: InterfacePrefs): boolean {
   if (a.mode !== b.mode || a.styled !== b.styled || a.spacing !== b.spacing || a.dockCorner !== b.dockCorner) return false
+  if (a.dockLabels !== b.dockLabels || a.animations !== b.animations) return false
+  if ((a.sound === null) !== (b.sound === null) || (a.sound && b.sound && (a.sound.on !== b.sound.on || a.sound.volume !== b.sound.volume))) return false
   if (BOOLEAN_KEYS.some((k) => a[k] !== b[k])) return false
   return TONES.every((t) => (a.colors[t] ?? null) === (b.colors[t] ?? null))
 }

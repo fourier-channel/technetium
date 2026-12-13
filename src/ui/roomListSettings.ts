@@ -70,6 +70,8 @@ export interface RoomListSettingsApi {
   setSoundEnabled: (on: boolean) => void
   soundVolume: number
   setSoundVolume: (v: number) => void
+  /** Both at once, as the dock keeps them (one write, not two). */
+  setSound: (on: boolean, volume: number) => void
   panelWidth: number | null
   setPanelWidth: (w: number | null) => void
   panelLocked: boolean

@@ -22,7 +22,10 @@ export function SoundPickerHost() {
     const onClick = (e: MouseEvent) => {
       if (!e.altKey) return
       const t = e.target
-      const s = t instanceof Element ? t.closest('[data-sound-slot]')?.getAttribute('data-sound-slot') : null
+      // The chime's control is the dock's sound button (board #1647), inside
+      // the dock's shadow root, so it is found on the event's path.
+      const inDock = e.composedPath().some((n) => n instanceof Element && n.getAttribute('data-button') === 'sound' && (n.getRootNode() as ShadowRoot).host?.localName === 'fourier-dock')
+      const s = inDock ? 'chime' : t instanceof Element ? t.closest('[data-sound-slot]')?.getAttribute('data-sound-slot') : null
       if (!isSoundSlot(s)) return
       // The alt-click is the picker's, not the element's.
       e.preventDefault()

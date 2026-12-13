@@ -3,6 +3,7 @@ import { ClientEvent } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { serverMutedRooms, setRoomMutedOnServer } from '../client/pushRules'
 import { reportIgnored } from '../client/report'
+import { useInterfacePrefs } from '../client/interfaceStore'
 import {
   ROOM_LIST_SETTINGS_KEY,
   RoomListSettingsContext,
@@ -69,18 +70,32 @@ export function RoomListSettingsProvider({ children }: { children: ReactNode }) 
   // Persist on change (external-system sync -- not a setState-in-effect).
   useEffect(() => saveSettings(settings), [settings])
 
+  // Animations and sound are the dock's (formant dock.js, board #1647) and
+  // follow the account: Interface Options account data once the person has
+  // chosen there; until then the value this browser kept for the room list
+  // stands, and the first choice writes it to the account. The browser copy
+  // is still written, for a signed-out start.
+  const { prefs, update } = useInterfacePrefs(client)
+  const animationsEnabled = prefs.animations ?? settings.animationsEnabled
+  const soundEnabled = prefs.sound?.on ?? settings.soundEnabled
+  const soundVolume = prefs.sound?.volume ?? settings.soundVolume
   const setAnimationsEnabled = useCallback(
-    (on: boolean) => setSettings((s) => ({ ...s, animationsEnabled: on })),
-    [],
+    (on: boolean) => {
+      setSettings((s) => ({ ...s, animationsEnabled: on }))
+      update((p) => ({ ...p, animations: on }))
+    },
+    [update],
   )
-  const setSoundEnabled = useCallback(
-    (on: boolean) => setSettings((s) => ({ ...s, soundEnabled: on })),
-    [],
+  const setSound = useCallback(
+    (on: boolean, volume: number) => {
+      const v = Math.max(0, Math.min(100, Math.round(volume)))
+      setSettings((s) => ({ ...s, soundEnabled: on, soundVolume: v }))
+      update((p) => ({ ...p, sound: { on, volume: v } }))
+    },
+    [update],
   )
-  const setSoundVolume = useCallback(
-    (v: number) => setSettings((s) => ({ ...s, soundVolume: Math.max(0, Math.min(100, Math.round(v))) })),
-    [],
-  )
+  const setSoundEnabled = useCallback((on: boolean) => setSound(on, soundVolume), [setSound, soundVolume])
+  const setSoundVolume = useCallback((v: number) => setSound(soundEnabled, v), [setSound, soundEnabled])
   const setPanelWidth = useCallback(
     (w: number | null) => setSettings((s) => ({ ...s, panelWidth: w })),
     [],
@@ -183,12 +198,13 @@ export function RoomListSettingsProvider({ children }: { children: ReactNode }) 
 
   const api = useMemo<RoomListSettingsApi>(
     () => ({
-      animationsEnabled: settings.animationsEnabled,
+      animationsEnabled,
       setAnimationsEnabled,
-      soundEnabled: settings.soundEnabled,
+      soundEnabled,
       setSoundEnabled,
-      soundVolume: settings.soundVolume,
+      soundVolume,
       setSoundVolume,
+      setSound,
       panelWidth: settings.panelWidth,
       setPanelWidth,
       panelLocked: settings.panelLocked,
@@ -223,6 +239,10 @@ export function RoomListSettingsProvider({ children }: { children: ReactNode }) 
     [
       settings,
       serverMutes,
+      animationsEnabled,
+      soundEnabled,
+      soundVolume,
+      setSound,
       setAnimationsEnabled,
       setSoundEnabled,
       setSoundVolume,

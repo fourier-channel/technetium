@@ -70,11 +70,12 @@ check('folding the list, or touching it mid-intro, stops the cue',
 check('a StrictMode rehearsal does not stop the cue: the stop waits and checks the list came back',
   /useEffect\(\(\) => \{\s*mountedRef\.current = true\s*return/.test(nav) && !/useEffect\(\(\) => \(\) => cueRef\.current\?\.stop\(\), \[\]\)/.test(nav))
 
-console.log('== the sound pill previews the chime when switched on, and only then')
+console.log('== the dock\'s sound button previews the chime when switched on, and only then (board #1647)')
 {
-  const m = /if \(!soundEnabled\) \{\s*void primeChime\(\)\.then\(\(ok\) => \{\s*if \(ok\) void playChime\('unread', soundVolume\)\s*\}\)\s*\}\s*setSoundEnabled\(!soundEnabled\)/.exec(nav)
+  const reset = readFileSync(new URL('../src/ui/SiteReset.tsx', import.meta.url), 'utf8')
+  const m = /'dock\.sound\.save': \(v: unknown\) => \{[\s\S]*?if \(next\.on && !rl\.soundEnabled\) void primeChime\(\)\.then\(\(ok\) => \{ if \(ok\) void playChime\('unread', next\.volume\) \}\)\s*rl\.setSound\(next\.on, next\.volume\)/.exec(reset)
   check('turning sound on primes and plays the chime once; turning it off plays nothing', !!m)
-  check('the pill is the only place NavTree plays the chime', (nav.match(/playChime\(/g) ?? []).length === 1)
+  check('NavTree no longer has a control of its own, and plays no chime', (nav.match(/playChime\(|type="range"/g) ?? []).length === 0)
 }
 
 console.log('== synthesized, never a recording')
