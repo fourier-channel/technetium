@@ -421,6 +421,8 @@ function App() {
       <BetaBanner />
       <div
         style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}
+        // The columns the dock reserves room in (ui/dockReserve.ts).
+        data-dock-row=""
         data-swipe={phone && nav.swipe ? 'on' : undefined}
         {...swipe}
       >

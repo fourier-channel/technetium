@@ -7,6 +7,7 @@ import { useInterfacePrefs } from '../client/interfaceStore'
 import { BlocklistPanel } from './BlocklistControl'
 import { useBlocks, useHiddenInRoom } from './useBlocklist'
 import type { AnchorRect } from './popupPlacement'
+import { dockReserve } from './dockReserve'
 import { ZeroButton } from './ZeroButton'
 import { isZeroOn, zeroAskLeave } from '../client/zeroState'
 import { zeroEnabled } from '../client/zeroOptIn'
@@ -74,6 +75,56 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
         : {}),
     })
   }, [client, hidden, prefs.dockCorner, purge, update])
+
+  // Room for the dock: every column of the shell it spans gives up a strip at
+  // its edge (ui/dockReserve.ts decides; board #1503). Measured here, where
+  // the dock is, and re-measured whenever the dock moves or resizes, the
+  // window does, or a column changes; writes only what changed. DOM, not
+  // React state: the columns' own renders never see it (G-tc01).
+  useEffect(() => {
+    const d = dock.current
+    const row = document.querySelector<HTMLElement>('[data-dock-row]')
+    if (!d || !row) return
+    const columns = () => [...row.children].filter((c): c is HTMLElement =>
+      c instanceof HTMLElement && !/^(absolute|fixed)$/.test(getComputedStyle(c).position))
+    let frame = 0
+    const apply = () => {
+      frame = 0
+      const cols = columns()
+      const r = d.getBoundingClientRect()
+      const res = r.width > 0 && r.height > 0
+        ? dockReserve(r, row.getBoundingClientRect(), cols.map((c) => c.getBoundingClientRect()))
+        : null
+      cols.forEach((c, i) => {
+        const edge = res && res.spans[i] ? res.edge : null
+        const px = res && edge ? `${res.px}px` : ''
+        if ((c.dataset.dockReserve ?? null) !== edge) {
+          if (edge) c.dataset.dockReserve = edge
+          else delete c.dataset.dockReserve
+        }
+        if (c.style.getPropertyValue('--tc-dock-reserve') !== px) {
+          if (px) c.style.setProperty('--tc-dock-reserve', px)
+          else c.style.removeProperty('--tc-dock-reserve')
+        }
+      })
+    }
+    const later = () => { if (!frame) frame = requestAnimationFrame(apply) }
+    const sizes = new ResizeObserver(later)
+    const watch = () => { sizes.disconnect(); sizes.observe(d); sizes.observe(row); columns().forEach((c) => sizes.observe(c)) }
+    const kids = new MutationObserver(() => { watch(); later() })
+    kids.observe(row, { childList: true })
+    const corner = new MutationObserver(later)
+    corner.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fourier-dock-corner', 'style'] })
+    window.addEventListener('resize', later)
+    watch()
+    later()
+    return () => {
+      cancelAnimationFrame(frame)
+      sizes.disconnect(); kids.disconnect(); corner.disconnect()
+      window.removeEventListener('resize', later)
+      for (const c of columns()) { delete c.dataset.dockReserve; c.style.removeProperty('--tc-dock-reserve') }
+    }
+  }, [])
 
   return (
     <>

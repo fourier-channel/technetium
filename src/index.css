@@ -4143,6 +4143,11 @@ code {
    ui/SiteReset.tsx), drawn in its own shadow root. These classes remain for the
    Zero button and its question, which still sit beside it while Zero is held. */
 fourier-dock:not(:defined) { display: none; }
+/* The room the dock's corner takes (ui/dockReserve.ts, ui/SiteReset.tsx):
+   padding inside each column it spans, so the column's content ends clear of
+   it and nothing is hidden underneath; nothing beside it moves. */
+[data-dock-row] > [data-dock-reserve='bottom'] { box-sizing: border-box; padding-bottom: var(--tc-dock-reserve); }
+[data-dock-row] > [data-dock-reserve='top'] { box-sizing: border-box; padding-top: var(--tc-dock-reserve); }
 .tc-site-reset-icon {
   fill: none;
   stroke: currentColor;
