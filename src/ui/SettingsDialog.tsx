@@ -22,12 +22,15 @@ import { ProvenanceSettings } from './ProvenanceSettings'
 // room list (operator, 2026-10-05); the panel says so to anyone who opens it
 // looking for them.
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+// Options (Developer 2026-12-13, board post 1374): the one dialog behind the user
+// panel's Options button. The interface and the layout are tabs of it, and
+// the admin tabs ride the same strip.
+export function SettingsDialog({ onClose, onEditLayout }: { onClose: () => void; onEditLayout: () => void }) {
   const { client } = useClient()
   // U8. Which tab is up, and whether the server says this account administers
   // it. `null` until asked -- absent is not "no" (VERIFICATION-DOCTRINE rule 8),
   // and the panel says which of the three answers it got.
-  const [tab, setTab] = useState<'interface' | 'server' | 'features'>('interface')
+  const [tab, setTab] = useState<'interface' | 'layout' | 'server' | 'features'>('interface')
   // Domain mode's per-browser switch. `domainOn` is what is STORED; whether
   // the feature is actually offered also depends on the build, which this
   // panel says out loud rather than leaving the switch looking broken.
@@ -69,19 +72,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       // that doesn't change when you flip between menus"). The header and the
       // tabs hold still; only the body below them scrolls.
       role="dialog"
-      aria-label="Settings"
+      aria-label="Options"
       aria-modal="true"
     >
       <div className="tc-settings-row tc-panel-head" data-inset="true">
-        <strong>Settings</strong>
+        <strong>Options</strong>
         <button type="button" className="tc-pill" onClick={onClose}>Done</button>
       </div>
 
       {/* Interface Options is everyone's; the two after it ride the strip
           only for an account the server says administers it. */}
-      <div className="tc-settings-tabs" role="tablist" aria-label="Settings sections">
+      <div className="tc-settings-tabs" role="tablist" aria-label="Options sections">
         <button type="button" role="tab" aria-selected={tab === 'interface'} onClick={() => setTab('interface')}>
           Interface Options
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'layout'} onClick={() => setTab('layout')}>
+          Layout
         </button>
         {admin?.verdict === 'admin' && (
           <>
@@ -95,6 +101,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="tc-settings-body">
+      {tab === 'layout' && (
+        <div className="tc-settings-layout">
+          <p className="tc-settings-note">
+            Resize, lock and pin the panels by their dividers, and export your layout as a number to keep or share. Your layout is saved to your account.
+          </p>
+          <button type="button" className="tc-pill" onClick={onEditLayout}>
+            Edit the layout
+          </button>
+        </div>
+      )}
       {tab === 'interface' && client && <InterfaceOptions client={client} />}
       {tab === 'interface' && <ProvenanceSettings />}
       {tab === 'interface' && (
@@ -103,7 +119,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               will look for it, and a panel without it would read as
               encryption gone. */}
           <p className="tc-settings-note">
-            Encryption and this sign-in are under <strong>Manage session</strong>, below your name in the room list.
+            Encryption, this sign-in and Log out are under <strong>Manage session</strong>, beside Options.
           </p>
           {admin === null && <p className="tc-settings-note">Checking what this account administers...</p>}
           {admin !== null && admin.verdict !== 'admin' && <p className="tc-settings-note">{admin.because}</p>}

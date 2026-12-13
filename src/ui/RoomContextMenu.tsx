@@ -493,7 +493,7 @@ function Divider({ label }: { label?: string }) {
         fontSize: 10,
         fontWeight: 600,
         letterSpacing: 0.4,
-        textTransform: 'uppercase',
+        textTransform: 'lowercase',
         color: 'var(--cpd-color-text-secondary)',
       }}
     >

@@ -62,6 +62,7 @@ export function ManageSession() {
 }
 
 function ManageSessionBody({ onClose }: { onClose: () => void }) {
+  const { logout } = useClient()
   return (
     <div className="tc-manage-session-body">
       <div className="tc-manage-session-head">
@@ -70,6 +71,11 @@ function ManageSessionBody({ onClose }: { onClose: () => void }) {
       </div>
       <TokenLives />
       <EncryptionOptions />
+      {/* Log out lives here (Developer 2026-12-13, board post 1374): it is the
+          end of this session, so it sits with the session's other facts. */}
+      <div className="tc-manage-session-foot">
+        <button type="button" className="tc-pill" onClick={logout}>Log out</button>
+      </div>
     </div>
   )
 }

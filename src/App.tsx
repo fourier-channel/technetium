@@ -31,7 +31,6 @@ import { phoneNav } from './client/interfacePrefs'
 import { ThreadPanel } from './ui/ThreadPanel'
 import { PersonRouterContext, createPersonRouter } from './ui/personRouter'
 import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
-import { personGestures } from './ui/personGesture'
 import { SiteReset } from './ui/SiteReset'
 import { BlocklistControl } from './ui/BlocklistControl'
 import { ManageSession } from './ui/ManageSession'
@@ -91,8 +90,8 @@ const TICKER_SOURCE = horizonTickerSource()
 const OPEN_ROOM_RETRY: RetryPolicy = { maxAttempts: 13, baseDelayMs: 500, factor: 1 }
 
 function App() {
-  const { client, status, error, userId, login, logout } = useClient()
-  const { space, editMode, setEditMode, showInDock, openThreadPane, closeThreadPane, openThreadList, closeThreadList, openDomain, closeDomain, dockRoom, closeDock, openSidebar, closeSidebar, openMembers, closeMembers } = useSpace()
+  const { client, status, error, userId, login } = useClient()
+  const { space, setEditMode, showInDock, openThreadPane, closeThreadPane, openThreadList, closeThreadList, openDomain, closeDomain, dockRoom, closeDock, openSidebar, closeSidebar, openMembers, closeMembers } = useSpace()
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
   // The panel filling a one-slot screen, or null when the chat is up (or the
   // screen holds more than one panel).
@@ -442,18 +441,23 @@ function App() {
           if (sidebarAlone) closeSidebar()
         }}
         header={
-          // Who you are, then the three things you do to the client itself
-          // (launch-polish L13, operator 2026-09-28): the avatar, framed, with
-          // the name to its RIGHT, in a panel of their own; Settings, Layout
-          // and Log out as pills in the Direct Messages pill's language. The
-          // head pads 8px sideways -- the same gutter the room list's rows and
-          // its Direct Messages pill sit on -- and the panel pads its content
-          // by the minimum, so nothing floats in its container.
+          // Who you are, then what you do to the client itself. Developer
+          // 2026-12-13 (board #1374): the avatar panel IS the way into your
+          // profile, with no button of its own (a right click still previews
+          // you, as on any person); Log out lives inside Manage session; and
+          // the settings and the layout are tabs of ONE Options. That leaves
+          // two buttons, side by side. The head pads 8px sideways -- the
+          // gutter the room list's rows sit on.
           <div className="tc-me">
             <div
               className="tc-me-card"
-              title={userId ?? undefined}
-              {...personGestures(userId ?? '', undefined, (u, x, y) => setMeCard({ userId: u, x, y }))}
+              role="button"
+              tabIndex={0}
+              aria-pressed={profileOpen}
+              title="Your profile: picture, name and look"
+              onClick={openProfile}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile() } }}
+              onContextMenu={(e) => { e.preventDefault(); if (userId) setMeCard({ userId, x: e.clientX, y: e.clientY }) }}
             >
               <span className="tc-me-av">
                 <AvatarDisc
@@ -465,27 +469,11 @@ function App() {
               </span>
               <MeName userId={userId ?? ''} />
             </div>
-            {/* Directly under the avatar (operator, 2026-10-05): your tokens'
-                lives and encryption, in a dropdown over the page. */}
-            <ManageSession />
             <div className="tc-me-actions">
-              <button type="button" className="tc-pill" aria-pressed={profileOpen} onClick={openProfile} title="Your picture, name and look">
-                Profile
-              </button>
-              <button type="button" className="tc-pill" onClick={openSettings} title="Settings">
-                Settings
-              </button>
-              <button
-                type="button"
-                className="tc-pill"
-                aria-pressed={editMode}
-                onClick={() => setEditMode(!editMode)}
-                title="Resize, lock and pin the panels; export your layout as a number"
-              >
-                {editMode ? 'Done' : 'Layout'}
-              </button>
-              <button type="button" className="tc-pill" onClick={logout}>
-                Log out
+              {/* Your tokens' lives, encryption and Log out, in a dropdown. */}
+              <ManageSession />
+              <button type="button" className="tc-pill" aria-pressed={settingsOpen} onClick={openSettings} title="Options: the interface, the layout">
+                Options
               </button>
             </div>
             {/* The blocklist joined to the left of purge/refresh, as on the booru. */}
@@ -822,7 +810,12 @@ function App() {
       </div>
     </div>
     <LayoutEditor />
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          onEditLayout={() => { setSettingsOpen(false); setEditMode(true) }}
+        />
+      )}
       {profileMounted && <ProfilePanel hidden={!profileOpen} onClose={closeProfile} />}
       {meCard && client && (
         <PersonCard

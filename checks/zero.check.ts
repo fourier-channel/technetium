@@ -215,6 +215,11 @@ console.log('8. wiring')
   const css = src('index.css')
   const zcss = css.slice(css.indexOf('/* Zero mode (client/zero.ts')).replace(/\/\*[\s\S]*?\*\//g, '')
   check('the Zero styles are static: no animation, transition or backdrop-filter', zcss.length > 100 && !/animation|transition|backdrop-filter/.test(zcss))
+  // Board #1374: a slashed zero, and a thick, bright glow when on -- held, not animated.
+  const zb = src('ui/ZeroButton.tsx')
+  check('the icon is a slashed zero', /<rect x="6\.5" y="4" width="11" height="16" rx="5\.5" \/>/.test(zb) && /<line x1="15" y1="7\.5" x2="9" y2="16\.5" \/>/.test(zb))
+  check('on, the button glows: a ring and a wide halo, and the glyph a double drop-shadow',
+    /button\.tc-zero--on \{[^}]*0 0 14px 3px/.test(zcss) && /tc-zero--on \.tc-zero-icon \{[^}]*drop-shadow\(.*\)\) drop-shadow\(/.test(zcss))
 }
 
 console.log('9. held (zeroOptIn.ts; #917: the pills ship, Zero does not)')

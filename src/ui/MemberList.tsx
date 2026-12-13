@@ -293,7 +293,7 @@ export function MemberList({
               fontSize: 10,
               fontWeight: 700,
               letterSpacing: 0.4,
-              textTransform: 'uppercase',
+              textTransform: 'lowercase',
               color: 'var(--tc-unread, #ff9628)',
               padding: '2px 2px 4px',
             }}

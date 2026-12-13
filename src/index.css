@@ -1447,7 +1447,7 @@ code {
   font-size: 10px;
   line-height: 1.3;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   color: var(--cpd-color-text-secondary, #a8b0bd);
   white-space: nowrap;
   overflow: hidden;
@@ -1974,7 +1974,7 @@ code {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.4px;
-  text-transform: uppercase;
+  text-transform: lowercase;
   color: var(--cpd-color-text-secondary, #a8b0bd);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2770,7 +2770,7 @@ code {
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   padding: 1px 6px;
   border-radius: 8px;
   color: var(--cpd-color-text-on-solid-primary, #fff);
@@ -2910,7 +2910,7 @@ code {
 .tc-tcard-tcol > span {
   font-family: var(--tc-ui-font, inherit);
   font-size: 9px;
-  text-transform: uppercase;
+  text-transform: lowercase;
   letter-spacing: 0.06em;
   color: #4d5663;
   flex: 0 0 26px;
@@ -2977,7 +2977,7 @@ code {
 }
 .tc-tcard-chip {
   font-size: 9.5px;
-  text-transform: uppercase;
+  text-transform: lowercase;
   letter-spacing: 0.05em;
   padding: 2px 7px;
   border-radius: 4px;
@@ -3009,7 +3009,7 @@ code {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   line-height: 14px;
   padding: 1px 7px;
   border-radius: 4px;
@@ -3060,7 +3060,7 @@ code {
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   padding: 1px 6px;
   border-radius: 8px;
   color: var(--cpd-color-text-on-solid-primary, #fff);
@@ -3386,7 +3386,7 @@ code {
 .tc-settings-head {
   margin: 12px 0 6px;
   font-size: 13px;
-  text-transform: uppercase;
+  text-transform: lowercase;
   letter-spacing: 0.06em;
   color: var(--mod-ink-dim);
 }
@@ -4296,6 +4296,12 @@ code {
    sideways; the encryption section inside uses the Settings classes it always
    used (EncryptionOptions.tsx). */
 .tc-manage-session-btn { width: 100%; }
+.tc-manage-session-foot { display: flex; justify-content: flex-end; padding: 8px 12px 12px; }
+/* Options -> Layout (board #1374): the way into the layout editor. */
+.tc-settings-layout { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* The avatar panel is a button now (board #1374). */
+.tc-me-card { cursor: pointer; }
+.tc-me-card[aria-pressed='true'] { border-color: var(--mod-accent); }
 .tc-anchored-pop.tc-manage-session {
   width: min(32rem, calc(100vw - 16px));
   max-width: none;
@@ -4433,7 +4439,7 @@ code {
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: 0.4px;
-  text-transform: uppercase;
+  text-transform: lowercase;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
@@ -4875,7 +4881,7 @@ code {
   margin-left: 2px;
   font-size: 10px;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   padding: 0 7px;
 }
 .tc-density-btn[aria-pressed='true'] { color: var(--mod-accent, #3fa34d); }
@@ -5104,7 +5110,7 @@ code {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   color: var(--mod-ink-faint);
 }
 .tc-bulk-who { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; color: var(--mod-ink); }
@@ -5503,7 +5509,7 @@ select.tc-input { padding-right: 4px; }
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   color: var(--mod-ink-faint);
 }
 .tc-prof-choices { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -5838,6 +5844,30 @@ select.tc-input { padding-right: 4px; }
 .tc-io-reset .tc-settings-note { margin: 0; }
 
 /* ---------------------------------------------------------------------------
+   THE UI IS LOWERCASE (Developer 2026-12-13, board #1374: "All lower for the
+   ui is looking better"). The chrome's own words -- labels, pills, buttons,
+   headings, notes -- are drawn in lower case. What people chose or wrote
+   keeps its case: room names, display names, topics, message text, tags as
+   the booru spells them, and anything typed (a browser draws inputs with
+   text-transform: none of its own). So the rule NAMES the chrome it covers
+   rather than lowercasing everything and excepting names: a name missed by
+   an exception list would be lowercased, a label missed here only stays as
+   written. checks/uiCase.check.ts holds both halves.
+   --------------------------------------------------------------------------- */
+:is(.tc-head-pill, .tc-threadlist-pill, .tc-density-btn, .tc-dm-head, .tc-dm-alerts, .tc-dm-start,
+  .tc-composer-send, .tc-chrome-btn, .tc-pulltab-tip,
+  .tc-settings-tabs, .tc-settings-head, .tc-settings-subhead, .tc-settings-note, .tc-io-check, .tc-settings-actions,
+  .tc-modal-title, .tc-modal-label, .tc-modal-actions, .tc-ix-menu-head, .tc-ix-menu-item,
+  .tc-threadlist-title, .tc-pinned-header, .tc-row-action, .tc-prof-label, .tc-bulk-label, .tc-titlebar-tools) {
+  text-transform: lowercase;
+}
+/* Buttons do not inherit a transform (the browser resets them), so the ones
+   inside lowercased chrome are named too. */
+:is(.tc-settings-tabs, .tc-settings-actions, .tc-modal-actions, .tc-titlebar-tools, .tc-dm-alerts) button {
+  text-transform: lowercase;
+}
+
+/* ---------------------------------------------------------------------------
    The Direct Messages button's alerts (Developer 2026-12-13, board #1373;
    the decision is ui/dmStrip.ts dmAlert, the choices Interface Options'
    dmAnimate / dmLight). They beat from the moment a conversation waits until
@@ -5912,13 +5942,22 @@ select.tc-input { padding-right: 4px; }
 }
 
 /* Zero mode (client/zero.ts; TC_ZERO.md). The button: raised and unlit when
-   off, pressed in and lit when on -- static states only, no glow and no
-   animation (an infinite animation costs a core at idle). */
-.tc-zero-icon { stroke-width: 2.2; }
+   off, pressed in and lit when on. On, it carries a thick, bright glow
+   (Developer 2026-12-13, board #1374: "a much thicker/brighter glow when
+   active") -- painted once and held, never animated: these styles are
+   static (an infinite animation costs a core at idle). */
+.tc-zero-icon { stroke-width: 2.2; stroke-linecap: round; }
 .tc-site-reset > button.tc-zero--on {
   color: var(--mod-accent);
   background: var(--mod-surface-3);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55);
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.55),
+    0 0 0 1px var(--mod-accent),
+    0 0 14px 3px color-mix(in srgb, var(--mod-accent) 70%, transparent);
+}
+.tc-site-reset > button.tc-zero--on .tc-zero-icon {
+  stroke-width: 2.8;
+  filter: drop-shadow(0 0 2px var(--mod-accent)) drop-shadow(0 0 6px var(--mod-accent));
 }
 .tc-site-reset > button.tc-zero--on:hover { color: var(--mod-accent); background: var(--mod-surface-3); }
 .tc-zero-progress {
@@ -5950,21 +5989,3 @@ select.tc-input { padding-right: 4px; }
   --mod-surface-3: color-mix(in srgb, var(--tc-zero-base-surface-3) 25%, #000);
 }
 
-/* TEMPORARY REVIEW AID (#1367 item 7, ui/reviewCompare.ts): the chrome in all
-   caps or all lowercase, for the Developer to choose by looking. Off unless
-   the page was opened with ?case=upper or ?case=lower. What people wrote --
-   messages, topics, names in the timeline -- is never transformed. Delete
-   with reviewCompare.ts once he picks. */
-:root[data-tc-case='upper'] :is(.tc-scroll nav, .tc-titlebar, .tc-panel-head, .tc-settings, .tc-pill, .tc-head-pill,
-  .tc-composer-send, .tc-settings-head, .tc-io-check, .tc-pulltab-tip, .tc-me-name) {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-:root[data-tc-case='lower'] :is(.tc-scroll nav, .tc-titlebar, .tc-panel-head, .tc-settings, .tc-pill, .tc-head-pill,
-  .tc-composer-send, .tc-settings-head, .tc-io-check, .tc-pulltab-tip, .tc-me-name) {
-  text-transform: lowercase;
-}
-:root[data-tc-case] :is(.tc-room-header-topic, .tc-settings-note) {
-  text-transform: none;
-  letter-spacing: normal;
-}

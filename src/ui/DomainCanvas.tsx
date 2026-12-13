@@ -1067,7 +1067,7 @@ function CanvasMenu({
         it.header ? (
           <div
             key={i}
-            style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--cpd-color-text-secondary)', padding: '6px 8px 2px' }}
+            style={{ fontSize: 10, fontWeight: 700, textTransform: 'lowercase', letterSpacing: '0.04em', color: 'var(--cpd-color-text-secondary)', padding: '6px 8px 2px' }}
           >
             {it.label}
           </div>

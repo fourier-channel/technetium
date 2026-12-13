@@ -40,10 +40,8 @@ import { ClientProvider } from './client/ClientContext'
 import { CryptoArrivalHost } from './onboarding/CryptoArrivalHost'
 import { SpaceProvider } from './ui/SpaceProvider'
 import { handleStepUpCallback } from './client/adminStepUp'
-import { applyReviewCompares } from './ui/reviewCompare'
 
 // TEMPORARY (#1367 item 7): ?case=upper|lower for the Developer to compare.
-applyReviewCompares()
 import { bootWantsZero, bootZero } from './client/zeroBoot'
 
 // The administrator step-up's pop-up lands here with its code: it hands the

@@ -607,7 +607,7 @@ function RatingBadge({ rating, by }: { rating: MediaRating; by?: string }) {
         lineHeight: 1.4,
         padding: '1px 5px',
         borderRadius: 4,
-        textTransform: 'uppercase',
+        textTransform: 'lowercase',
         letterSpacing: '0.04em',
         border: `1px solid ${RATING_COLOR[rating]}66`,
         background: `${RATING_COLOR[rating]}22`,

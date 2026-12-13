@@ -142,7 +142,7 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
             fontSize: 11,
             fontWeight: 700,
             letterSpacing: 0.4,
-            textTransform: 'uppercase',
+            textTransform: 'lowercase',
           }}
         >
           <span style={{ fontSize: 9, opacity: 0.7 }}>{dmOpen ? '▾' : '▸'}</span>{/* ascii-ok: display glyph or label */}

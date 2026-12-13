@@ -176,8 +176,10 @@ console.log('== where it is, and what moved into it')
   const app = read('src/App.tsx')
   const card = app.indexOf('<div className="tc-me">')
   const ms = app.indexOf('<ManageSession />')
-  check('the button sits under the avatar card, above the four pills',
-    card > 0 && ms > app.indexOf('className="tc-me-card"', card) && ms < app.indexOf('<div className="tc-me-actions">', card) && ms > app.indexOf('<MeName', card))
+  // Board #1374: Manage session and Options share one row under the card.
+  const row = app.indexOf('<div className="tc-me-actions">', card)
+  check('the button sits under the avatar card, first of the two in its row',
+    card > 0 && ms > app.indexOf('<MeName', card) && row > 0 && ms > row && ms < app.indexOf('Options', ms))
   const ui = read('src/ui/ManageSession.tsx')
   check('it is a dropdown in the house sense: AnchoredPopup, over the page, nothing pushed aside',
     /<AnchoredPopup anchorRef=\{button\}/.test(ui) && /import \{ AnchoredPopup \} from '\.\/AnchoredPopup'/.test(ui))
@@ -198,7 +200,7 @@ console.log('== where it is, and what moved into it')
   const gone = ['e2eeOptIn', 'restoreFromRecoveryKey', 'performReset', 'startDeviceVerification', 'listSessions', 'createRecovery', "tab === 'encryption'"]
     .filter((n) => settings.includes(n))
   check('Settings carries none of it any more (moved, not copied)', gone.length === 0, gone)
-  check('and Settings says where it went', /under <strong>Manage session<\/strong>, below your name in the room list/.test(settings))
+  check('and Options says where it went', /under <strong>Manage session<\/strong>, beside Options/.test(settings))
   const enc = read('src/ui/EncryptionOptions.tsx')
   check('the moved panel keeps its own rules: no off switch (retired 2026-12-01), the reset last',
     !enc.includes('tc-settings-optin') && enc.indexOf('Your devices') > 0 && enc.lastIndexOf('If you have lost everything') > enc.indexOf('Your devices'))

@@ -375,7 +375,8 @@ console.log('== the panel and where it is reached')
 {
   const app = read('src/App.tsx')
   const me = /<div className="tc-me">[\s\S]*?<\/div>\n\s*<\/div>\n/.exec(app)?.[0] ?? ''
-  check('the Profile pill sits left of Settings under your card', me.indexOf('>\n                Profile') > 0 && me.indexOf('Profile') < me.indexOf('Settings'))
+  // Board #1374: the card itself is the way in; there is no Profile pill.
+  check('your card opens the Profile panel', /className="tc-me-card"[\s\S]*?onClick=\{openProfile\}/.test(me))
   check('it opens the Profile panel', /onClick=\{openProfile\}/.test(me))
   const actions = read('src/ui/ProfileActions.tsx')
   check('your own profile preview offers the panel, and no second editor',

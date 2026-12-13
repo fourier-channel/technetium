@@ -532,7 +532,7 @@
   font-size: 0.7rem;
   line-height: 1.2;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: lowercase;
   padding: 0.15rem 0.5rem;
   border-radius: var(--tc-pill-radius);
   border: 1px dashed color-mix(in srgb, var(--mod-tag-general-fg) 55%, transparent);

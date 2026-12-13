@@ -63,7 +63,10 @@ export function ZeroButton() {
         onContextMenu={(e) => { e.preventDefault(); at('settings') }}
       >
         <svg className="tc-site-reset-icon tc-zero-icon" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" focusable="false">
-          <ellipse cx="12" cy="12" rx="5.5" ry="8" />
+          {/* A slashed zero, the terminal's 0 (Developer 2026-12-13, board
+              #1374: "a techier-font 0 for zero mode, one with a slash"). */}
+          <rect x="6.5" y="4" width="11" height="16" rx="5.5" />
+          <line x1="15" y1="7.5" x2="9" y2="16.5" />
         </svg>
       </button>
       {ask && (

@@ -24,12 +24,17 @@ const me = /<div className="tc-me">[\s\S]*?<\/div>\n\s*<\/div>\n/.exec(app)?.[0]
 check('the header is found', me.length > 0)
 check('the avatar and the name share one card, avatar first',
   /className="tc-me-card"/.test(me) && me.indexOf('tc-me-av') < me.indexOf('<MeName') && me.indexOf('<AvatarDisc') < me.indexOf('<MeName'))
-// L24 (operator, 2026-09-30): the Profile panel's button "to the left of the
-// settings button under the current user information panel".
-check('Profile, Settings, Layout and Log out are pills, in that order',
-  (me.match(/className="tc-pill"/g) ?? []).length === 4 &&
-  me.indexOf('Profile') < me.indexOf('Settings') &&
-  me.indexOf('Settings') < me.indexOf("'Layout'") && me.indexOf("'Layout'") < me.indexOf('Log out'))
+// Board #1374 (Developer 2026-12-13) replaced L24's four pills: the avatar
+// card IS the way into the profile, Log out is inside Manage session, and the
+// settings and the layout are tabs of one Options. Two buttons are left.
+check('the avatar card opens the profile; right click still previews you',
+  /className="tc-me-card"[\s\S]*?onClick=\{openProfile\}/.test(me) && /onContextMenu=/.test(me))
+check('exactly two buttons: Manage session, then Options',
+  /<ManageSession \/>[\s\S]*?>\s*Options\s*<\/button>/.test(me) && (me.match(/className="tc-pill"/g) ?? []).length === 1 && !/Log out|'Layout'|>\s*Profile\s*</.test(me.replace(/\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, '')))
+const ms = readFileSync(new URL('../src/ui/ManageSession.tsx', import.meta.url), 'utf8')
+check('Log out lives inside Manage session', /onClick=\{logout\}>Log out</.test(ms))
+const sd = readFileSync(new URL('../src/ui/SettingsDialog.tsx', import.meta.url), 'utf8')
+check('Options carries the Layout tab, which enters the layout editor', /setTab\('layout'\)/.test(sd) && /onClick=\{onEditLayout\}/.test(sd))
 check('the card and the avatar each have a border', /\.tc-me-card \{[^}]*border: 1px solid/.test(css) && /\.tc-me-av \{[^}]*border: 1px solid/.test(css))
 check('the header sits on the room list\'s 8px gutter', /\.tc-me \{[^}]*padding: \d+px 8px/.test(css))
 // They share the LINE. Not the radius since 2026-10-05: the pill radius on a
