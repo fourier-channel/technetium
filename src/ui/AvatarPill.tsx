@@ -44,7 +44,7 @@ export function AvatarPill({
         gap: 6,
         maxWidth: 260,
         padding: '2px 12px 2px 2px',
-        borderRadius: 999,
+        borderRadius: 'var(--tc-pill-radius)',
         background: 'var(--cpd-color-bg-subtle-secondary)',
         border: '1px solid rgba(128,128,128,0.18)',
         cursor: clickable ? 'pointer' : undefined,

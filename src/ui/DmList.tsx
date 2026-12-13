@@ -155,7 +155,7 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
               display: 'block',
               margin: '4px 0 0 10px',
               padding: '2px 9px',
-              borderRadius: 999,
+              borderRadius: 'var(--tc-pill-radius)',
               border: '1px solid rgba(128,128,128,0.35)',
               background: 'transparent',
               color: 'var(--cpd-color-text-secondary)',

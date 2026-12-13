@@ -1058,7 +1058,7 @@ code {
   font-size: 11px;
   font-weight: 500;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--tc-pill-radius);
   background: var(--cpd-color-bg-subtle-secondary, rgba(128, 128, 128, 0.16));
   color: var(--cpd-color-text-secondary, #a8b0bd);
   font-variant-numeric: tabular-nums;
@@ -2406,7 +2406,7 @@ code {
   font-size: 11px;
   line-height: 18px;
   padding: 0 9px;
-  border-radius: 10px;
+  border-radius: var(--tc-pill-radius);
   border: 1px solid rgba(128, 128, 128, 0.35);
   background: transparent;
   color: var(--cpd-color-text-secondary);
@@ -3293,7 +3293,7 @@ code {
 .tc-chrome { display: inline-flex; gap: 4px; }
 .tc-chrome-inline { margin-left: 8px; }
 .tc-chrome-btn {
-  font-size: 10px; padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; padding: 1px 7px; border-radius: var(--tc-pill-radius);
   border: 1px solid rgba(128, 128, 128, 0.45); background: transparent; color: inherit; cursor: pointer;
 }
 .tc-chrome-btn[data-on='true'] { background: var(--tc-unread, #ff9628); color: #000; border-color: transparent; }
@@ -4018,7 +4018,7 @@ code {
   color: var(--cpd-color-text-primary);
   border-color: var(--mod-warn-line);
 }
-.tc-booru-frame-signin { margin-left: auto; font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; cursor: pointer; }
+.tc-booru-frame-signin { margin-left: auto; font-size: 11px; padding: 2px 9px; border-radius: var(--tc-pill-radius); border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; cursor: pointer; }
 .tc-booru-frame-signin:hover { color: var(--tc-unread, #ff9628); border-color: var(--tc-unread, #ff9628); }
 
 /* Settings: batch session controls sit side by side; the rotate block keeps
@@ -4253,7 +4253,7 @@ code {
   max-width: 100%;
   padding: 1px 2px 1px 7px;
   border: 1px solid var(--mod-line-strong);
-  border-radius: 999px;
+  border-radius: var(--tc-pill-radius);
   background: var(--mod-surface);
 }
 .tc-blocklist-pill.is-locked { border-color: var(--mod-accent); }
@@ -4266,7 +4266,7 @@ code {
   height: 20px;
   padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--tc-pill-radius);
   background: transparent;
   color: var(--mod-ink-dim);
   cursor: pointer;
@@ -4400,7 +4400,10 @@ code {
      (tabRide.ts). One name, so a tab cannot drift off its panel's curve. */
   --tc-panel-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --tc-pill-line: var(--mod-line-strong);
-  --tc-pill-radius: var(--mod-pill-radius);
+  /* The tag tile's corner, not a stadium (Developer 2026-12-13, #1367: "update
+     with the newer style that is more rectangular, but keep the border").
+     Every pressable pill in Tc reads this one variable. */
+  --tc-pill-radius: var(--mod-tag-tile-radius);
   /* The room list's Direct Messages section (NavTree.tsx): the height of its
      header row, and the radius that makes the COLLAPSED section a stadium --
      half its outer height, the header plus the 1px border above and below.
@@ -4982,7 +4985,7 @@ code {
   font-size: 10px;
   font-weight: 700;
   padding: 1px 5px;
-  border-radius: var(--mod-pill-radius);
+  border-radius: var(--tc-pill-radius);
   border: 1px solid currentColor;
 }
 .tc-perm-caret { flex: 0 0 auto; width: 10px; text-align: center; color: var(--mod-ink-dim); }
@@ -5299,7 +5302,7 @@ code {
   line-height: 1.6;
   padding: 0 6px;
   border: 1px solid currentColor;
-  border-radius: var(--mod-pill-radius);
+  border-radius: var(--tc-pill-radius);
   white-space: nowrap;
   color: var(--mod-ink-dim);
 }

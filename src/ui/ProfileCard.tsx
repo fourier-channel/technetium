@@ -190,7 +190,7 @@ function Tag({ children }: { children: ReactNode }) {
         fontSize: 11,
         fontWeight: 600,
         padding: '2px 8px',
-        borderRadius: 999,
+        borderRadius: 'var(--tc-pill-radius)',
         background: 'var(--cpd-color-bg-subtle-secondary)',
         color: 'var(--cpd-color-text-primary)',
       }}

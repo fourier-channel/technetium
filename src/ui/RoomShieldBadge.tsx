@@ -75,7 +75,7 @@ export function RoomShieldBadge({ room }: { room: Room }) {
       style={{
         fontSize: '0.75rem',
         padding: '1px 6px',
-        borderRadius: 999,
+        borderRadius: 'var(--tc-pill-radius)',
         whiteSpace: 'nowrap',
         border: '1px solid',
         borderColor:

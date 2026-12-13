@@ -104,7 +104,7 @@
   line-height: 1.2;
   letter-spacing: 0.03em;
   padding: 0.14rem 0.5rem;
-  border-radius: var(--mod-pill-radius, 999px);
+  border-radius: var(--tc-pill-radius);
   border: 1px dashed color-mix(in srgb, var(--mod-ink-dim) 55%, transparent);
   background: transparent;
   color: var(--mod-ink-dim);
@@ -190,7 +190,7 @@
   font-size: 10px;
   line-height: 1.3;
   padding: 1px 5px;
-  border-radius: 999px;
+  border-radius: var(--tc-pill-radius);
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(0, 0, 0, 0.62);
   color: var(--cpd-color-text-on-solid-primary);
@@ -487,7 +487,7 @@
   font-size: 0.8rem;
   line-height: 1.2;
   padding: 0.2rem 0.55rem;
-  border-radius: var(--mod-pill-radius, 999px);
+  border-radius: var(--tc-pill-radius);
   border: 1px dashed color-mix(in srgb, var(--mod-tag-general-fg) 45%, transparent);
   background: var(--mod-surface);
   color: var(--mod-ink);
@@ -534,7 +534,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 0.15rem 0.5rem;
-  border-radius: var(--mod-pill-radius, 999px);
+  border-radius: var(--tc-pill-radius);
   border: 1px dashed color-mix(in srgb, var(--mod-tag-general-fg) 55%, transparent);
   background: color-mix(in srgb, var(--mod-tag-general-fg) 10%, transparent);
   color: var(--mod-tag-general-fg);

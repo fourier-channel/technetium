@@ -264,7 +264,7 @@ export function NavTree({
            the end is the same picture as the start. */
         .tc-pill {
           display: inline-flex; align-items: center; justify-content: center;
-          height: 24px; min-width: 36px; padding: 0 9px; border-radius: 999px;
+          height: 24px; min-width: 36px; padding: 0 9px; border-radius: var(--tc-pill-radius);
           cursor: pointer; border: 1px solid rgba(128,128,128,0.35);
           background: transparent; color: var(--cpd-color-text-secondary);
           transition: color .15s ease, box-shadow .15s ease, border-color .15s ease;
