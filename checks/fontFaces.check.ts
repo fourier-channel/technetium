@@ -55,6 +55,8 @@ check('the app shell takes --tc-ui-font, not a literal sans-serif',
   /className="tc-screen" style=\{\{[^}]*fontFamily: 'var\(--tc-ui-font\)'/.test(read('App.tsx')))
 check('no inline sans-serif is left on the shell', !/fontFamily: 'sans-serif'/.test(read('App.tsx')))
 
+check('form controls inherit the family (and only the family)', /:where\(button, input, select, textarea\) \{ font-family: inherit; \}/.test(index))
+
 console.log('== the files: self-hosted from the bundle, Plex in, Inconsolata out')
 const main = read('main.tsx')
 for (const w of ['400', '400-italic', '500', '600', '700']) check(`Plex Sans ${w}`, main.includes(`import '@fontsource/ibm-plex-sans/${w}.css'`))

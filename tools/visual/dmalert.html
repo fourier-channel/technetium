@@ -1,0 +1,26 @@
+<!doctype html>
+<!--#head-->
+<title>DM alerts</title>
+<!-- The Direct Messages button's alerts (board #1373), as DmList.tsx emits
+     them: the section, its header button with the lamp, and the three states.
+     ?on=1 turns both alerts on; tools/visual/dmalert-cpu.mjs measures what
+     they cost at idle in Firefox. -->
+<div class="h-label">Direct Messages, alert state</div>
+<div style="width:220px;padding:12px">
+  <div data-prov="dm-strip" style="border:1px solid var(--tc-pill-line);border-radius:var(--tc-pill-radius)">
+    <button type="button" class="tc-dm-head" id="head" aria-expanded="false"
+      style="display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:var(--tc-dm-head-h);padding:0 10px;border:none;background:transparent;color:var(--cpd-color-text-secondary);font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase">
+      <span style="font-size:9px;opacity:.7">&#9656;</span>
+      Direct Messages
+      <span class="tc-dm-lamp" id="lamp" aria-hidden="true" hidden></span>
+      <span style="margin-left:auto;opacity:.7">3</span>
+    </button>
+  </div>
+</div>
+<script>
+  if (new URLSearchParams(location.search).get('on') === '1') {
+    const h = document.getElementById('head')
+    h.dataset.jiggle = 'true'; h.dataset.light = 'true'; h.dataset.beat = 'true'
+    document.getElementById('lamp').hidden = false
+  }
+</script>

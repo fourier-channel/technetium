@@ -91,6 +91,12 @@ body {
   margin: 0;
 }
 
+/* Form controls take the page's face (board #1373, Plex for everything): a
+   browser gives buttons and fields their own font otherwise. The family only,
+   never the size, so nothing reflows; :where() keeps it at zero specificity,
+   so any rule naming its own family still wins. */
+:where(button, input, select, textarea) { font-family: inherit; }
+
 h1,
 h2 {
   font-family: var(--heading);
