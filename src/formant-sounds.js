@@ -348,6 +348,140 @@ function clampVolume(v) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
 
+// ------------------------------------------------------------------ the person's preference
+
+// Sound on or off and how loud: the person's, set from the dock on every
+// surface (board #1647; names agreed with technetium, #1648). The dock draws
+// the control and a page's player follows it. The two meet only through
+// NAMES, never an import, since dock.js imports nothing and each consumer
+// renames its delivered copies; dock.js mirrors these and dock.test.mjs holds
+// the two equal:
+//
+//   SOUND_PREF_KEY    where it is kept when the surface keeps nothing of the
+//                     person's: this origin's localStorage, as JSON text,
+//                     beside "fourier-dock-corner". A purge clears it like the
+//                     corner, and the preference returns to DEFAULT_SOUND_PREF.
+//   DOCK_PREFS_EVENT  the event the dock dispatches on `window` after it has
+//                     KEPT any of its preferences (sound, animations). A
+//                     follower re-reads the store; it does not trust a
+//                     detail. Other tabs follow through the browser's own
+//                     "storage" event.
+//   the shape         { on: boolean, volume: integer 0..100 }. 0..100 is the
+//                     slider's own scale and Technetium's (soundVolume), and
+//                     no float reaches account data; the player's 0..1 is
+//                     computed only when it plays (playerSettings).
+//
+// Where the surface keeps the person's settings (Tc: account data), it lends
+// "dock.sound.load" (returns a preference, or null for none) and
+// "dock.sound.save" (takes one), exactly as it lends "dock.corner.load" and
+// "dock.corner.save"; both are synchronous. A surface that makes no sound
+// still keeps the preference, so it is there when one does.
+export const SOUND_PREF_KEY = "fourier-dock-sound";
+export const DOCK_PREFS_EVENT = "fourier-dock-prefs";
+// Technetium's defaults today: no sound until the person turns it on (a page
+// that makes noise unasked is a page people close), and quiet when they do.
+export const DEFAULT_SOUND_PREF = Object.freeze({ on: false, volume: 5 });
+
+// A preference from an object or its JSON text, or null when it is not one.
+// The volume is rounded and held to 0..100; anything else is refused, not
+// guessed at, so a corrupt store reads as "none" and the default applies.
+export function asSoundPref(v) {
+  let o = v;
+  if (typeof o === "string") {
+    try { o = JSON.parse(o); } catch { return null; }
+  }
+  if (!isObj(o) || typeof o.on !== "boolean") return null;
+  const n = typeof o.volume === "number" ? o.volume : NaN;
+  if (!Number.isFinite(n)) return null;
+  return { on: o.on, volume: Math.min(100, Math.max(0, Math.round(n))) };
+}
+
+// What createSounds().set() takes for a preference: its volume is 0..1.
+export function playerSettings(pref) {
+  const p = asSoundPref(pref) || DEFAULT_SOUND_PREF;
+  return { enabled: p.on, volume: p.volume / 100 };
+}
+
+const prefEnv = (o) => ({
+  load: o && typeof o.load === "function" ? o.load : null,
+  save: o && typeof o.save === "function" ? o.save : null,
+  storage: o && o.storage !== undefined ? o.storage : globalThis.localStorage,
+  window: o && o.window !== undefined ? o.window : globalThis,
+  onProblem: o && typeof o.onProblem === "function" ? o.onProblem : NOOP,
+});
+
+// The person's preference now: the surface's when it lends a load, else this
+// origin's stored one, else DEFAULT_SOUND_PREF. Never throws; a store that
+// cannot be read, or holds something that is not a preference, is reported
+// and reads as the default.
+export function readSoundPref(opts) {
+  const env = prefEnv(opts);
+  try {
+    const raw = env.load ? env.load() : env.storage ? env.storage.getItem(SOUND_PREF_KEY) : null;
+    if (raw === null || raw === undefined) return { ...DEFAULT_SOUND_PREF };
+    const p = asSoundPref(raw);
+    if (p) return p;
+    env.onProblem("sound preference", new Error("the stored sound preference is not { on, volume 0..100 }; using the default. fix: set it again from the dock"));
+  } catch (err) {
+    env.onProblem("sound preference", err);
+  }
+  return { ...DEFAULT_SOUND_PREF };
+}
+
+// Keep a preference (the surface's save, else this origin's localStorage),
+// then dispatch DOCK_PREFS_EVENT so this page follows: what the dock does,
+// for a surface that sets sound some other way. Throws on something that is
+// not a preference (a caller bug, refused loudly) and when it could not be
+// kept. Returns the preference as kept.
+export function writeSoundPref(pref, opts) {
+  const p = asSoundPref(pref);
+  if (!p) throw new Error(`not a sound preference: ${JSON.stringify(pref)}; it is { on: boolean, volume: 0..100 }`);
+  const env = prefEnv(opts);
+  if (env.save) env.save({ ...p });
+  else if (env.storage) env.storage.setItem(SOUND_PREF_KEY, JSON.stringify(p));
+  else throw new Error("nowhere to keep the sound preference: no dock.sound.save was lent and there is no localStorage");
+  const w = env.window;
+  if (w && typeof w.dispatchEvent === "function" && typeof Event === "function") w.dispatchEvent(new Event(DOCK_PREFS_EVENT));
+  return p;
+}
+
+// Make `player` (a createSounds player) follow the person's preference: set
+// now, then again on every DOCK_PREFS_EVENT on this page and every change to
+// SOUND_PREF_KEY from another tab (a purge there included: a storage event
+// with key null, which returns it to the default). Turning sound on calls
+// player.prime(): the change comes from a click on the dock, the gesture a
+// browser waits for before a page may sound, so the first sound after it is
+// heard. Options are readSoundPref's plus `window`, where both events arrive
+// (default globalThis). Returns a function that stops following.
+export function followSoundPref(player, opts) {
+  const env = prefEnv(opts);
+  let audible = null;
+  const sync = () => {
+    const p = readSoundPref(opts);
+    const was = audible;
+    player.set(playerSettings(p));
+    audible = p.on && p.volume > 0;
+    if (audible && was === false && typeof player.prime === "function") {
+      Promise.resolve(player.prime()).catch((err) => env.onProblem("sound preference", err));
+    }
+  };
+  const onStorage = (e) => {
+    if (!env.load && e && (e.key === SOUND_PREF_KEY || e.key === null)) sync();
+  };
+  sync();
+  const w = env.window;
+  if (w && typeof w.addEventListener === "function") {
+    w.addEventListener(DOCK_PREFS_EVENT, sync);
+    w.addEventListener("storage", onStorage);
+  }
+  return () => {
+    if (w && typeof w.removeEventListener === "function") {
+      w.removeEventListener(DOCK_PREFS_EVENT, sync);
+      w.removeEventListener("storage", onStorage);
+    }
+  };
+}
+
 // The default output: one AudioContext, made on first use and resumed when
 // suspended. A browser keeps a context suspended until the page has had a
 // user gesture, and forever where there is no audio device; sounds played

@@ -40,6 +40,35 @@
 // that corner; it never pushes anything. On a narrow screen it folds to one
 // handle, which sits in the chosen corner too.
 //
+// A SURFACE MAY GIVE IT A HOME (board #1647). A surface that lends
+// "dock.anchor" (returning an element, or null) makes that element the
+// default position instead of bottom-left: the dock sits over it, as wide as
+// it, and follows it; the root carries data-fourier-dock-corner="anchor" so
+// the surface gives that slot the dock's height. The menu then also offers
+// "default position", which forgets the corner chosen. While the anchor is
+// absent, hidden or off screen (a phone showing another panel), the dock
+// sits bottom-left. Tc's home is under Manage session and Options.
+//
+// ANIMATIONS AND SOUND ARE THE PERSON'S, ON EVERY DOCK (board #1647). Two
+// buttons every surface has: animations on/off, and sound on/muted with its
+// volume as a slider that opens from the button, over the page (nothing
+// reflows). Turning sound on opens it; hovering the button while sound is on
+// opens it; arrow keys on the button move it by 5. Both are kept like the
+// corner -- "dock.animations.load/save" and "dock.sound.load/save" where the
+// surface keeps them for the person, else localStorage -- and only then is
+// the window told, with the event DOCK_PREFS_EVENT, so a follower that
+// re-reads finds the new value. A surface that plays no sound or moves
+// nothing still shows both and still keeps the choice. The sound contract
+// (key, event, shape, default) is formant sounds.js's; the copies here are
+// held equal to it by dock.test.mjs. The root carries
+// data-fourier-animations="on|off" for any stylesheet to key on.
+//
+// LABELS ARE THE PERSON'S TOO (board #1647). The same menu has a "labels"
+// checkbox; off, each button is its icon alone, its name kept as its
+// accessible name and its tooltip. On by default, remembered like the corner
+// ("dock.labels.load" / "dock.labels.save", else localStorage
+// "fourier-dock-labels").
+//
 // WHERE THE CHOICE IS REMEMBERED, written down so it does not just happen:
 //   - Where the surface has a signed-in person and somewhere of theirs to
 //     keep it (Tc: account data), it provides "dock.corner.load" (returns a
@@ -86,6 +115,9 @@ const ICONS = {
     "16.85Q21.7 19.2 18.98 19.2L13.55 19.19M15.88 21.53L13.55 19.19L15.89 16.87M9.67 19.21L5.02 19.2Q2.3 19.2 3.66 " +
     "16.85L6.38 12.15M3.19 13L6.38 12.15L7.22 15.33",
   blocklist: "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M6 6l12 12",
+  animations: "M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-4.5 5-3",
+  sound: "M3 9.5h3.5L11 6v12l-4.5-3.5H3zM15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10",
+  muted: "M3 9.5h3.5L11 6v12l-4.5-3.5H3zM15 9.5l5 5M20 9.5l-5 5",
   zero: "M12 4c3 0 5.5 2.5 5.5 5.5v5c0 3-2.5 5.5-5.5 5.5s-5.5-2.5-5.5-5.5v-5C6.5 6.5 9 4 12 4M15 7.5L9 16.5",
 };
 
@@ -94,16 +126,62 @@ export const BUTTONS = Object.freeze({
   blocklist: Object.freeze({ label: "blocklist", title: "Your blocklist: the tags whose posts you never see", icon: ICONS.blocklist }),
   purge: Object.freeze({ label: "purge", title: "Purge: delete what this site has stored in this browser", icon: ICONS.purge, confirm: true }),
   refresh: Object.freeze({ label: "refresh", title: "Hard refresh: fetch every file of this page from the server again, skipping your browser's cache", icon: ICONS.refresh }),
+  animations: Object.freeze({ label: "animations", title: "Animations: whether this site's moving parts move", icon: ICONS.animations }),
+  sound: Object.freeze({ label: "sound", title: "Sound: on or muted; the volume opens from here (arrow keys move it)", icon: ICONS.sound }),
   zero: Object.freeze({ label: "zero", title: "Zero: nothing of yours is fetched or kept until you turn it off", icon: ICONS.zero }),
 });
 
 /** The most buttons one dock holds (the equal-width row, board #1374). */
-export const MAX_BUTTONS = 5;
+export const MAX_BUTTONS = 6;
 
 /** The corners, in the order the menu offers them; the first is the default. */
 export const CORNERS = Object.freeze(["bottom-left", "bottom-right", "top-left", "top-right"]);
 export const CORNER_KEY = "fourier-dock-corner";
 export function asCorner(v) { return CORNERS.includes(v) ? v : null; }
+
+/** Where the dock goes: the corner the person chose, else the surface's
+ *  home when it has one ("anchor"), else the first corner. */
+export function position(saved, hasAnchor) {
+  return asCorner(saved) || (hasAnchor ? "anchor" : CORNERS[0]);
+}
+
+/** The box the dock takes over an anchor, from the anchor's rect and the
+ *  viewport: its left, top and width, or null when the anchor cannot hold it
+ *  (no size, or wholly off screen), and the dock sits in the first corner. */
+export function anchorBox(rect, vw, vh) {
+  if (!rect || !(rect.width > 0)) return null;
+  if (rect.right <= 0 || rect.left >= vw || rect.bottom <= 0 || rect.top >= vh) return null;
+  return { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width) };
+}
+
+// The sound preference: formant sounds.js's contract, mirrored (the test
+// holds the two equal).
+export const SOUND_PREF_KEY = "fourier-dock-sound";
+export const DOCK_PREFS_EVENT = "fourier-dock-prefs";
+export const DEFAULT_SOUND_PREF = Object.freeze({ on: false, volume: 5 });
+/** A sound preference from an object or its JSON text, or null. */
+export function asSoundPref(v) {
+  let o = v;
+  if (typeof o === "string") { try { o = JSON.parse(o); } catch { return null; } }
+  if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.on !== "boolean") return null;
+  const n = typeof o.volume === "number" ? o.volume : NaN;
+  if (!Number.isFinite(n)) return null;
+  return { on: o.on, volume: Math.min(100, Math.max(0, Math.round(n))) };
+}
+export const ANIMATIONS_KEY = "fourier-dock-animations";
+/** The volume after an arrow key: 5 a step, held to 0..100. */
+export function stepVolume(v, key) {
+  const d = key === "ArrowUp" || key === "ArrowRight" ? 5 : key === "ArrowDown" || key === "ArrowLeft" ? -5 : 0;
+  return Math.min(100, Math.max(0, v + d));
+}
+
+export const LABELS_KEY = "fourier-dock-labels";
+/** Labels on or off as remembered: true, false, or null (no choice, so on). */
+export function asLabels(v) {
+  if (v === true || v === "on") return true;
+  if (v === false || v === "off") return false;
+  return null;
+}
 
 // A run is { needs: [primitive names], optional?: true, run: async (ctx) =>
 // result }. ctx = { env, call(name, ...args), site }. A result is
@@ -118,6 +196,9 @@ const generic = {
   purge: { needs: [], run: async (ctx) => ({ failed: await purgeStorage(ctx.env), reload: true }) },
   refresh: { needs: [], run: async (ctx) => { await hardRefresh(ctx.env); return { failed: [], reload: true } } },
 };
+// A person's preference: the element toggles and keeps it (ctx.pref).
+const pref = { needs: [], run: async (ctx) => { ctx.pref(); return { failed: [] }; } };
+const prefs = { animations: pref, sound: pref };
 // A lent run is handed the pressed button's box, so a panel can open at it.
 const lent = (name) => ({ needs: [name], run: async (ctx) => (await ctx.call(name, ctx.anchor)) || { failed: [] } });
 
@@ -134,13 +215,13 @@ const booruPurge = {
   },
 };
 
-const sample = { buttons: ["purge", "refresh"], run: { purge: generic.purge, refresh: generic.refresh } };
+const sample = { buttons: ["purge", "refresh", "animations", "sound"], run: { purge: generic.purge, refresh: generic.refresh, ...prefs } };
 const booru = {
-  buttons: ["blocklist", "purge", "refresh"],
+  buttons: ["blocklist", "purge", "refresh", "animations", "sound"],
   // Framed inside Technetium, the booru's dock does not draw: one screen,
   // one dock (#1421 3b). How Tc's dock acts for the frame is step (c).
   hideWhenFramed: true,
-  run: { blocklist: lent("booru.blocklist.open"), purge: booruPurge, refresh: generic.refresh },
+  run: { blocklist: lent("booru.blocklist.open"), purge: booruPurge, refresh: generic.refresh, ...prefs },
 };
 
 /** Every surface, by the id it names itself with. Exact match only: there is
@@ -149,7 +230,7 @@ export const SURFACES = Object.freeze({
   // Technetium: its purge keeps the encryption keys and signs out, which only
   // Tc can do; Zero is a held feature, shown only where Tc provides it.
   "tc": {
-    buttons: ["blocklist", "purge", "refresh", "zero"],
+    buttons: ["blocklist", "purge", "refresh", "zero", "animations", "sound"],
     // While Zero is on nothing may touch storage or the network: every press
     // goes to Tc's guard first, which asks to leave Zero and swallows it.
     guard: "tc.guard",
@@ -164,6 +245,7 @@ export const SURFACES = Object.freeze({
       purge: lent("tc.purge"),
       refresh: generic.refresh,
       zero: { ...lent("tc.zero.toggle"), optional: true, state: "tc.zero.on" },
+      ...prefs,
     },
   },
   "booru/modulation": booru,
@@ -284,9 +366,14 @@ const STYLE = `
 :host([corner="top-left"]) { inset: calc(8px + env(safe-area-inset-top, 0px)) auto auto calc(8px + env(safe-area-inset-left, 0px)); }
 :host([corner="top-right"]) { inset: calc(8px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px)) auto auto; }
 :host([hidden]), :host([data-empty]) { display: none; }
+:host([corner="anchor"]) { inset: auto; left: var(--fourier-dock-x, 0px); top: var(--fourier-dock-y, 0px); width: var(--fourier-dock-width, auto); }
+:host([corner="anchor"]) .row { min-width: 0; }
+.label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:host([labels="off"]) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.corners hr { border: none; border-top: 1px solid var(--mod-line); margin: 2px 0; width: 100%; }
 .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--mod-line);
   border-radius: var(--mod-tag-tile-radius); background: var(--mod-surface); overflow: hidden; }
-button { font: inherit; color: inherit; background: none; border: none; padding: 5px 10px; cursor: pointer;
+button { font: inherit; color: inherit; background: none; border: none; padding: 5px 10px; cursor: pointer; min-width: 0;
   display: flex; align-items: center; justify-content: center; gap: 5px; text-transform: lowercase; }
 .row > button + button { border-left: 1px solid var(--mod-line); }
 button:hover, button:focus-visible { color: var(--mod-accent); background: var(--mod-surface-3); outline: none; }
@@ -311,6 +398,15 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 :host([corner$="right"]) .corners { left: auto; right: 0; }
 .corners button { justify-content: flex-start; }
 .corners button[aria-checked="true"] { color: var(--mod-accent); }
+.corners button[role="menuitemcheckbox"]::before { content: "[ ] "; font-family: var(--mod-face-data, monospace); }
+.corners button[role="menuitemcheckbox"][aria-checked="true"]::before { content: "[x] "; }
+.volume { position: absolute; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--mod-line-strong); border-radius: var(--mod-tag-tile-radius);
+  background: var(--mod-surface-2); color: var(--mod-ink); }
+:host([corner^="top"]) .volume { bottom: auto; top: calc(100% + 6px); }
+:host([corner$="right"]) .volume { left: auto; right: 0; }
+.volume input { width: 9em; accent-color: var(--mod-accent); }
+.volume output { font: 500 11px var(--mod-face-data, monospace); min-width: 3.2em; text-align: end; }
 .badge { font: 500 10px var(--mod-face-data, monospace); color: var(--mod-active-fg); min-width: 2.2em; text-align: start; }
 .handle { display: none; }
 @media (max-width: 600px) {
@@ -352,7 +448,9 @@ export function defineDock(registry = customElements) {
     /** Lend the registry what only this surface can do: { name: fn }. */
     provide(map) {
       for (const k of Object.keys(map)) this.primitives.set(k, map[k]);
-      if (map["dock.corner.load"]) this.placeFromMemory();
+      if (map["dock.corner.load"] || map["dock.anchor"]) this.placeFromMemory();
+      if (map["dock.labels.load"]) this.labelsFromMemory();
+      if (map["dock.sound.load"] || map["dock.animations.load"]) this.prefsFromMemory();
       this.render();
     }
     // The person's corner: theirs if the surface keeps it, else this origin's,
@@ -361,21 +459,161 @@ export function defineDock(registry = customElements) {
       let c = null;
       const load = this.primitives.get("dock.corner.load");
       try { c = asCorner(load ? load() : localStorage.getItem(CORNER_KEY)); } catch (e) { console.warn("[fourier-dock] corner not readable", e); }
-      this.place(c || CORNERS[0]);
+      this.chosen = c;
+      this.place(position(c, this.primitives.has("dock.anchor")));
     }
-    place(corner) {
-      this.setAttribute("corner", corner);
-      document.documentElement.setAttribute("data-fourier-dock-corner", corner);
+    // "anchor" is a wish: it holds only while the anchor can hold the dock.
+    place(where) {
+      this.wish = where;
+      this.follow();
+    }
+    follow() {
+      let at = this.wish || CORNERS[0];
+      let box = null;
+      if (at === "anchor") {
+        let a = null;
+        try { a = this.primitives.get("dock.anchor")(); } catch (e) { console.warn("[fourier-dock] anchor not readable", e); }
+        const visible = a && a.isConnected && (!a.checkVisibility || a.checkVisibility());
+        box = visible ? anchorBox(a.getBoundingClientRect(), window.innerWidth, window.innerHeight) : null;
+        if (!box) at = CORNERS[0];
+        this.watchAnchor(visible ? a : null);
+      } else this.watchAnchor(null);
+      if (box) {
+        this.style.setProperty("--fourier-dock-x", box.left + "px");
+        this.style.setProperty("--fourier-dock-y", box.top + "px");
+        this.style.setProperty("--fourier-dock-width", box.width + "px");
+      }
+      if (this.getAttribute("corner") !== at) this.setAttribute("corner", at);
+      if (document.documentElement.getAttribute("data-fourier-dock-corner") !== at) document.documentElement.setAttribute("data-fourier-dock-corner", at);
+    }
+    // While anchored, the dock follows its anchor: any size change of the
+    // anchor or of what holds it, a scroll, the window, and the frames of a
+    // transition or animation anywhere (a panel sliding in moves it without
+    // resizing it), for at most a second after each starts.
+    watchAnchor(a) {
+      if (this.anchorEl === a) return;
+      if (this.anchorRo) this.anchorRo.disconnect();
+      this.anchorEl = a;
+      if (!this.followNow) {
+        this.followNow = () => { if (!this.followFrame) this.followFrame = requestAnimationFrame(() => { this.followFrame = 0; this.follow(); }); };
+        this.followMoving = () => {
+          const until = performance.now() + 1000;
+          const step = () => { this.follow(); if (performance.now() < until && this.anchorEl) requestAnimationFrame(step); };
+          requestAnimationFrame(step);
+        };
+      }
+      const listen = a ? "addEventListener" : "removeEventListener";
+      window[listen]("resize", this.followNow);
+      window[listen]("scroll", this.followNow, true);
+      document[listen]("transitionrun", this.followMoving, true);
+      document[listen]("animationstart", this.followMoving, true);
+      if (!a) return;
+      this.anchorRo = new ResizeObserver(this.followNow);
+      for (let n = a; n && n !== document.documentElement; n = n.parentElement) this.anchorRo.observe(n);
     }
     choose(corner) {
-      this.place(corner);
+      this.chosen = corner;
+      this.place(position(corner, this.primitives.has("dock.anchor")));
       const save = this.primitives.get("dock.corner.save");
       try {
         if (save) save(corner);
-        else localStorage.setItem(CORNER_KEY, corner);
+        else if (corner) localStorage.setItem(CORNER_KEY, corner);
+        else localStorage.removeItem(CORNER_KEY);
       } catch (e) {
         // Said, not hidden: the dock moved, but will not be there next time.
         console.error("[fourier-dock] could not remember the corner", e);
+      }
+      this.publishSize();
+    }
+    labelsFromMemory() {
+      let on = null;
+      const load = this.primitives.get("dock.labels.load");
+      try { on = asLabels(load ? load() : localStorage.getItem(LABELS_KEY)); } catch (e) { console.warn("[fourier-dock] labels not readable", e); }
+      this.setAttribute("labels", on === false ? "off" : "on");
+    }
+    // Sound and animations as kept: the surface's, else this origin's, else
+    // the defaults. A value that is not one is said, then the default stands.
+    prefsFromMemory() {
+      const read = (name, key) => {
+        const load = this.primitives.get(name);
+        try { return load ? load() : localStorage.getItem(key); } catch (e) { console.warn("[fourier-dock] " + name + " not readable", e); return null; }
+      };
+      const s = read("dock.sound.load", SOUND_PREF_KEY);
+      this.sound = asSoundPref(s) || { ...DEFAULT_SOUND_PREF };
+      if (s != null && !asSoundPref(s)) console.warn("[fourier-dock] the kept sound preference is not one; the default stands");
+      this.animations = asLabels(read("dock.animations.load", ANIMATIONS_KEY)) !== false;
+      document.documentElement.setAttribute("data-fourier-animations", this.animations ? "on" : "off");
+    }
+    // Kept first, then the window is told; refused loudly when not a preference.
+    keepPref(kind, value) {
+      if (kind === "sound" && !asSoundPref(value)) throw new Error("not a sound preference: " + JSON.stringify(value) + "; it is { on: boolean, volume: 0..100 }");
+      if (kind === "animations" && typeof value !== "boolean") throw new Error("not an animations choice: " + JSON.stringify(value));
+      const save = this.primitives.get("dock." + kind + ".save");
+      try {
+        if (save) save(kind === "sound" ? { ...value } : value);
+        else localStorage.setItem(kind === "sound" ? SOUND_PREF_KEY : ANIMATIONS_KEY, kind === "sound" ? JSON.stringify(value) : (value ? "on" : "off"));
+      } catch (e) {
+        console.error("[fourier-dock] could not keep the " + kind + " choice", e);
+      }
+      if (kind === "animations") document.documentElement.setAttribute("data-fourier-animations", value ? "on" : "off");
+      window.dispatchEvent(new Event(DOCK_PREFS_EVENT));
+    }
+    togglePref(name, btn) {
+      if (name === "animations") {
+        this.animations = !this.animations;
+        this.keepPref("animations", this.animations);
+      } else {
+        this.sound = { on: !this.sound.on, volume: this.sound.volume };
+        this.keepPref("sound", this.sound);
+        if (!this.sound.on) this.closeVolume();
+      }
+      this.render();
+      if (name === "sound" && this.sound.on) this.openVolume();
+    }
+    closeVolume() {
+      clearTimeout(this.volumeTimer);
+      const v = this.root.querySelector(".volume");
+      if (v) v.remove();
+      if (this.volumeOff) { this.volumeOff(); this.volumeOff = null; }
+    }
+    // Over the page, beside the dock: it moves nothing. Closes on Escape, a
+    // press elsewhere, or the pointer leaving it and the button for a moment.
+    openVolume() {
+      if (this.root.querySelector(".volume")) { clearTimeout(this.volumeTimer); return; }
+      const box = el("div", { class: "volume", role: "group", "aria-label": "volume" });
+      const input = el("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": "volume" });
+      input.value = String(this.sound.volume);
+      const out = el("output", {}, this.sound.volume + "%");
+      input.addEventListener("input", () => { out.textContent = input.value + "%"; });
+      input.addEventListener("change", () => {
+        this.sound = { on: this.sound.on, volume: Number(input.value) };
+        this.keepPref("sound", this.sound);
+      });
+      box.append(el("span", {}, "vol"), input, out);
+      box.addEventListener("pointerenter", () => clearTimeout(this.volumeTimer));
+      box.addEventListener("pointerleave", () => this.closeSoon());
+      const away = (e) => {
+        if (e.type === "keydown" && e.key !== "Escape") return;
+        if (e.type === "pointerdown" && e.composedPath().includes(this)) return;
+        this.closeVolume();
+      };
+      window.addEventListener("pointerdown", away, true);
+      window.addEventListener("keydown", away, true);
+      this.volumeOff = () => { window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", away, true); };
+      this.root.append(box);
+    }
+    closeSoon() {
+      clearTimeout(this.volumeTimer);
+      this.volumeTimer = setTimeout(() => this.closeVolume(), 700);
+    }
+    chooseLabels(on) {
+      this.setAttribute("labels", on ? "on" : "off");
+      const save = this.primitives.get("dock.labels.save");
+      try {
+        if (save) save(on);
+        else localStorage.setItem(LABELS_KEY, on ? "on" : "off");
+      } catch (e) {
+        console.error("[fourier-dock] could not remember the labels choice", e);
       }
       this.publishSize();
     }
@@ -383,12 +621,23 @@ export function defineDock(registry = customElements) {
       const old = this.root.querySelector(".corners");
       if (old) old.remove();
       const m = el("div", { class: "corners", role: "menu", "aria-label": "move the dock" });
-      const here = this.getAttribute("corner") || CORNERS[0];
+      const anchored = this.primitives.has("dock.anchor");
+      const here = this.chosen || (anchored ? null : CORNERS[0]);
       for (const c of CORNERS) {
         const item = el("button", { type: "button", role: "menuitemradio", "aria-checked": String(c === here) }, c.replace("-", " "));
         item.addEventListener("click", () => { m.remove(); this.choose(c); });
         m.append(item);
       }
+      if (anchored) {
+        const home = el("button", { type: "button", role: "menuitemradio", "aria-checked": String(here === null) }, "default position");
+        home.addEventListener("click", () => { m.remove(); this.choose(null); });
+        m.append(home);
+      }
+      m.append(el("hr", { role: "separator" }));
+      const on = this.getAttribute("labels") !== "off";
+      const labels = el("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(on) }, "labels");
+      labels.addEventListener("click", () => { m.remove(); this.chooseLabels(!on); });
+      m.append(labels);
       const close = (e) => {
         if (e.type === "keydown" && e.key !== "Escape") return;
         if (e.type === "pointerdown" && e.composedPath().includes(m)) return;
@@ -405,6 +654,16 @@ export function defineDock(registry = customElements) {
       this.ro = new ResizeObserver(() => this.publishSize());
       this.ro.observe(this);
       this.placeFromMemory();
+      this.labelsFromMemory();
+      this.prefsFromMemory();
+      // Another tab of this origin changed one (or purged it): follow it.
+      this.onStorage = (e) => {
+        if (e.key !== null && e.key !== SOUND_PREF_KEY && e.key !== ANIMATIONS_KEY) return;
+        if (this.primitives.has("dock.sound.load")) return;
+        this.prefsFromMemory();
+        this.render();
+      };
+      window.addEventListener("storage", this.onStorage);
       this.addEventListener("contextmenu", (e) => { e.preventDefault(); this.menu(); });
       this.addEventListener("keydown", (e) => {
         if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); this.menu(); }
@@ -414,6 +673,9 @@ export function defineDock(registry = customElements) {
     }
     disconnectedCallback() {
       this.ro && this.ro.disconnect();
+      this.watchAnchor(null);
+      this.closeVolume();
+      window.removeEventListener("storage", this.onStorage);
       document.documentElement.style.removeProperty("--fourier-dock-w");
       document.documentElement.style.removeProperty("--fourier-dock-h");
       document.documentElement.removeAttribute("data-fourier-dock-corner");
@@ -429,6 +691,9 @@ export function defineDock(registry = customElements) {
     render() {
       const id = this.getAttribute("surface");
       const spec = forSurface(id);
+      // An open volume slider survives a redraw (a surface re-lending its
+      // primitives redraws mid-drag).
+      const volume = this.root.querySelector(".volume");
       this.root.replaceChildren(el("style", {}, STYLE));
       this.removeAttribute("data-empty");
       if (spec instanceof Error) {
@@ -448,8 +713,8 @@ export function defineDock(registry = customElements) {
       const row = el("div", { class: "row", role: "group", "aria-label": "this browser's copy of " + location.hostname });
       for (const b of buttons) {
         const def = BUTTONS[b.name];
-        const btn = el("button", { type: "button", title: def.title, "data-button": b.name });
-        btn.append(glyph(def.icon), el("span", {}, def.label));
+        const btn = el("button", { type: "button", title: def.title, "data-button": b.name, "aria-label": def.label });
+        btn.append(glyph(def.icon), el("span", { class: "label" }, def.label));
         const badge = spec.run[b.name].badge;
         const n = badge && this.primitives.has(badge) ? Number(this.primitives.get(badge)()) : 0;
         // The badge's room is always reserved, so a count arriving or leaving
@@ -462,6 +727,29 @@ export function defineDock(registry = customElements) {
         }
         const state = spec.run[b.name].state
         if (state && this.primitives.has(state) && this.primitives.get(state)()) btn.setAttribute("data-on", "")
+        if (b.name === "animations" || b.name === "sound") {
+          const on = b.name === "sound" ? this.sound.on : this.animations;
+          btn.setAttribute("aria-pressed", String(on));
+          if (on) btn.setAttribute("data-on", "");
+          if (b.name === "sound") {
+            if (!on) btn.firstChild.replaceWith(glyph(ICONS.muted));
+            btn.setAttribute("title", def.title + " -- " + (on ? "on, volume " + this.sound.volume + "%" : "muted"));
+            btn.addEventListener("pointerenter", () => { if (this.sound.on) this.openVolume(); });
+            btn.addEventListener("pointerleave", () => { if (this.root.querySelector(".volume")) this.closeSoon(); });
+            btn.addEventListener("keydown", (e) => {
+              const v = stepVolume(this.sound.volume, e.key);
+              if (v === this.sound.volume && !/^Arrow/.test(e.key)) return;
+              e.preventDefault();
+              if (!this.sound.on || v === this.sound.volume) return;
+              this.sound = { on: true, volume: v };
+              this.keepPref("sound", this.sound);
+              this.openVolume();
+              const input = this.root.querySelector(".volume input");
+              if (input) { input.value = String(v); input.nextSibling.textContent = v + "%"; }
+              btn.setAttribute("title", def.title + " -- on, volume " + v + "%");
+            });
+          }
+        }
         if (b.missing.length) {
           const why = "refused: this surface did not provide " + b.missing.join(", ");
           console.error("[fourier-dock] " + id + " " + b.name + " " + why);
@@ -478,6 +766,7 @@ export function defineDock(registry = customElements) {
         row.append(btn);
       }
       this.root.append(handle, row);
+      if (volume) this.root.append(volume);
       this.publishSize();
     }
     ask(id, spec, name, btn) {
@@ -512,6 +801,7 @@ export function defineDock(registry = customElements) {
         env: window,
         site: location.hostname,
         anchor: btn.getBoundingClientRect(),
+        pref: () => this.togglePref(name, btn),
         call: (n, ...args) => {
           const fn = this.primitives.get(n);
           if (!fn) throw new Error("this surface did not provide " + n);
