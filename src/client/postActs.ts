@@ -19,7 +19,7 @@
 //
 // The state the picture draws from arrives on the per-picture read Tc already
 // makes, tag_sources.json, as an "acts" block built by the booru card's own
-// code (#1342 A1). Its parser lands when the booru posts the exact shape.
+// code (#1342 A1, shape posted in #1541): parseActs below.
 //
 // Pure: the check suite loads it without a DOM (O-tp9).
 // ---------------------------------------------------------------------------
@@ -81,4 +81,36 @@ export function describeActError(act: Act, err: unknown): string {
   if (e?.status === 422) return `${what} was refused by the booru (the post may be locked). Nothing changed.`
   const why = typeof e?.message === 'string' && e.message ? e.message : 'no reason given'
   return `${what} did not go through (${why}). Try again.`
+}
+
+/**
+ * The "acts" block of tag_sources.json, as the booru sent it (#1541):
+ *   { resonating: boolean, vote: "up" | "down" | null, vote_id: int | null,
+ *     fav_count: int | null (only while resonating), score: int | null (only once voted) }
+ * The block is present only for a viewer who may act on the post; absent means
+ * no actions. Foreign input: anything not exactly that shape is no actions
+ * (null), never a guess, and a count the rule says is hidden is dropped even
+ * if the booru sent one.
+ */
+export function parseActs(body: unknown): PostActs | null {
+  if (!body || typeof body !== 'object') return null
+  const a = (body as { acts?: unknown }).acts
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null
+  const r = a as Record<string, unknown>
+  if (typeof r.resonating !== 'boolean') return null
+  const vote = r.vote === 'up' || r.vote === 'down' ? r.vote : r.vote == null ? null : undefined
+  if (vote === undefined) return null
+  const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : null)
+  const voteIdNum = int(r.vote_id)
+  if (r.vote_id != null && (voteIdNum === null || voteIdNum <= 0)) return null
+  const voteId = vote && voteIdNum !== null ? String(voteIdNum) : null
+  return {
+    mayResonate: true,
+    mayVote: true,
+    resonating: r.resonating,
+    favCount: r.resonating ? int(r.fav_count) : null,
+    vote,
+    voteId,
+    score: vote ? int(r.score) : null,
+  }
 }
