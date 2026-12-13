@@ -178,6 +178,13 @@
   bottom: 4px;
   z-index: 6;
 }
+/* A chip waiting for its tags: one pixel, so the on-screen observer has an
+   area to see (MediaTags TagChip), and nothing a reader can see or click. */
+.mtags-chip-slot[data-empty='true'] {
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 .mtags-chip {
   font: inherit;
   font-size: 10px;

@@ -101,6 +101,16 @@ console.log('\n-- the component wires it the way the rule says --')
   check('no layout effect writes a margin to reserve room any more',
     !/style\.marginRight/.test(src) && !/scrollWidth/.test(src))
   check('the control is labelled as the operator named it', /expose tags/.test(src))
+
+  // #1344: a chip whose picture has a post id but no tags yet must still
+  // mount and ask, or a thread card never shows its tags (no chip, no read).
+  check('a pointer-only set is not "empty" for a chip',
+    /const empty = !set \|\| \(set\.tags\.length === 0 && set\.postId === undefined\)/.test(src))
+  const chip = src.slice(src.indexOf('function TagChip'))
+  check('a chip reads live tags when it comes on screen, and counts itself on screen',
+    /useOnScreen<HTMLDivElement>\(\)[\s\S]*?if \(!onScreen \|\| !mediaId\) return\s+refreshBooruTags\(mediaId\)\s+return lineOnScreen\(mediaId\)/.test(chip))
+  check('with no tags yet the chip is an empty observed slot, no badge',
+    /if \(tags\.length === 0\) return <div ref=\{slotRef\} className="mtags-chip-slot" data-empty="true" \/>/.test(chip))
 }
 
 if (failures > 0) {

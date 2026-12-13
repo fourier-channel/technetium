@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- #1344: mounts the REAL MediaTags chip over a 180x90 box, as a thread card
+     does, for a picture whose pointer (post id) is known but whose tags are
+     not yet read. Served by the dev server: /tools/visual/tagchip-react.html
+     Reports whether the chip mounts its observed slot (the thing that asks
+     for the tags). Proves what the React tree emits; nothing against a live
+     booru, which a 127.0.0.1 page never has a session for. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<div id="root"></div>
+<pre id="result"></pre>
+<script type="module" src="./tagchip-react.tsx"></script>
+</body>
+</html>

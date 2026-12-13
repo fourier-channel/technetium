@@ -74,8 +74,14 @@ export function MediaTags({ mxc, roomId, variant = 'bubble', onTagClick }: Media
   // A set with NO TAGS BUT A POST ID is not nothing: it is the pointer, and the
   // bubble is what triggers the live read that fills it. Returning null there
   // would be a deadlock -- no bubble, so no read, so no tags, so no bubble.
-  // Chips stay out of it: a "0" badge on every picture is worse than silence.
-  const empty = !set || (set.tags.length === 0 && (set.postId === undefined || variant === 'chip'))
+  // A chip with a post id but no tags yet mounts too, as an empty slot that
+  // asks for them when on screen and shows no badge until they come: a "0"
+  // badge on every picture is worse than silence. It used to return nothing
+  // here, which was the same deadlock for chips -- no chip, so no read -- and
+  // a thread card whose picture had not been drawn in the chat never showed
+  // its tags at all (Developer 2026-12-12, #1344: "the small count chips on
+  // threads actually don't function").
+  const empty = !set || (set.tags.length === 0 && set.postId === undefined)
   if (empty) {
     if (variant !== 'bubble') return null
     // A set that exists but holds nothing to show is an answer: no tags.
@@ -639,8 +645,18 @@ function TagChip({
   useEffect(() => {
     if (open && mediaId) refreshBooruTags(mediaId)
   }, [open, mediaId])
+  // On screen -> read the live tags, as the bubble's line does: the pointer
+  // (post id) arrives with no tags, and nothing else on a thread card or a
+  // gallery cell would ever ask for them.
+  const { ref: slotRef, onScreen } = useOnScreen<HTMLDivElement>()
+  useEffect(() => {
+    if (!onScreen || !mediaId) return
+    refreshBooruTags(mediaId)
+    return lineOnScreen(mediaId)
+  }, [onScreen, mediaId])
+  if (tags.length === 0) return <div ref={slotRef} className="mtags-chip-slot" data-empty="true" />
   return (
-    <div className="mtags-chip-slot">
+    <div ref={slotRef} className="mtags-chip-slot">
       <button
         ref={chipRef}
         type="button"
