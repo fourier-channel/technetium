@@ -72,8 +72,6 @@ export function useMediaTagPrefs() {
 
   const setEnabled = useCallback((enabled: boolean) => set({ ...prefs, enabled }), [])
 
-  const toggleGlobal = useCallback(() => set({ ...prefs, enabled: !prefs.enabled }), [])
-
   // Pin one image against the global default. Setting a pin that MATCHES the
   // global clears it instead, so overrides don't accumulate as dead entries.
   const setOverride = useCallback((mediaId: string, override: Override | null) => {
@@ -102,7 +100,6 @@ export function useMediaTagPrefs() {
     overrideCount: Object.keys(p.overrides).length,
     visibleFor,
     setEnabled,
-    toggleGlobal,
     setOverride,
     clearOverrides,
   }

@@ -2,6 +2,7 @@ import type { MatrixClient } from 'matrix-js-sdk'
 import { useInterfacePrefs } from '../client/interfaceStore'
 import { useTickerKept } from './tickerKept'
 import { useTagPillBorder } from './tagPillBorder'
+import { useMediaTagPrefs } from './mediaTagSettings'
 import {
   DEFAULT_PREFS,
   SPACING_DEFAULT,
@@ -34,6 +35,7 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
   const [tickerKept, setTickerKept] = useTickerKept(client)
   // Its own account data too (tagPillEcho.ts), for the same reason.
   const [tagBorder, setTagBorder] = useTagPillBorder(client)
+  const tagPrefs = useMediaTagPrefs()
   const bubbles = prefs.mode === 'bubbles'
   const atDefaults = samePrefs(prefs, DEFAULT_PREFS)
   const nav = phoneNav(prefs)
@@ -198,6 +200,22 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
 
       <fieldset className="tc-io-tags">
         <legend className="tc-settings-head">Tags</legend>
+        {/* Was the tag button at the top right of the room header (Developer
+            2026-12-13, #1367: "can move into settings"). The same stored value
+            (mediaTagSettings.ts, this browser), so nobody's choice is lost; a
+            picture's own show/hide pin still overrides it. */}
+        <label className="tc-io-check">
+          <input
+            id="tc-io-tags-shown"
+            type="checkbox"
+            checked={tagPrefs.enabled}
+            onChange={(e) => tagPrefs.setEnabled(e.target.checked)}
+          />
+          <span>
+            Show tags on pictures
+            <span className="tc-settings-note"> -- under every picture, in every room. A picture you showed or hid by hand keeps its own choice.</span>
+          </span>
+        </label>
         <label className="tc-io-check">
           <input
             id="tc-io-tag-border"

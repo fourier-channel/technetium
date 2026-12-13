@@ -38,7 +38,6 @@ import { linkify } from './linkify'
 import { useChatBackground } from './chatBackground'
 import { ChatBackdrop, ChatBackgroundMenu } from './ChatBackground'
 import { MediaTags } from './MediaTags'
-import { useMediaTagPrefs } from './mediaTagSettings'
 import { useMessageActions } from './messageActions'
 import { MessageActionBar } from './MessageActionBar'
 import { MessageVerbsProvider } from './MessageVerbs'
@@ -185,7 +184,6 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
     })
   }, [personRouter, room.roomId])
   const chatBg = useChatBackground()
-  const tagPrefs = useMediaTagPrefs()
   const [bgMenuOpen, setBgMenuOpen] = useState(false)
   const bg = chatBg.get(room.roomId)
   useEffect(() => {
@@ -383,21 +381,8 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
               Threads
             </button>
           )}
-          <button
-            type="button"
-            className="tc-head-pill"
-            data-icon="true"
-            onClick={tagPrefs.toggleGlobal}
-            title={
-              tagPrefs.enabled
-                ? 'Image tags on — click to hide everywhere' // ascii-ok: display glyph or label
-                : 'Image tags off — click to show everywhere' // ascii-ok: display glyph or label
-            }
-            aria-label="Toggle image tags"
-            aria-pressed={tagPrefs.enabled}
-          >
-            {'\u{1F3F7}'}
-          </button>
+          {/* The show/hide-tags toggle lives in Settings -> Interface Options ->
+              Tags now (Developer 2026-12-13, #1367), the same stored value. */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"

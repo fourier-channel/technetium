@@ -867,8 +867,9 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
             disabled={sending}
             title="Emoji"
             aria-label="Insert emoji"
+            className="tc-composer-emoji"
             style={{
-              padding: '8px 12px',
+              padding: 0,
               borderRadius: 8,
               border: '1px solid var(--cpd-color-border-interactive-secondary, #444)',
               cursor: sending ? 'default' : 'pointer',

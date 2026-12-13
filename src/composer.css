@@ -105,7 +105,11 @@
   cursor: default;
 }
 
-.tc-composer-attach {
+/* Every control in the row is one height (Developer 2026-12-13, #1367: "resize
+   the elements in the chatbox panel to be the same height"). The emoji button
+   was padding-sized, about 38px against everyone else's 32. */
+.tc-composer-attach,
+.tc-composer-emoji {
   height: var(--tc-composer-h);
   width: var(--tc-composer-h);
 }

@@ -69,9 +69,13 @@ const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
 const threadPanel2 = read('ThreadPanel.tsx')
 check('the room and thread bars wear the title bar class',
   /className="tc-panel-head tc-titlebar"/.test(timeline) && /className="tc-panel-head tc-titlebar"/.test(threadPanel2))
-check('the title bar is a declared height, half or less of the 51px it measured',
+// 28px since #1367 ("slightly taller"); the cap keeps it well under the 51px
+// L9 cut it down from.
+check('the title bar is a declared height, 28px, well under the 51px it measured',
   /\.tc-titlebar \{[^}]*height: var\(--tc-titlebar-h\);/.test(css) &&
-  Number(/--tc-titlebar-h: (\d+)px/.exec(css)?.[1] ?? 99) <= 26)
+  Number(/--tc-titlebar-h: (\d+)px/.exec(css)?.[1] ?? 99) === 28)
+check('the title bar is in the room list face and size',
+  /\.tc-titlebar \{[^}]*font-family: var\(--tc-ui-font\);[^}]*font-size: 13px;/.test(css))
 check('every button in the room header is a header pill',
   (() => {
     const head = /<header\b[^>]*\bclassName="tc-panel-head tc-titlebar"[^>]*>([\s\S]*?)<\/header>/.exec(timeline)?.[1] ?? ''

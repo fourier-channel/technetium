@@ -4459,8 +4459,12 @@ code {
    browser's own button -- grey, bevelled, a different size in every engine --
    was the Windows 3.1.
    --------------------------------------------------------------------------- */
+/* 28px, up from 24 (Developer 2026-12-13, #1367: "the room header (with
+   topic) needs to be slightly taller"); still well under the 51px it measured
+   before L9. In the room list's face and size (NavTree's nav: --tc-ui-font,
+   13px). It was the app shell's generic sans-serif at 12.5px. */
 :root {
-  --tc-titlebar-h: 24px;
+  --tc-titlebar-h: 28px;
 }
 .tc-titlebar {
   box-sizing: border-box;
@@ -4470,7 +4474,8 @@ code {
   min-width: 0;
   height: var(--tc-titlebar-h);
   padding: 0 8px 0 12px;
-  font-size: 12.5px;
+  font-family: var(--tc-ui-font);
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
 }
