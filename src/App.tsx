@@ -31,7 +31,7 @@ import { phoneNav } from './client/interfacePrefs'
 import { ThreadPanel } from './ui/ThreadPanel'
 import { PersonRouterContext, createPersonRouter } from './ui/personRouter'
 import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
-import { SiteReset } from './ui/SiteReset'
+import { SiteReset, ZeroSlot } from './ui/SiteReset'
 import { ManageSession } from './ui/ManageSession'
 import { DeviceElsewhere } from './ui/DeviceElsewhere'
 import { ProfilePanel } from './ui/ProfilePanel'
@@ -419,6 +419,9 @@ function App() {
     )}
     <div className="tc-screen" style={{ display: 'flex', flexDirection: 'column', fontFamily: 'var(--tc-ui-font)' }}>
       <BetaBanner />
+      {/* The dock (formant): blocklist, purge, refresh, fixed in the person's
+          corner, outside every panel so a phone showing one still has it. */}
+      <SiteReset client={client} roomId={selectedRoomId} />
       <div
         style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}
         // The columns the dock reserves room in (ui/dockReserve.ts).
@@ -477,10 +480,9 @@ function App() {
                 Options
               </button>
             </div>
-            {/* The dock (formant): blocklist, purge, refresh, in the person's
-                corner of the screen; Zero stays here while it is held. */}
+            {/* Zero's 0 stays here while Zero is held; the dock is the shell's. */}
             <div className="tc-me-reset">
-              <SiteReset client={client} roomId={selectedRoomId} />
+              <ZeroSlot />
             </div>
           </div>
         }

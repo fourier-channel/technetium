@@ -200,7 +200,7 @@ console.log('8. wiring')
 {
   const src = (p: string) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8')
   const reset = src('ui/SiteReset.tsx'), button = src('ui/ZeroButton.tsx'), player = src('ui/ClipPlayer.tsx'), ctx = src('client/ClientContext.tsx')
-  check('the Zero button sits immediately right of the dock', /<fourier-dock ref=\{dock\} surface="tc" \/>\s*\{ZERO_OFFERED && <ZeroButton \/>\}/.test(reset))
+  check('the Zero button sits in the name card\'s row, apart from the dock', /<div className="tc-me-reset">\s*<ZeroSlot \/>/.test(src('App.tsx')) && /export function ZeroSlot\(\)/.test(reset))
   // Every dock press goes through Tc's guard first (formant dock.js: a
   // surface's guard runs before any button and returning true stops it).
   check('every dock button asks how to leave while Zero is on',

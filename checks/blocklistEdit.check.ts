@@ -221,10 +221,8 @@ console.log('\n-- the control: a button on the dock, locks honoured --')
   // SiteReset lends it the panel and the count, only with a session.
   const app = readFileSync('src/App.tsx', 'utf8')
   const reset = readFileSync('src/ui/SiteReset.tsx', 'utf8')
-  const row = app.slice(app.indexOf('<div className="tc-me-reset">'))
-  check('the signed-in header hosts the dock with the session and room',
-    app.includes('<div className="tc-me-reset">') && /^<div className="tc-me-reset">\s*<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(row), row.slice(0, 200))
-  check('in the signed-in header', app.indexOf('<div className="tc-me">') < app.indexOf('<div className="tc-me-reset">'))
+  check('the signed-in shell hosts the dock with the session and room',
+    /<BetaBanner \/>[\s\S]{0,400}<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(app))
   check('no second blocklist button outside the dock', !/<BlocklistControl\b/.test(app) && !/export function BlocklistControl\b/.test(readFileSync('src/ui/BlocklistControl.tsx', 'utf8')))
   const lends = (src: string) => /'tc\.blocklist\.open':[\s\S]*?setAt\(/.test(src) && /'tc\.blocklist\.count': \(\) => hidden/.test(src)
     && /\{at && client && \(\s*<BlocklistPanel /.test(src)

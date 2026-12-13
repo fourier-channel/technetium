@@ -39,7 +39,8 @@ const ZERO_OFFERED = zeroEnabled()
 //
 // MOUNTED ON EVERY SCREEN, signed in or out (PIP2 claims sweep, 2026-10-04):
 // the shell, the landing and the error screen each render this component, one
-// at a time, so the dock is always there and never twice.
+// at a time, so the dock is always there and never twice. In the shell it
+// sits outside every panel, so a phone showing one panel still has it.
 // ---------------------------------------------------------------------------
 
 export function SiteReset({ client = null, roomId = null }: { client?: MatrixClient | null; roomId?: string | null }) {
@@ -129,10 +130,15 @@ export function SiteReset({ client = null, roomId = null }: { client?: MatrixCli
   return (
     <>
       <fourier-dock ref={dock} surface="tc" />
-      {ZERO_OFFERED && <ZeroButton />}
       {at && client && (
         <BlocklistPanel anchor={at} blocks={blocks} hidden={hidden} trigger={dock} onClose={() => setAt(null)} />
       )}
     </>
   )
+}
+
+/** Zero's 0, where Zero is offered: in the name card's row (App.tsx), apart
+ *  from the dock while Zero is held. */
+export function ZeroSlot() {
+  return <>{ZERO_OFFERED && <ZeroButton />}</>
 }

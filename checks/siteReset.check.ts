@@ -45,8 +45,11 @@ console.log('== mounted signed in AND signed out')
     landing.indexOf('<SiteReset />') > 0 && landing.indexOf('<SiteReset />') < landing.indexOf('<SignOutStatus />'))
   const errorBranch = app.slice(app.indexOf("if (status === 'error') {"), app.indexOf("if (status === 'starting'"))
   check('the error screen, where a purge that could not finish reports, mounts it too', /<SiteReset \/>/.test(errorBranch), errorBranch.slice(0, 200))
-  const shell = app.slice(app.indexOf('<div className="tc-me">'))
-  check('and the signed-in header still does, lending it the session', /<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(shell.slice(0, 4000)))
+  // The shell mounts it beside the beta strip, outside every panel: on a phone
+  // only one panel is up, and the dock must be there whichever it is.
+  const shell = app.slice(app.indexOf('<div className="tc-screen"'), app.indexOf('<Sidebar'))
+  check('and the signed-in shell does, outside every panel, lending it the session', /<BetaBanner \/>[\s\S]*<SiteReset client=\{client\} roomId=\{selectedRoomId\} \/>/.test(shell), shell.slice(0, 300))
+  check('and not inside the name card any more', !/<div className="tc-me-reset">\s*<SiteReset/.test(app))
 }
 
 console.log('== nothing in it needs a session')
