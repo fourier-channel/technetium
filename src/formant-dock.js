@@ -1,13 +1,8 @@
 // formant: the dock. Canon, hydrated -- do not edit a delivered copy.
 //
-// ONE CONTAINER, IN ONE PLACE, ON EVERY SURFACE. The Developer, 2026-12-13
-// (board #1382): "just have the panel be a 'thing that can contain other
-// things that attaches to the same place on every page and sizes to its
-// content'--get that wired into every surface, and then we specify our
-// buttons (And thus our actual code execution) from a central location. each
-// surface then asks which button it can/should have ... make the surface
-// identify itself in the request, which triggers the individualized
-// surface-spec."
+// ONE CONTAINER, IN ONE PLACE, ON EVERY SURFACE (board #1382). It attaches
+// to the same place on every page and sizes to its content; each surface
+// names itself, and a central registry decides its buttons and what they run.
 //
 // So this file is two things, kept in ONE file so every surface receives them
 // together and no consumer's renaming can break an import between them:
@@ -37,8 +32,7 @@
 // THE PAGE WORKS WITHOUT IT. If this module never loads, <fourier-dock> is an
 // inert unknown tag; consumers hide it with fourier-dock:not(:defined).
 //
-// PLACEMENT IS THE PERSON'S. The Developer, 2026-12-13 (board #1436): "How
-// about we let the user right click the dock and select its location?" A
+// PLACEMENT IS THE PERSON'S (board #1436). The person places the dock: a
 // right click (or the menu key, or Shift+F10) on the dock opens its own menu
 // of the four corners; bottom-left until they choose. The dock publishes its
 // size as --fourier-dock-w / --fourier-dock-h and its corner as
@@ -69,8 +63,8 @@
 // THE REGISTRY
 // ---------------------------------------------------------------------------
 
-/** The operator's question before a purge, verbatim (memory
- *  purge-refresh-on-every-surface); the same sentence on every surface. */
+/** The question asked before every purge (memory
+ *  purge-refresh-on-every-surface): the same sentence on every surface. */
 export const QUESTION = "Are you sure you want to do this? While we're confident that our services are configured to work " +
   "properly regardless of the age of your access token, that token itself is unique, and you are performing " +
   "an irreversible action.";
@@ -502,6 +496,11 @@ export function defineDock(registry = customElements) {
       row.append(go, cancel);
       panel.append(el("p", {}, QUESTION), what, row);
       cancel.addEventListener("click", () => { panel.remove(); btn.focus(); });
+      // Escape is cancel, for the keyboard (board #1498).
+      panel.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault(); e.stopPropagation(); panel.remove(); btn.focus();
+      });
       go.addEventListener("click", () => { panel.remove(); this.run(id, spec, name, btn); });
       this.root.append(panel);
       cancel.focus();
