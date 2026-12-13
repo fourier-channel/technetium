@@ -38,6 +38,8 @@ export function DmDock() {
   return (
     <div
       className="tc-dmdock"
+      // A person dropped here starts or opens a DM (ui/personDrag.ts).
+      data-dm-drop=""
       data-shown={shown ? 'true' : 'false'}
       // The same expression the dock's pull tab rides (tabRide.ts), so the tab
       // and the edge it rides cannot disagree.

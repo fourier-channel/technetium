@@ -1,4 +1,5 @@
-import type { KeyboardEvent, MouseEvent } from 'react'
+import type { DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
+import { startPersonDrag } from './personDrag'
 
 // ---------------------------------------------------------------------------
 // What a click on a PERSON does, everywhere a person is drawn (launch-polish
@@ -28,6 +29,8 @@ export interface PersonProps {
   onClick?: (e: MouseEvent<HTMLElement>) => void
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
   onContextMenu?: (e: MouseEvent<HTMLElement>) => void
+  onPointerDown?: (e: PointerEvent<HTMLElement>) => void
+  onDragStart?: (e: DragEvent<HTMLElement>) => void
 }
 
 // Where a menu or card opens: at the pointer, or -- when the event came from
@@ -68,5 +71,10 @@ export function personGestures(
           look(userId, ...anchor(e))
         }
       : undefined,
+    // Every person can also be picked up and dropped on the DM panel (board
+    // #1373 item 4; ui/personDrag.ts). The browser's own image drag would
+    // take the pointer away from it, so it is refused on a person.
+    onPointerDown: (e) => startPersonDrag(userId, e),
+    onDragStart: (e) => e.preventDefault(),
   }
 }

@@ -40,6 +40,8 @@ export interface InterfacePrefs {
   dmExpand: boolean
   dmAnimate: boolean
   dmLight: boolean
+  /** Ask before a person dropped on the DM panel becomes a new DM (client/dragToDm.ts). */
+  dmDropConfirm: boolean
 }
 
 export const SPACING_MIN = 0
@@ -86,12 +88,13 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   dmExpand: true,
   dmAnimate: false,
   dmLight: false,
+  dmDropConfirm: true,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
 
 /** The on/off choices, read, written and compared the same way. */
-const BOOLEAN_KEYS = ['swipe', 'panelTabs', 'dmExpand', 'dmAnimate', 'dmLight'] as const
+const BOOLEAN_KEYS = ['swipe', 'panelTabs', 'dmExpand', 'dmAnimate', 'dmLight', 'dmDropConfirm'] as const
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

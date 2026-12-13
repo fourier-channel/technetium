@@ -94,6 +94,7 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
     {rooms.length > 0 && (
       <div
         data-prov="dm-strip"
+        data-dm-drop=""
         style={{
           margin: '2px 4px 6px',
           // The whole section is ONE container that grows downwards, on the

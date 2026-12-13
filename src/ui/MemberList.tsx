@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { startDm } from '../client/dm'
@@ -6,6 +6,10 @@ import { recordDmNotice } from '../client/dmNotice'
 import { describeInviteError } from '../client/userDirectory'
 import { UserPicker } from './UserPicker'
 import { findExistingDm } from '../client/dm'
+import { dropAction } from '../client/dragToDm'
+import { useInterfacePrefs } from '../client/interfaceStore'
+import { setDropHost } from './personDrag'
+import { DmDropPrompt, PersonDragGhost, type DropPhase } from './DmDropPrompt'
 import { PersonCard } from './PersonCard'
 import { personGestures, type PersonOpener } from './personGesture'
 import { usePersonOpeners } from './personRouter'
@@ -72,6 +76,46 @@ export function MemberList({
 
   const { client } = useClient()
   const members = useMembers(client)
+  // Drag a person onto the DM panel (board #1373 item 4, client/dragToDm.ts).
+  // This panel is the drop host: it holds the DM section and the way to
+  // start a conversation, and the person's choice to be asked first.
+  const { prefs: io } = useInterfacePrefs(client)
+  const [dropAsk, setDropAsk] = useState<{ userId: string; x: number; y: number; phase: DropPhase } | null>(null)
+  const createDropDm = (userId: string, x: number, y: number) => {
+    if (!client) return
+    setDropAsk({ userId, x, y, phase: { kind: 'busy' } })
+    void (async () => {
+      try {
+        const result = await startDm(client, userId)
+        recordDmNotice(result.roomId, result.encryption)
+        setDropAsk(null)
+        onOpenRoom?.(result.roomId)
+      } catch (err) {
+        // The server's own reason, left up until dismissed (G-tc05).
+        console.error('[dm] drop could not start a conversation', err)
+        setDropAsk({ userId, x, y, phase: { kind: 'error', message: describeInviteError(err) } })
+      }
+    })()
+  }
+  const onDrop = useRef<(userId: string, x: number, y: number) => void>(() => {})
+  useEffect(() => {
+    onDrop.current = (userId, x, y) => {
+      if (!client) return
+      const act = dropAction({
+        userId,
+        me: client.getUserId(),
+        existingRoomId: findExistingDm(client, userId),
+        confirm: io.dmDropConfirm,
+      })
+      if (act.kind === 'open') onOpenRoom?.(act.roomId)
+      else if (act.kind === 'ask') setDropAsk({ userId, x, y, phase: { kind: 'ask' } })
+      else if (act.kind === 'create') createDropDm(userId, x, y)
+    }
+  })
+  useEffect(() => {
+    if (!client || !onOpenRoom) return
+    return setDropHost({ me: client.getUserId(), drop: (u, x, y) => onDrop.current(u, x, y) })
+  }, [client, onOpenRoom])
   // U9. The panel's own display switch, and the low-animation state that
   // overrides it. Both are read here and handed down, so a row never has to
   // ask twice and the two cannot disagree between rows.
@@ -279,6 +323,8 @@ export function MemberList({
         <button
           type="button"
           className="tc-head-pill tc-dm-start"
+          // Also a drop zone: with no conversation yet there is no section to drop on.
+          data-dm-drop=""
           onClick={() => setPicker('dm')}
           title="Start a direct message"
         >
@@ -379,6 +425,23 @@ export function MemberList({
           onClose={() => setPicker(null)}
         />
       )}
+
+      <PersonDragGhost client={client} />
+      {dropAsk && client && (() => {
+        const u = client.getUser(dropAsk.userId)
+        return (
+          <DmDropPrompt
+            userId={dropAsk.userId}
+            name={u?.displayName || dropAsk.userId}
+            avatarMxc={u?.avatarUrl ?? null}
+            x={dropAsk.x}
+            y={dropAsk.y}
+            phase={dropAsk.phase}
+            onYes={() => createDropDm(dropAsk.userId, dropAsk.x, dropAsk.y)}
+            onNo={() => setDropAsk(null)}
+          />
+        )
+      })()}
 
       {notice && (
         <div

@@ -182,6 +182,25 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
         </label>
       </fieldset>
 
+      <fieldset className="tc-io-dmdrop">
+        <legend className="tc-settings-head">Direct messages</legend>
+        <label className="tc-io-check">
+          <input
+            id="tc-io-dmdrop"
+            type="checkbox"
+            checked={prefs.dmDropConfirm}
+            onChange={(e) => {
+              const dmDropConfirm = e.target.checked
+              update((p) => ({ ...p, dmDropConfirm }))
+            }}
+          />
+          <span>
+            Ask before a dropped person becomes a DM
+            <span className="tc-settings-note"> -- drag anyone's picture onto your direct messages to talk to them. A conversation you already have just opens.</span>
+          </span>
+        </label>
+      </fieldset>
+
       <fieldset className="tc-io-ticker">
         <legend className="tc-settings-head">Ticker</legend>
         <label className="tc-io-check">

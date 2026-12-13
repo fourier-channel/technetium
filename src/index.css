@@ -5941,6 +5941,51 @@ select.tc-input { padding-right: 4px; }
   .tc-dm-head[data-beat] .tc-dm-lamp::after { animation: none; }
 }
 
+/* Drag a person onto the DM panel (board 1373 item 4; client/dragToDm.ts,
+   ui/personDrag.ts, ui/DmDropPrompt.tsx). While a person is carried, every
+   drop zone is outlined and the one under the pointer is lit; the carried
+   person rides under the pointer and never catches it. */
+html[data-person-drag], html[data-person-drag] * { cursor: grabbing !important; }
+html[data-person-drag] [data-dm-drop] { outline: 1px dashed var(--mod-line-strong); outline-offset: -1px; }
+html[data-person-drag] [data-dm-drop][data-drop-hot] { outline: 2px solid var(--mod-accent); }
+.tc-persondrag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1100;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 3px;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: var(--tc-pill-radius);
+  background: var(--mod-surface-2);
+  color: var(--mod-ink);
+  font: 500 12px var(--tc-ui-font);
+  opacity: 0.92;
+}
+.tc-persondrag[data-over] { border-color: var(--mod-accent); }
+.tc-dmdrop {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  gap: 8px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: var(--tc-pill-radius);
+  background: var(--mod-surface-2);
+  color: var(--mod-ink);
+  font: 13px var(--tc-ui-font);
+}
+.tc-dmdrop:focus { outline: none; }
+.tc-dmdrop-q { display: flex; align-items: center; gap: 6px; text-transform: lowercase; min-width: 0; }
+.tc-dmdrop-name { font-weight: 600; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-dmdrop-error { margin: 0; font-size: 12px; color: var(--mod-ink-dim); }
+.tc-dmdrop-actions { display: flex; gap: 6px; }
+.tc-dmdrop-actions button { flex: 1; text-transform: lowercase; }
+
 /* Zero mode (client/zero.ts; TC_ZERO.md). The button: raised and unlit when
    off, pressed in and lit when on. On, it carries a thick, bright glow
    (Developer 2026-12-13, board #1374: "a much thicker/brighter glow when
