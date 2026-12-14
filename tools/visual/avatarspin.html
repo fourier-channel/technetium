@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><!--#head-->
+<style>
+  /* Harness only. A row of avatars, each frozen mid-play by avatarspin.mjs. */
+  .row { display: flex; gap: 28px; padding: 24px; align-items: center; }
+</style>
+</head><body>
+<!-- The markup AvatarDisc emits (src/ui/AvatarDisc.tsx): box > body (edge) >
+     face (mask) > pic (the only layer a play moves). The picture is a
+     two-tone square so a turn is visible inside a still mask. -->
+<div class="h-label">keyhole, triangle and circle: spin, flip and black hole, frozen mid-run</div>
+<div class="row" id="row"></div>
+<script>
+  const masks = {
+    keyhole: 'polygon(34% 48%, 27% 38%, 26% 26%, 32% 15%, 42% 7%, 54% 6%, 65% 12%, 73% 22%, 74% 34%, 66% 48%, 62% 62%, 70% 99%, 30% 99%, 38% 62%)',
+    triangle: 'polygon(50% 3%, 97% 93%, 3% 93%)',
+    circle: 'circle(50% at 50% 50%)',
+  }
+  const pic = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="%23e0a030"/><rect width="32" height="64" fill="%233070d0"/><rect y="0" width="64" height="10" fill="%23d03050"/></svg>').replace(/%2523/g, '%23')
+  const row = document.getElementById('row')
+  for (const anim of ['spin', 'flip', 'blackhole']) {
+    for (const [mask, clip] of Object.entries(masks)) {
+      const box = document.createElement('span')
+      box.className = 'tc-av'; box.dataset.animPlay = anim; box.dataset.case = `${mask}/${anim}`
+      box.style.width = box.style.height = '64px'
+      if (anim === 'blackhole') box.innerHTML = '<span class="tc-av-hole" aria-hidden="true"></span>'
+      box.insertAdjacentHTML('beforeend', `<span class="tc-av-body" data-ring="line" data-ring-color="gold"><span class="tc-av-face" style="width:64px;height:64px;background:#405060;clip-path:${clip}"><span class="tc-av-pic"><img src="${pic}" alt="" style="width:100%;height:100%;display:block"></span></span></span>`)
+      row.append(box)
+    }
+  }
+</script>
+</body></html>

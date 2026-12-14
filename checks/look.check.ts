@@ -120,7 +120,7 @@ console.log('== the stylesheet and the timers agree (D-tc01)')
 {
   const css = read('src/index.css')
   for (const [anim, ms] of Object.entries(ANIM_MS)) {
-    const rule = new RegExp(`\\.tc-av\\[data-anim-play='${anim}'\\] > \\.tc-av-body \\{ animation: \\w+ (\\d+)ms [^;]* 1; \\}`).exec(css)
+    const rule = new RegExp(`\\.tc-av\\[data-anim-play='${anim}'\\] \\.tc-av-pic \\{ animation: \\w+ (\\d+)ms [^;]* 1; \\}`).exec(css)
     check(`${anim}: the CSS run is ${ms}ms and plays once`, rule !== null && Number(rule[1]) === ms, rule?.[0])
   }
   check('the black hole\'s well lasts as long as the swallow', /\.tc-av-hole \{[^}]*animation: tcAvWell (\d+)ms/.exec(css)?.[1] === String(ANIM_MS.blackhole))
@@ -142,10 +142,17 @@ console.log('== the stylesheet and the timers agree (D-tc01)')
   const plays = [...css.matchAll(/^([^{}@\n]*\[data-anim-play[^{}\n]*)\{[^}]*animation:\s*tcAv/gm)].map((m) => ({ sel: m[1].trim(), at: m.index! }))
   const rm = /@media \(prefers-reduced-motion: reduce\) \{\s*([^{}]+?)\{\s*animation: none;\s*\}\s*\.tc-av-hole \{ display: none; \}/.exec(css)
   check('the look has play rules to override', plays.length === LOOK_ANIMS.length - 1, plays.map((p) => p.sel))
+  // The mask never moves, only the picture behind it (TC_PANELS 1, #1896):
+  // every play rule lands on the picture layer and none on the face or body,
+  // which carry the mask and the edge.
+  check('every play rule moves the picture, never the mask or its edge',
+    plays.length > 0 && plays.every((p) => /\.tc-av-pic$/.test(p.sel) && !/tc-av-(face|body)/.test(p.sel)), plays.map((p) => p.sel))
+  check('nothing else animates the face or the body',
+    ![...css.matchAll(/^([^{}@\n]*)\{[^}]*animation:/gm)].some((m) => /\.tc-av-(face|body)\b/.test(m[1])))
   check('reduced motion out-weighs every play rule, and comes after them',
     rm !== null && plays.every((p) => beats(weight(rm[1].trim()), weight(p.sel)) && rm.index > p.at),
     { override: rm?.[1].trim(), weight: rm && weight(rm[1].trim()), plays: plays.map((p) => [p.sel, weight(p.sel)]) })
-  check('the weight sum is right on a known case', JSON.stringify(weight(".tc-av[data-anim-play='spin'] > .tc-av-body")) === '[0,3,0]' && JSON.stringify(weight('.tc-av > .tc-av-body')) === '[0,2,0]')
+  check('the weight sum is right on a known case', JSON.stringify(weight(".tc-av[data-anim-play='spin'] .tc-av-pic")) === '[0,3,0]' && JSON.stringify(weight('.tc-av > .tc-av-body')) === '[0,2,0]')
   for (const c of LOOK_COLORS) {
     check(`colour ${c.id}: a palette name bound to a formant token, used by names and edges`,
       new RegExp(`--tc-look-${c.id}: var\\(--mod-[\\w-]+\\);`).test(css) &&
@@ -176,6 +183,8 @@ console.log('== the avatar: mask on the face, edge one level up (the clip-path g
   const body = disc.indexOf('className="tc-av-body"')
   const face = disc.indexOf('className="tc-av-face"')
   check('the face sits inside the body, and carries the clip-path', body > 0 && face > body && /className="tc-av-face"[\s\S]*clipPath: clipPathFor\(look\.mask\)/.test(disc))
+  const pic = disc.indexOf('className="tc-av-pic"')
+  check('the picture sits inside the face and holds the image and the initials', pic > face && /className="tc-av-pic">\s*\{avatarMxc \? \(\s*<AuthedImage/.test(disc))
   check('the edge is on the body, never on the clipped face', /className="tc-av-body"\s*\n\s*data-ring=/.test(disc) && !/tc-av-face[^\n]*data-ring/.test(disc))
   check('the edge rules are filters on the body', /\.tc-av-body\[data-ring='line'\] \{\s*filter: drop-shadow/.test(read('src/index.css')))
   check('an unsaved look can be drawn in place of the stored one (the preview)', /const look = draft \?\? stored/.test(disc))

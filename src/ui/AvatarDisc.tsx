@@ -11,12 +11,14 @@ import { useLook } from './lookContext'
 // because an approach animation wants the PERSON, not the whole name plate --
 // a pill sliding across the timeline reads as a UI element having come loose.
 //
-// THREE LAYERS, and the split is load-bearing. The face carries the mask as a
+// FOUR LAYERS, and the split is load-bearing. The face carries the mask as a
 // clip-path; the body around it carries the edge as a filter; the outer box
-// holds the size and is what an animation moves. A filter on the same element
-// as a clip-path is clipped away with the rest of the outside (clip-path
-// applies after filter), so an edge drawn there would render as nothing, with
-// no error. One level up, the drop-shadows follow the mask's outline.
+// holds the size. A filter on the same element as a clip-path is clipped away
+// with the rest of the outside (clip-path applies after filter), so an edge
+// drawn there would render as nothing, with no error. One level up, the
+// drop-shadows follow the mask's outline. Inside the face, the picture is the
+// only layer an animation moves: the mask and its edge never turn
+// (TC_PANELS 1, board #1896).
 //
 // Avatars load via the homeserver authenticated-media path, never the content
 // gateway, which 403s them (D-bf01).
@@ -66,18 +68,20 @@ export function AvatarDisc({
             background: colorFor(userId),
           }}
         >
-          {avatarMxc ? (
-            <AuthedImage
-              mxc={avatarMxc}
-              width={180}
-              fill
-              transparentLoading
-              alt=""
-              fallback={initialsFor(name)}
-            />
-          ) : (
-            initialsFor(name)
-          )}
+          <span className="tc-av-pic">
+            {avatarMxc ? (
+              <AuthedImage
+                mxc={avatarMxc}
+                width={180}
+                fill
+                transparentLoading
+                alt=""
+                fallback={initialsFor(name)}
+              />
+            ) : (
+              initialsFor(name)
+            )}
+          </span>
         </span>
       </span>
     </span>
