@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-13T22:29:01Z",
-  "hydrated_hash": "sha256c:ae8a65527396a75e6c10d9fc58f154ffd7fa42f01311e6d2b43a52d88c60e1f8",
+  "hydrated_at": "2026-12-14T02:16:26Z",
+  "hydrated_hash": "sha256c:35738370eabb49f0ce8bfa807efb20060d386d9bc6537a7f982142578f3e76fd",
   "pinned": null,
   "source": "coherence://brain/WORKING-RULES.md"
 }
