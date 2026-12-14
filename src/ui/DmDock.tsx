@@ -10,6 +10,7 @@ import { dividerTone } from './dividerTone'
 import { useSpace } from './spaceContext'
 import { PanelChrome } from './PanelChrome'
 import { dockShareCss } from './tabRide'
+import { dockDrawnSide, dockSideShare } from './space'
 
 // The DM window. Across the top of the main column, its own space, and by
 // default the WINNER: it is locked and pinned in the preset so other panels
@@ -21,11 +22,15 @@ import { dockShareCss } from './tabRide'
 // messages to a new user stay in view whatever that user clicks next.
 export function DmDock() {
   const { client } = useClient()
-  const { space, dockRoom, editMode } = useSpace()
+  const { space, dockRoom, editMode, dmMount } = useSpace()
   const panel = space.leaves.dock
   const shown = panel.open && !!dockRoom
-  // Height as a share of the main column's height; the column measures itself.
-  const share = shown ? (panel.y1 - panel.y0) / Math.max(1e-6, space.leaves.main.y1 - panel.y0) : 0
+  // Beside the chat or across its top (TC_PANELS 3): one decision, shared
+  // with the row it sits in and its tab (space.ts dockDrawnSide).
+  const side = dockDrawnSide(space, dmMount)
+  // Height as a share of the main column's height, or side by side its width
+  // as a share of what <main> spans; <main> measures itself.
+  const share = !shown ? 0 : side ? dockSideShare(space) : (panel.y1 - panel.y0) / Math.max(1e-6, space.leaves.main.y1 - panel.y0)
 
   const title = useMemo(() => {
     if (!dockRoom || !client) return ''
@@ -41,9 +46,10 @@ export function DmDock() {
       // A person dropped here starts or opens a DM (ui/personDrag.ts).
       data-dm-drop=""
       data-shown={shown ? 'true' : 'false'}
+      data-mount={side ? 'side' : 'top'}
       // The same expression the dock's pull tab rides (tabRide.ts), so the tab
       // and the edge it rides cannot disagree.
-      style={{ height: shown ? dockShareCss(share) : 0 }}
+      style={side ? { width: shown ? dockShareCss(share) : 0 } : { height: shown ? dockShareCss(share) : 0 }}
       aria-hidden={!shown}
     >
       {dockRoom && (
@@ -69,14 +75,15 @@ export function DmDock() {
             <TypingBar client={client} room={dockRoom as Room} />
             <Composer room={dockRoom as Room} dm />
           </ComposerModeProvider>
-          {/* Bottom edge: drag to change the dock's height, unless locked. */}
+          {/* Bottom edge (side by side: the left edge): drag to change the
+              dock's height (width), unless locked. */}
           {/* The divider under the dock. Dragging it pushes dock and main
               alike -- a locked dock refuses, a pinned one warps. */}
           <div className="tc-dmdock-grip">
             <ResizeHandle
-              edge={{ id: 'dock', axis: 'y', side: 'hi' }}
+              edge={side ? { id: 'dock', axis: 'x', side: 'lo' } : { id: 'dock', axis: 'y', side: 'hi' }}
               tone={dividerTone(space, 'dock')}
-              label="Direct message height"
+              label={side ? 'Direct message width' : 'Direct message height'}
             />
           </div>
         </div>

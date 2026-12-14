@@ -86,6 +86,13 @@ export const THREAD_TRACK_PAD_BOTTOM = PULLTAB_OPEN_H + 4
 export const SIDE_TAB_SPREAD = PULLTAB_W + 16
 export const ROOMS_TAB_TOP = `calc(50% - ${SIDE_TAB_SPREAD / 2}px)`
 export const MEMBERS_TAB_TOP = `calc(50% + ${SIDE_TAB_SPREAD / 2}px)`
+/**
+ * The DM window's tab side by side (TC_PANELS 3): on the chat's right border,
+ * which is also where the thread view's tab sits at the middle and the member
+ * list's just below it. One full spread ABOVE the middle, so the three never
+ * share a height.
+ */
+export const DM_SIDE_TAB_TOP = `calc(50% - ${SIDE_TAB_SPREAD}px)`
 
 /** What the strip is: its header, one card, and the air around it. */
 export function threadStripHeight(): number {

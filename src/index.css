@@ -3296,8 +3296,24 @@ code {
 .tc-dmdock-hint { flex-shrink: 0; opacity: 0.6; font-size: 11px; font-weight: 400; }
 .tc-dmdock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tc-dmdock-grip { height: 7px; flex-shrink: 0; display: flex; }
+/* Side by side (TC_PANELS 3; space.ts dockSide, dockDrawnSide): the window
+   stands to the chat's RIGHT, top to bottom, in <main>'s row, and slides in
+   from the right; its width is the layout's number and its divider is its
+   left edge. Each rule carries both attributes where it must beat a top-mount
+   rule of the same weight. */
+.tc-dmdock[data-mount='side'] {
+  order: 1;
+  align-self: stretch;
+  transition: width 420ms var(--tc-panel-ease);
+  border-bottom: none;
+  border-left: 1px solid rgba(128, 128, 128, 0.25);
+}
+.tc-dmdock[data-mount='side'] .tc-dmdock-inner { position: relative; padding-left: 7px; transform: translateX(100%); }
+.tc-dmdock[data-mount='side'][data-shown='true'] .tc-dmdock-inner { transform: translateX(0); }
+.tc-dmdock[data-mount='side'] .tc-dmdock-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; height: auto; }
 @media (prefers-reduced-motion: reduce) {
   .tc-dmdock, .tc-dmdock-inner { transition: none; }
+  .tc-dmdock[data-mount='side'] { transition: none; }
 }
 
 /* --- Edit Mode chrome and the layout editor ---------------------------- */

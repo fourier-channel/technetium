@@ -53,13 +53,22 @@ for (const target of ['dock', 'threads', 'thread', 'sidebar', 'members']) {
   check(`${target}: exactly one PullTab`, n === 1, n)
 }
 check('the label and the chevron flip with the state, on the same element',
-  /pull=\{dockShown \? 'up' : 'down'\}/.test(app) && /pull=\{threadListOpen \? 'up' : 'down'\}/.test(app) && /pull=\{openThread \? 'right' : 'left'\}/.test(app))
+  /pull=\{dockSideDrawn \? \(dockShown \? 'right' : 'left'\) : \(dockShown \? 'up' : 'down'\)\}/.test(app) && /pull=\{threadListOpen \? 'up' : 'down'\}/.test(app) && /pull=\{openThread \? 'right' : 'left'\}/.test(app))
 
 console.log('== each rides its panel\'s own edge, clock and curve')
-check('dock: the edge DmDock draws (dockShareCss of the same share), on a 420ms reveal like its stylesheet',
-  /offset=\{dockShown \? dockShareCss\(dockShareOfMain\) : '0px'\} durationMs=\{dockReveal\.durationMs\}/.test(app) &&
-  /const dockReveal = useReveal\(dockShown, 420\)/.test(app) && /height: shown \? dockShareCss\(share\) : 0/.test(read('src/ui/DmDock.tsx')) &&
-  /\.tc-dmdock \{[^}]*transition: height 420ms var\(--tc-panel-ease\);/.test(css))
+{
+  // Both mounts (TC_PANELS 3): on top the tab rides the dock's height, side by
+  // side its width, each through dockShareCss of the share DmDock draws --
+  // the side share is ONE function, dockSideShare, in both files.
+  const dock = read('src/ui/DmDock.tsx')
+  check('dock: the edge DmDock draws (dockShareCss of the same share), on a 420ms reveal like its stylesheet',
+    /offset=\{!dockShown \? '0px' : dockSideDrawn \? `-\$\{dockShareCss\(dockSideShare\(space\)\)\}` : dockShareCss\(dockShareOfMain\)\}\s*durationMs=\{dockReveal\.durationMs\}/.test(app) &&
+    /const dockReveal = useReveal\(dockShown, 420\)/.test(app) &&
+    /style=\{side \? \{ width: shown \? dockShareCss\(share\) : 0 \} : \{ height: shown \? dockShareCss\(share\) : 0 \}\}/.test(dock) &&
+    /side \? dockSideShare\(space\)/.test(dock) && /axis=\{dockSideDrawn \? 'x' : 'y'\}/.test(app) &&
+    /\.tc-dmdock \{[^}]*transition: height 420ms var\(--tc-panel-ease\);/.test(css) &&
+    /\.tc-dmdock\[data-mount='side'\] \{[^}]*transition: width 420ms var\(--tc-panel-ease\);/.test(css))
+}
 check('thread strip: the tile\'s own height on the tile\'s own reveal',
   /height: threadListReveal\.shown \? threadStripH : 0,\s*\n\s*transitionDuration: `\$\{threadListReveal\.durationMs\}ms`/.test(app) &&
   /offset=\{threadListReveal\.shown \? threadStripH : '0px'\} durationMs=\{threadListReveal\.durationMs\}/.test(app))

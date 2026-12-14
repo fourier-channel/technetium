@@ -1,7 +1,7 @@
 // Checks for the space: the tiling, divider pushes, lock (translate), pin
 // (warp about center), the wall, minimums, last-vector-wins, open/close, and
 // the number.
-import { defaultSpace, moveDivider, pushEdge, resizePanel, setFlag, setMin, openPanel, closePanel, openInColumn, closeInColumn, openDomain, closeDomain, openThreadView, closeThreadView, validTiling, dividers, serialize, deserialize, setViewport } from '../src/ui/space.ts'
+import { defaultSpace, moveDivider, pushEdge, resizePanel, setFlag, setMin, openPanel, closePanel, openInColumn, closeInColumn, openDomain, closeDomain, openThreadView, closeThreadView, validTiling, dividers, serialize, deserialize, setViewport, openDock, closeDock, remountDock, dockSide, DOCK_SIDE_FRACTION, DOCK_TOP_FRACTION } from '../src/ui/space.ts'
 
 let failures = 0
 const check = (name: string, cond: boolean, extra?: unknown) => { if (cond) console.log('  ok   ' + name); else { failures++; console.log('  FAIL ' + name, extra ?? '') } }
@@ -225,6 +225,51 @@ console.log('\n-- U2b: the reading pane opens over an open domain --')
   const small = openDomain(setViewport(defaultSpace(), { w: 1280, h: 800 }), 0.45)
   check('a screen too small for all three still refuses',
     !openThreadView(small, 0.38).leaves.thread.open)
+}
+
+console.log('== the DM window side by side (TC_PANELS 3, 2a)')
+{
+  const base = defaultSpace()
+  const side = openDock(base, 'side')
+  const wide = openDock(setViewport(defaultSpace(), { w: 2400, h: 1200 }), 'side')
+  const d = side.leaves.dock, m = side.leaves.main
+  check('the side mount opens beside the chat, top to bottom', dockSide(side) && near(d.y0, 0) && near(d.y1, 1) && near(d.x0, m.x1), d)
+  check('its width comes from the chat, never the sidebar or the member list',
+    near(d.x1, base.leaves.main.x1) && near(side.leaves.sidebar.x1, base.leaves.sidebar.x1) && near(side.leaves.members.x0, base.leaves.members.x0))
+  check('it opens at its fraction of the chat region', near(d.x1 - d.x0, (base.leaves.main.x1 - base.leaves.main.x0) * DOCK_SIDE_FRACTION))
+  check('it stays locked: the DM wins its width', d.locked)
+  check('the top mount is today\'s, unchanged', JSON.stringify(openDock(base, 'top')) === JSON.stringify(openInColumn(base, 'dock', DOCK_TOP_FRACTION)) && !dockSide(openDock(base, 'top')))
+  const back = closeDock(side)
+  check('closing hands the width back exactly', ['main', 'sidebar', 'members'].every((k) => {
+    const a = back.leaves[k as 'main'], b = base.leaves[k as 'main']
+    return near(a.x0, b.x0) && near(a.x1, b.x1) && near(a.y0, b.y0) && near(a.y1, b.y1)
+  }) && !back.leaves.dock.open)
+  const list = openInColumn(side, 'threads', 0.22)
+  const t = list.leaves.threads
+  check('the thread list keeps the top of the chat column, beside the DM', list.leaves.threads.open && near(t.y0, 0) && near(t.x0, m.x0) && near(t.x1, m.x1) && near(list.leaves.main.y0, t.y1) && near(list.leaves.dock.y0, 0) && near(list.leaves.dock.y1, 1), t)
+  const row = openThreadView(side, 0.38)
+  check('at 1440px the thread fits by taking from the chat first, the DM only to its minimum',
+    near(row.leaves.main.x1 - row.leaves.main.x0, 320 / 1440) && row.leaves.dock.x1 - row.leaves.dock.x0 >= 320 / 1440 - 1e-9 && row.leaves.thread.x1 - row.leaves.thread.x0 >= 300 / 1440 - 1e-9, row.leaves)
+  check('a thread is a third panel on the row: chat | DM | thread, then members',
+    row.leaves.thread.open && near(row.leaves.main.x1, row.leaves.dock.x0) && near(row.leaves.dock.x1, row.leaves.thread.x0) && near(row.leaves.thread.x1, row.leaves.members.x0))
+  const shut = closeThreadView(row)
+  check('closing the thread gives the row its width back, side by side still', shut.leaves.dock.open && dockSide(shut) && !shut.leaves.thread.open && near(shut.leaves.dock.x1, d.x1) && validTiling(shut))
+  const wideRow = openThreadView(wide, 0.38)
+  check('where it fits, a thread squeezes the row in proportion and closing restores it exactly',
+    wideRow.leaves.thread.open && dockSide(wideRow) && (() => { const b = closeThreadView(wideRow); return near(b.leaves.dock.x0, wide.leaves.dock.x0) && near(b.leaves.main.x1, wide.leaves.main.x1) })())
+  const dom = openDomain(side, 0.45)
+  check('at 1440px the domain cannot sit beside a side DM: the DM moves to the top and the domain opens below it',
+    dom.leaves.domain.open && dom.leaves.dock.open && !dockSide(dom) && near(dom.leaves.domain.y0, dom.leaves.dock.y1), dom.leaves.dock)
+  const wideDom = openDomain(wide, 0.3)
+  check('where it fits, the domain opens in the chat region and the DM window stays put',
+    wideDom.leaves.domain.open && dockSide(wideDom) && near(wideDom.leaves.domain.x1, wide.leaves.dock.x0) && near(wideDom.leaves.domain.y0, 0) && near(wideDom.leaves.dock.x0, wide.leaves.dock.x0), wideDom.leaves.domain)
+  const moved = remountDock(side, 'top')
+  check('remounting moves an open DM window to the top and keeps it open', moved.leaves.dock.open && !dockSide(moved) && near(moved.leaves.main.x1, base.leaves.main.x1))
+  check('and back to the side', dockSide(remountDock(moved, 'side')))
+  check('remounting a closed dock does nothing', remountDock(base, 'side') === base)
+  const narrow = setViewport(defaultSpace(), { w: 1100, h: 800 })
+  const fit = openDock(narrow, 'side')
+  check('a window too narrow for two chats side by side opens the DM on top instead', fit.leaves.dock.open && !dockSide(fit), fit.leaves.dock)
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }

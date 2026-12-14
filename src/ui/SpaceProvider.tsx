@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RoomEvent, type MatrixEvent, type Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { directRoomIds } from '../client/dm'
-import { bringBackPanel, clampMemberScale, closeDomain, closeInColumn, closeThreadView, defaultSpace, deserialize, dismiss, dragEdgeTo, moveDivider, openDomain, openInColumn, openThreadView, present, pushEdge, putAwayPanel, reflow, serialize, setFlag, setMin, setViewport, singleSlot, type PanelId, type Space } from './space'
+import { bringBackPanel, clampMemberScale, closeDock, closeDomain, closeInColumn, openDock, remountDock, closeThreadView, defaultSpace, deserialize, dismiss, dragEdgeTo, moveDivider, openDomain, openInColumn, openThreadView, present, pushEdge, putAwayPanel, reflow, serialize, setFlag, setMin, setViewport, singleSlot, type PanelId, type Space } from './space'
 import { currentViewport, deviceIsMobile, readLayoutStore, useStoredSpace } from './spaceState'
 import { dropPreset, MAX_PRESETS, putPreset, resetStamp, resetToDefault, setDefaultPreset, setMobilePreset, setOverflow as setStoreOverflow, wantsDefaultReset, withoutResetParam } from './presets'
 import { LayoutResetNotice } from './LayoutResetNotice'
 import { SpaceCtx, type SpaceApi } from './spaceContext'
+import { useInterfacePrefs } from '../client/interfaceStore'
+import { dmMountOf } from '../client/interfacePrefs'
 
 // The real-estate contract for the whole screen (see space.ts), and the DM
 // dock's state. Outside Edit Mode the one thing that changes on its own is
@@ -26,6 +28,21 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
   const oneSlot = singleSlot(space)
   const [editMode, setEditMode] = useState(false)
   const [dockRoom, setDockRoom] = useState<Room | null>(null)
+  // Where the DM window opens (TC_PANELS 3): side by side unless the person
+  // chose the top. Read by the DM that arrives on its own, too, through a ref
+  // kept current in an effect (G-tc01).
+  const mount = dmMountOf(useInterfacePrefs(client).prefs)
+  const mountRef = useRef(mount)
+  useEffect(() => {
+    // A CHANGE of mount moves an open DM window there, still open. Not the
+    // first render: a saved layout with the window open on top stays as it
+    // was saved (TC_PANELS 4) until the person closes it or chooses.
+    const changed = mountRef.current !== mount
+    mountRef.current = mount
+    if (changed) setSpace((prev) => remountDock(prev, mount))
+    // setSpace is stable (updater-based).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mount])
 
   // `?preset=default` (presets.ts resetToDefault): read once, after the first
   // sync, because before it the account data -- the layout and its presets --
@@ -66,7 +83,7 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
       if (!room || toStart || ev.getType() !== 'm.room.message' || ev.getSender() === me) return
       if (!directRoomIds(client).has(room.roomId)) return
       setDockRoom((cur) => cur ?? room)
-      setSpace((prev) => openInColumn(prev, 'dock', 0.28))
+      setSpace((prev) => openDock(prev, mountRef.current))
     }
     client.on(RoomEvent.Timeline, onTimeline)
     return () => {
@@ -109,11 +126,12 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
       chooseSpace(setViewport(defaultSpace(), currentViewport()))
     },
     dockRoom,
+    dmMount: mount,
     showInDock: (room) => {
       setDockRoom(room)
-      show('dock', (prev) => openInColumn(prev, 'dock', 0.28))
+      show('dock', (prev) => openDock(prev, mount))
     },
-    closeDock: () => hide('dock', (prev) => closeInColumn(prev, 'dock')),
+    closeDock: () => hide('dock', (prev) => closeDock(prev)),
     openThreadList: () => show('threads', (prev) => openInColumn(prev, 'threads', 0.22)),
     closeThreadList: () => hide('threads', (prev) => closeInColumn(prev, 'threads')),
     openThreadPane: () => show('thread', (prev) => openThreadView(prev, 0.38)),
@@ -163,7 +181,7 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
     setOverflow: (mode) => setStore(setStoreOverflow(store, mode)),
     singleSlot: oneSlot,
   })
-  }, [space, editMode, dockRoom, setSpace, chooseSpace, store, setStore, oneSlot, undoCode])
+  }, [space, editMode, dockRoom, setSpace, chooseSpace, store, setStore, oneSlot, undoCode, mount])
 
   return (
     <SpaceCtx.Provider value={api}>

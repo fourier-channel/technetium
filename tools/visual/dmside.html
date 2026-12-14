@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><!--#head-->
+<style>
+  /* Harness only. <main> as App draws it side by side: a row, the chat
+     column first, the DM window after it (order: 1 from the stylesheet). */
+  .h-main { display: flex; flex-direction: row; position: relative; overflow: hidden; height: 420px; width: 1000px; margin: 0 12px; border: 1px solid #444; }
+  .h-col { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 10px; }
+  .h-chat { flex: 1; background: rgba(255,255,255,.04); border-radius: 6px; padding: 10px; }
+  .h-dm { flex: 1; padding: 10px; background: rgba(120,160,255,.08); }
+</style>
+</head><body>
+<div class="h-label">side by side: the DM window to the right of the chat, top to bottom (TC_PANELS 3)</div>
+<!-- The markup DmDock emits side by side (src/ui/DmDock.tsx): data-mount,
+     data-shown, the width as dockShareCss of the share. The DM window comes
+     FIRST in the markup, as in App, and the stylesheet puts it on the right. -->
+<main class="h-main" id="row">
+  <div class="tc-dmdock" id="dock" data-dm-drop="" data-shown="true" data-mount="side" style="width: 40.5%">
+    <div class="tc-dmdock-inner">
+      <div class="tc-dmdock-body"><div class="h-dm"><span class="tc-dmdock-hint">Direct message</span> -- the conversation</div></div>
+      <div class="tc-dmdock-grip"><div class="tc-divider" data-axis="x"><span class="tc-divider-rail"></span></div></div>
+    </div>
+  </div>
+  <div class="h-col" id="col"><div class="h-chat">the room's chat</div></div>
+</main>
+</body></html>

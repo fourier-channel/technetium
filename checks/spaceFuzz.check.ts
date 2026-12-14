@@ -2,7 +2,7 @@
 // After every step the space must be a valid tiling, and closing an OPEN tile
 // must always succeed -- "the close button did nothing" is what the operator
 // hit, and it is the model refusing an infeasible result somewhere upstream.
-import { defaultSpace, openInColumn, closeInColumn, openDomain, closeDomain, openThreadView, closeThreadView, moveDivider, dragEdgeTo, dividers, validTiling, openLeaves, type PanelId, type Side, type Axis, type Space } from '../src/ui/space.ts'
+import { defaultSpace, openInColumn, closeInColumn, openDock, closeDock, remountDock, dockSide, openDomain, closeDomain, openThreadView, closeThreadView, moveDivider, dragEdgeTo, dividers, validTiling, openLeaves, type PanelId, type Side, type Axis, type Space } from '../src/ui/space.ts'
 
 let seed = 20260906
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff }
@@ -12,6 +12,13 @@ type Op = { name: string; run: (s: Space) => Space; expectChange?: (s: Space) =>
 const ops: Op[] = [
   { name: 'openDock', run: (s) => openInColumn(s, 'dock', 0.28) },
   { name: 'closeDock', run: (s) => closeInColumn(s, 'dock'), expectChange: (s) => s.leaves.dock.open },
+  // The DM window at the side (TC_PANELS 3): opened, closed and moved between
+  // mounts in among everything else. openDock falls back to the top mount
+  // only when the side cannot fit, so a closed dock always opens.
+  { name: 'openDockSide', run: (s) => openDock(s, 'side'), expectChange: (s) => !s.leaves.dock.open },
+  { name: 'closeDockAny', run: (s) => closeDock(s), expectChange: (s) => s.leaves.dock.open },
+  { name: 'remountSide', run: (s) => remountDock(s, 'side') },
+  { name: 'remountTop', run: (s) => remountDock(s, 'top') },
   { name: 'openList', run: (s) => openInColumn(s, 'threads', 0.22) },
   { name: 'closeList', run: (s) => closeInColumn(s, 'threads'), expectChange: (s) => s.leaves.threads.open },
   { name: 'openDomain', run: (s) => openDomain(s, 0.45) },
@@ -22,13 +29,14 @@ const ops: Op[] = [
   // The gesture every divider uses (L29): a panel's edge to a target, which
   // may be past a wall or off the screen entirely.
   { name: 'dragTo', run: (s) => {
-    const edges: [PanelId, Axis, Side][] = [['sidebar', 'x', 'hi'], ['members', 'x', 'lo'], ['thread', 'x', 'lo'], ['domain', 'x', 'lo'], ['dock', 'y', 'hi']]
+    const edges: [PanelId, Axis, Side][] = [['sidebar', 'x', 'hi'], ['members', 'x', 'lo'], ['thread', 'x', 'lo'], ['domain', 'x', 'lo'], ['dock', 'y', 'hi'], ['dock', 'x', 'lo']]
     const [id, axis, side] = pick(edges)
     return dragEdgeTo(s, id, axis, side, rnd() * 1.4 - 0.2)
   } },
 ]
 
 let failures = 0
+let sideSteps = 0
 const runs = 3000, steps = 14
 for (let r = 0; r < runs && failures < 5; r++) {
   let s = defaultSpace()
@@ -51,8 +59,12 @@ for (let r = 0; r < runs && failures < 5; r++) {
       break
     }
     s = after
+    if (dockSide(s)) sideSteps++
   }
 }
+// The side mount must actually be reached, or the ops above fuzz nothing new.
+if (sideSteps < 1000) { failures++; console.log(`  FAIL the side-mounted dock was reached on only ${sideSteps} steps`) }
+else console.log(`  ok   the side-mounted dock was on screen after ${sideSteps} of ${runs * steps} steps`)
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
 console.log(`  ok   ${runs} random sequences of ${steps} ops: always a tiling, closes always succeed`)
 console.log('\nALL CHECKS PASSED')

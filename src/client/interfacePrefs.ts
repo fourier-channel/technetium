@@ -55,6 +55,15 @@ export interface InterfacePrefs {
   sound: { on: boolean; volume: number } | null
   /** Animations on or off, from the dock (board #1647); null as for sound. */
   animations: boolean | null
+  /** Where the DM window opens (TC_PANELS 3, board #1896): beside the chat
+   *  ('side', the two conversations side by side) or across its top ('top').
+   *  null until the person chooses, and null reads as side (dmMountOf). */
+  dmMount: 'side' | 'top' | null
+}
+
+/** The mount a stored choice means: no choice is the side. */
+export function dmMountOf(p: Pick<InterfacePrefs, 'dmMount'>): 'side' | 'top' {
+  return p.dmMount ?? 'side'
 }
 
 export type DockCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right'
@@ -109,6 +118,7 @@ export const DEFAULT_PREFS: InterfacePrefs = Object.freeze({
   dockLabels: null,
   sound: null,
   animations: null,
+  dmMount: null,
 }) as InterfacePrefs
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -135,6 +145,10 @@ export function parseInterfacePrefs(content: unknown): InterfacePrefs | null {
     if (content[k] === undefined) continue
     if (typeof content[k] !== 'boolean') return null
     out[k] = content[k]
+  }
+  if (content.dmMount !== undefined) {
+    if (content.dmMount !== 'side' && content.dmMount !== 'top') return null
+    out.dmMount = content.dmMount
   }
   if (content.sound !== undefined) {
     const v = content.sound
@@ -177,6 +191,7 @@ export function serializeInterfacePrefs(p: InterfacePrefs): Record<string, unkno
   if (p.dockCorner !== null) out.dockCorner = p.dockCorner
   if (p.dockLabels !== null) out.dockLabels = p.dockLabels
   if (p.animations !== null) out.animations = p.animations
+  if (p.dmMount !== null) out.dmMount = p.dmMount
   if (p.sound !== null) out.sound = { on: p.sound.on, volume: p.sound.volume }
   if (p.styled !== DEFAULT_PREFS.styled) out.styled = p.styled
   if (p.spacing !== DEFAULT_PREFS.spacing) out.spacing = p.spacing

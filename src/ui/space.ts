@@ -399,7 +399,10 @@ export function openInColumn(s: Space, id: PanelId, fraction: number): Space {
   const h = (main.y1 - top) * Math.max(0.05, Math.min(0.6, fraction))
   const rank = COLUMN_STACK.indexOf(id)
   let y = top
-  for (const k of COLUMN_STACK.slice(0, rank)) if (n.leaves[k].open) y = Math.max(y, n.leaves[k].y1)
+  // A side-mounted DM window stands beside the column, top to bottom: it is
+  // not above anything in it (TC_PANELS 3).
+  const side = dockSide(n)
+  for (const k of COLUMN_STACK.slice(0, rank)) if (n.leaves[k].open && !(k === 'dock' && side)) y = Math.max(y, n.leaves[k].y1)
   // The column moves by RANK: every open tile ranked below shifts down by h --
   // lower column tiles whole, the chat by its top edge -- whether or not it
   // touches the insertion line (the tile under a translated list does not).
@@ -421,6 +424,7 @@ export function openInColumn(s: Space, id: PanelId, fraction: number): Space {
 // chat and the domain grow into it -- so the thread list stays attached to
 // whatever is above it and nothing is left unclaimed.
 function closeInColumnGeom(s: Space, id: PanelId): Space | null {
+  if (id === 'dock' && dockSide(s)) return closeDockSideGeom(s)
   if (!COLUMN_STACK.includes(id) || id === 'main' || !s.leaves[id].open) return null
   const n = clone(s)
   const t = n.leaves[id]
@@ -442,11 +446,139 @@ export function closeInColumn(s: Space, id: PanelId): Space {
   return n && feasible(n) ? n : s
 }
 
-// The region's x-extent: what the dock spans -- the column plus the domain.
-function regionX(s: Space): { x0: number; x1: number } {
+// The chat region's x-extent: the column plus the domain. A top-mounted dock
+// spans exactly this; a side-mounted one stands to its right.
+function chatX(s: Space): { x0: number; x1: number } {
   const m = s.leaves.main
   const d = s.leaves.domain
   return { x0: m.x0, x1: d.open ? Math.max(m.x1, d.x1) : m.x1 }
+}
+
+// The region's x-extent: the chat region, and a side-mounted dock with it.
+// What the thread view opens to the right of.
+function regionX(s: Space): { x0: number; x1: number } {
+  const r = chatX(s)
+  return dockSide(s) ? { x0: r.x0, x1: Math.max(r.x1, s.leaves.dock.x1) } : r
+}
+
+// ---------------------------------------------------------------------------
+// The DM window mounted at the SIDE (TC_PANELS 3, "2a", board #1896): it
+// slides out from the right of the chat region and stands beside the chat,
+// top to bottom, so the two conversations sit side by side; the thread list
+// keeps the top of the chat column, and an open thread view is a third panel
+// on the same row. Where it is mounted is the person's choice
+// (client/interfacePrefs.ts `dmMount`); whether the dock IS side-mounted is
+// read off the geometry, so a saved layout carries it with no field of its own.
+// ---------------------------------------------------------------------------
+
+/** The dock is open and stands beside the chat column, top to bottom. */
+export function dockSide(s: Space): boolean {
+  const d = s.leaves.dock
+  const m = s.leaves.main
+  return d.open && m.open && near(d.y1, m.y1) && d.x0 >= m.x1 - EPS
+}
+
+// The tiles of the chat region, mapped by one affine map of the x axis that
+// keeps the region's left edge: every open one changes width in proportion,
+// so the tiling holds in every band by construction (openThreadView says why).
+function mapChatX(n: Space, x0: number, from: number, to: number) {
+  const k = from > EPS ? to / from : 1
+  for (const id of ['threads', 'main', 'domain'] as PanelId[]) {
+    const l = n.leaves[id]
+    if (!l.open) continue
+    l.x0 = x0 + (l.x0 - x0) * k
+    l.x1 = x0 + (l.x1 - x0) * k
+  }
+}
+
+/**
+ * Open the dock at the side: it takes `fraction` of the chat region's width
+ * from the chat (and the thread list and domain above and beside it, in
+ * proportion), never from the member list or the sidebar -- the dead space it
+ * fills is the chat's (no-forced-reflow-law). Refused if anything would go
+ * under its minimum; openDock then mounts it on top instead.
+ */
+export function openDockSide(s: Space, fraction: number): Space {
+  if (s.leaves.dock.open || !s.leaves.main.open) return s
+  const n = clone(s)
+  const r = chatX(n)
+  const span = r.x1 - r.x0
+  const w = span * Math.max(0.2, Math.min(0.6, fraction))
+  const top = Math.min(...COLUMN_STACK.filter((k) => n.leaves[k].open).map((k) => n.leaves[k].y0))
+  mapChatX(n, r.x0, span, span - w)
+  Object.assign(n.leaves.dock, { x0: r.x1 - w, x1: r.x1, y0: top, y1: n.leaves.main.y1, open: true })
+  return feasible(n) ? n : s
+}
+
+// Closing hands the width back the way it was taken: the chat region grows
+// to the dock's right edge by the same affine map, so nothing else moves.
+function closeDockSideGeom(s: Space): Space | null {
+  if (!dockSide(s)) return null
+  const n = clone(s)
+  const d = n.leaves.dock
+  const r = chatX(n)
+  mapChatX(n, r.x0, r.x1 - r.x0, d.x1 - r.x0)
+  d.open = false
+  return n
+}
+
+export type DmMount = 'side' | 'top'
+
+/** The fraction a side-mounted dock opens at: of the chat region's width. */
+export const DOCK_SIDE_FRACTION = 0.42
+/** The fraction a top-mounted dock opens at: of the column's height. */
+export const DOCK_TOP_FRACTION = 0.28
+
+/**
+ * Open the dock where the person mounts it. A window too narrow for two
+ * chats side by side cannot hold the side mount (the chat and the DM each
+ * have a minimum width); the DM then opens on top, where it always fits --
+ * the layout model's own limit, as a phone is one slot (CLAUDE.md), not a
+ * failure. The DM opening at all is what matters: one arrived.
+ */
+export function openDock(s: Space, mount: DmMount): Space {
+  if (mount === 'side') {
+    const n = openDockSide(s, DOCK_SIDE_FRACTION)
+    if (n !== s) return n
+  }
+  return openInColumn(s, 'dock', DOCK_TOP_FRACTION)
+}
+
+/**
+ * How the dock is DRAWN: beside the chat or across its top. Open, the
+ * geometry says; closed, the person's mount does, so a closing side dock
+ * keeps sliding out to the right instead of jumping to the top as it goes.
+ * One decision for the dock, its tab and the row they sit in (D-tc01).
+ */
+export function dockDrawnSide(s: Space, mount: DmMount): boolean {
+  return s.leaves.dock.open ? dockSide(s) : mount === 'side'
+}
+
+/**
+ * The side-mounted dock's width as a share of what <main> spans: the chat
+ * region and the dock (the thread view and member list stand outside it).
+ */
+export function dockSideShare(s: Space): number {
+  if (!dockSide(s)) return 0
+  const d = s.leaves.dock
+  return (d.x1 - d.x0) / Math.max(1e-6, d.x1 - s.leaves.main.x0)
+}
+
+/** Close the dock, wherever it is mounted. */
+export function closeDock(s: Space): Space {
+  return closeInColumn(s, 'dock')
+}
+
+/**
+ * Move an open dock to the mount the person chose, keeping it open. Nothing
+ * when it is closed or already there.
+ */
+export function remountDock(s: Space, mount: DmMount): Space {
+  if (!s.leaves.dock.open || dockSide(s) === (mount === 'side')) return s
+  const closed = closeDock(s)
+  if (closed === s) return s
+  const n = openDock(closed, mount)
+  return n.leaves.dock.open ? n : s
 }
 
 // Open the DOMAIN as a tile to the right of the chat column, below the dock.
@@ -455,11 +587,24 @@ function regionX(s: Space): { x0: number; x1: number } {
 // it owns its space "up past the thread list"). Refused if the column would
 // go under the chat's minimum.
 export function openDomain(s: Space, fraction: number): Space {
+  const n = openDomainAt(s, fraction)
+  if (n !== s || !dockSide(s)) return n
+  // Beside a side-mounted DM window the chat region can be too narrow for the
+  // chat and the domain at their minimums. The DM then moves to the top,
+  // where it spans the region, and the domain opens below it: the same limit
+  // openDock meets, met the same way -- the domain button never does nothing.
+  const top = remountDock(s, 'top')
+  return top === s ? s : (() => { const t = openDomainAt(top, fraction); return t === top ? s : t })()
+}
+
+function openDomainAt(s: Space, fraction: number): Space {
   if (s.leaves.domain.open) return s
   const n = clone(s)
-  const r = regionX(n)
+  // A side-mounted dock is not over the chat region: the domain opens in
+  // that region, beside the chat, and the dock stays where it is.
+  const r = chatX(n)
   const w = (r.x1 - r.x0) * Math.max(0.2, Math.min(0.6, fraction))
-  const top = n.leaves.dock.open ? n.leaves.dock.y1 : Math.min(...COLUMN_STACK.filter((k) => n.leaves[k].open).map((k) => n.leaves[k].y0))
+  const top = n.leaves.dock.open && !dockSide(n) ? n.leaves.dock.y1 : Math.min(...COLUMN_STACK.filter((k) => n.leaves[k].open).map((k) => n.leaves[k].y0))
   for (const k of ['threads', 'main'] as PanelId[]) if (n.leaves[k].open) n.leaves[k].x1 = r.x1 - w
   Object.assign(n.leaves.domain, { x0: r.x1 - w, x1: r.x1, y0: top, y1: n.leaves.main.y1, open: true })
   return feasible(n) ? n : s
@@ -490,6 +635,36 @@ export function closeDomain(s: Space): Space {
 // EVERY tile in the region -- dock, thread list, chat, domain -- because it
 // owns its entire vertical space, period.
 export function openThreadView(s: Space, fraction: number): Space {
+  const n = openThreadViewAt(s, fraction)
+  return n !== s || !dockSide(s) || s.leaves.domain.open ? n : openThreadViewSide(s, fraction)
+}
+
+// Side by side, the proportional squeeze below can refuse where the row has
+// room: it shrinks the chat and the DM window together, and the DM reaches
+// its minimum while the chat still has width to give (at 1440px, chat 560
+// and DM 405 cannot both give a 300px thread in proportion; 240 + 85 can).
+// So the thread takes its width from the chat first, then from the DM, each
+// only down to its own minimum, and opens no wider than that leaves.
+function openThreadViewSide(s: Space, fraction: number): Space {
+  if (s.leaves.thread.open) return s
+  const n = clone(s)
+  const r = regionX(n)
+  const want = (r.x1 - r.x0) * Math.max(0.2, Math.min(0.6, fraction))
+  const m = n.leaves.main, t = n.leaves.threads, d = n.leaves.dock
+  const colMin = Math.max(effectiveMin(m, 'x', n.vp), t.open ? effectiveMin(t, 'x', n.vp) : 0)
+  const fromCol = Math.max(0, (m.x1 - m.x0) - colMin)
+  const fromDock = Math.max(0, (d.x1 - d.x0) - effectiveMin(d, 'x', n.vp))
+  const w = Math.min(want, fromCol + fromDock)
+  if (w < effectiveMin(n.leaves.thread, 'x', n.vp) - EPS) return s
+  const colX1 = m.x1 - Math.min(fromCol, w)
+  m.x1 = colX1
+  if (t.open) t.x1 = colX1
+  Object.assign(d, { x0: colX1, x1: r.x1 - w })
+  Object.assign(n.leaves.thread, { x0: r.x1 - w, x1: r.x1, y0: 0, y1: 1, open: true })
+  return feasible(n) ? n : s
+}
+
+function openThreadViewAt(s: Space, fraction: number): Space {
   if (s.leaves.thread.open) return s
   const n = clone(s)
   const r = regionX(n)
@@ -523,6 +698,21 @@ function closeThreadViewGeom(s: Space): Space | null {
   if (!s.leaves.thread.open) return null
   const n = clone(s)
   const t = n.leaves.thread
+  if (dockSide(n)) {
+    // Side by side, the region hands the width back the way openThreadView
+    // took it, in proportion: otherwise the DM window, the one tile on the
+    // region's right edge, would take all of it and the chat none.
+    const r = regionX(n)
+    const k = r.x1 - r.x0 > EPS ? (t.x1 - r.x0) / (r.x1 - r.x0) : 1
+    for (const id of ['dock', 'threads', 'main', 'domain'] as PanelId[]) {
+      const l = n.leaves[id]
+      if (!l.open) continue
+      l.x0 = r.x0 + (l.x0 - r.x0) * k
+      l.x1 = r.x0 + (l.x1 - r.x0) * k
+    }
+    t.open = false
+    return n
+  }
   for (const k of ['dock', 'threads', 'main', 'domain'] as PanelId[]) {
     const l = n.leaves[k]
     if (l.open && near(l.x1, t.x0)) l.x1 = t.x1

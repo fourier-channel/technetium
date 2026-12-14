@@ -23,7 +23,7 @@ import { RetiredOptOutNotice } from './ui/RetiredOptOutNotice'
 import { PullTab } from './ui/PullTab'
 import { BooruFrame } from './ui/BooruFrame'
 import { useSpace } from './ui/spaceContext'
-import { openLeaves, singleSlot } from './ui/space'
+import { dockDrawnSide, dockSideShare, openLeaves, singleSlot } from './ui/space'
 import { usePanelSwipe } from './ui/usePanelSwipe'
 import type { PhoneView, SwipeAct } from './ui/panelSwipe'
 import { useInterfacePrefs } from './client/interfaceStore'
@@ -58,7 +58,7 @@ import { DomainView } from './ui/DomainView'
 import { domainEnabled } from './client/domainMode'
 import { qqEnabled } from './client/qqMode'
 import { QuickQueueDrawer } from './qq/QuickQueueDrawer'
-import { threadStripCss, dmTabBesideTitle, ROOMS_TAB_TOP, MEMBERS_TAB_TOP, THREAD_TAB_TOP_EDGE } from './ui/threadStrip'
+import { threadStripCss, dmTabBesideTitle, ROOMS_TAB_TOP, MEMBERS_TAB_TOP, THREAD_TAB_TOP_EDGE, DM_SIDE_TAB_TOP } from './ui/threadStrip'
 import { dockShareCss, tabAttach, threadTabGeometry } from './ui/tabRide'
 import { TabRail } from './ui/TabRail'
 import { useBackButton } from './ui/backButton'
@@ -90,7 +90,7 @@ const OPEN_ROOM_RETRY: RetryPolicy = { maxAttempts: 13, baseDelayMs: 500, factor
 
 function App() {
   const { client, status, error, userId, login } = useClient()
-  const { space, setEditMode, showInDock, openThreadPane, closeThreadPane, openThreadList, closeThreadList, openDomain, closeDomain, dockRoom, closeDock, openSidebar, closeSidebar, openMembers, closeMembers } = useSpace()
+  const { space, setEditMode, showInDock, openThreadPane, closeThreadPane, openThreadList, closeThreadList, openDomain, closeDomain, dockRoom, closeDock, openSidebar, closeSidebar, openMembers, closeMembers, dmMount } = useSpace()
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
   // The panel filling a one-slot screen, or null when the chat is up (or the
   // screen holds more than one panel).
@@ -245,6 +245,10 @@ function App() {
   // is told to close, so the tab rides its edge out of sight (tabRide.ts).
   const dockShown = !!(dockRoom && space.leaves.dock.open)
   const dockReveal = useReveal(dockShown, 420)
+  // Side by side (TC_PANELS 3): <main> is a row, the DM window on its right,
+  // and its tab rides the window's LEFT edge; on top, as before. One decision
+  // (space.ts dockDrawnSide) for the row, the dock and the tab.
+  const dockSideDrawn = dockDrawnSide(space, dmMount)
   // The dock's closed-state tab rides the strip's title bar for as long as the
   // strip is on screen -- its closing animation included, so the tab does not
   // jump back over the title while the strip is still visible.
@@ -502,7 +506,7 @@ function App() {
         style={{
           flex: 1,
           display: 'flex',
-          flexDirection: 'column',
+          flexDirection: dockSideDrawn ? 'row' : 'column',
           minWidth: 0,
           position: 'relative',
           overflow: 'hidden',
@@ -523,18 +527,29 @@ function App() {
             open it sits inside the dock on its edge, carried there by the
             edge itself. <main> clips, so the moment it changes sides is a
             moment nobody can see. */}
+        {/* Side by side (TC_PANELS 3) the SAME tab rides the DM window's
+            LEFT edge instead, on the x axis: closed it hangs inside <main>'s
+            right border (pull it left), open it sits inside the window on that
+            edge. One tab either way, never remounted (checks/tabRide). */}
         {dockRoom && (() => {
           const seat = tabAttach(dockShown, dockReveal.mounted)
           return (
-            <TabRail axis="y" offset={dockShown ? dockShareCss(dockShareOfMain) : '0px'} durationMs={dockReveal.durationMs} clip={{ inset: 0 }}>
+            <TabRail
+              axis={dockSideDrawn ? 'x' : 'y'}
+              offset={!dockShown ? '0px' : dockSideDrawn ? `-${dockShareCss(dockSideShare(space))}` : dockShareCss(dockShareOfMain)}
+              durationMs={dockReveal.durationMs}
+              clip={{ inset: 0 }}
+            >
               <PullTab
-                pull={dockShown ? 'up' : 'down'}
+                pull={dockSideDrawn ? (dockShown ? 'right' : 'left') : (dockShown ? 'up' : 'down')}
                 open={dockShown}
-                attach={seat === 'end' ? 'above' : 'start'}
+                attach={seat === 'end' ? (dockSideDrawn ? 'right' : 'above') : 'start'}
                 target="dock"
                 label={dockShown ? 'Hide the direct message' : 'Direct message'}
                 onClick={() => (dockShown ? closeDock() : showInDock(dockRoom))}
-                style={{ top: 0, left: seat === 'start' && dmTabOnStrip ? dmTabBesideTitle(domainWidth) : 'calc(50% - 40px)' }}
+                style={dockSideDrawn
+                  ? { right: 0, top: DM_SIDE_TAB_TOP }
+                  : { top: 0, left: seat === 'start' && dmTabOnStrip ? dmTabBesideTitle(domainWidth) : 'calc(50% - 40px)' }}
               />
             </TabRail>
           )

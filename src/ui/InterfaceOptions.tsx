@@ -12,6 +12,7 @@ import {
   TONE_DEFAULT_HEX,
   TONE_LABEL,
   clampSpacing,
+  dmMountOf,
   normalizeHex,
   phoneNav,
   samePrefs,
@@ -22,6 +23,13 @@ import {
 // conversation is drawn. Every control here writes account data at once and
 // shows the change at once, so the timeline behind the panel is the preview;
 // what is chosen follows the person to every device until they reset it.
+
+// Where the DM window opens (TC_PANELS 3, board #1896). Side by side is the
+// default; a window too narrow for two chats opens it on top regardless.
+const DM_MOUNTS: { id: 'side' | 'top'; label: string; detail: string }[] = [
+  { id: 'side', label: 'Side by side', detail: 'A direct message opens to the right of the chat, so both conversations are in view.' },
+  { id: 'top', label: 'On top', detail: 'A direct message opens across the top of the chat.' },
+]
 
 const MODES: { id: ChatMode; label: string; detail: string }[] = [
   { id: 'bubbles', label: 'Bubbles', detail: 'Avatars, names and speech bubbles.' },
@@ -184,6 +192,24 @@ export function InterfaceOptions({ client }: { client: MatrixClient }) {
 
       <fieldset className="tc-io-dmdrop">
         <legend className="tc-settings-head">Direct messages</legend>
+        {/* Where the DM window opens (TC_PANELS 3): side by side unless the
+            person chose the top; null reads as side (dmMountOf). An open DM
+            moves there at once (SpaceProvider). */}
+        <div className="tc-io-modes" role="radiogroup" aria-label="Where a direct message opens">
+          {DM_MOUNTS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              className="tc-io-mode"
+              aria-checked={dmMountOf(prefs) === m.id}
+              onClick={() => update((p) => ({ ...p, dmMount: m.id }))}
+            >
+              <strong>{m.label}</strong>
+              <span>{m.detail}</span>
+            </button>
+          ))}
+        </div>
         <label className="tc-io-check">
           <input
             id="tc-io-dmdrop"

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Room } from 'matrix-js-sdk'
-import type { Axis, OverflowMode, PanelId, Side, Space } from './space'
+import type { Axis, DmMount, OverflowMode, PanelId, Side, Space } from './space'
 import type { Preset } from './presets'
 
 // The space context and its hook, apart from the provider so that file
@@ -26,6 +26,8 @@ export interface SpaceApi {
   resetSpace: () => void
   // The dock: which DM it shows, and opening/closing it in the tiling.
   dockRoom: Room | null
+  /** Where the DM window opens: the person's choice (TC_PANELS 3), side by default. */
+  dmMount: DmMount
   showInDock: (room: Room) => void
   closeDock: () => void
   // Thread pane (the reading view) in the row; thread LIST in the column.

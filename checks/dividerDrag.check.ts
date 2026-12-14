@@ -55,7 +55,10 @@ console.log('\n-- one gesture for every divider --')
   const drag = readFileSync('src/ui/edgeDrag.ts', 'utf8')
   check('no divider pushes deltas any more', !/onDrag=/.test(app + dock) && !/pushEdge\('sidebar', 'x', 'hi', dx/.test(sidebar))
   check('every ResizeHandle names its edge',
-    (app.match(/<ResizeHandle\s+edge=\{\{/g) ?? []).length === 3 && /<ResizeHandle\s+edge=\{\{ id: 'dock'/.test(dock))
+    (app.match(/<ResizeHandle\s+edge=\{\{/g) ?? []).length === 3 &&
+    // The DM window names its edge in both mounts (TC_PANELS 3): its bottom
+    // on top of the chat, its left edge side by side.
+    /<ResizeHandle\s+edge=\{side \? \{ id: 'dock', axis: 'x', side: 'lo' \} : \{ id: 'dock', axis: 'y', side: 'hi' \}\}/.test(dock))
   check('the room list\'s own grip uses the same gesture', /useEdgeDrag\(\{ id: 'sidebar', axis: 'x', side: 'hi' \}, !panelLocked\)/.test(sidebar))
   check('ResizeHandle is the gesture and nothing of its own', /useEdgeDrag\(edge\)/.test(handle) && !/onPointerMove=/.test(handle))
   check('the gesture asks for start + travel', /dragEdgeTo\(edge\.id, edge\.axis, edge\.side, s\.at \+ \(pointerOf\(e\) - s\.pointer\) \/ s\.extent\)/.test(drag))

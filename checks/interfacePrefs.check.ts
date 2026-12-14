@@ -26,6 +26,7 @@ import {
   shownTone,
   type InterfacePrefs,
 } from '../src/client/interfacePrefs.ts'
+import { dmMountOf } from '../src/client/interfacePrefs.ts'
 import { readFileSync } from 'node:fs'
 
 let failures = 0
@@ -52,6 +53,8 @@ const refused: [string, unknown][] = [
   ['a dock corner that is not one of the four', { dockCorner: 'middle' }],
   ['dock labels as a string', { dockLabels: 'off' }],
   ['animations as a number', { animations: 0 }],
+  ['a DM mount that is not side or top', { dmMount: 'left' }],
+  ['a DM mount as a boolean', { dmMount: true }],
   ['a sound that is not an object', { sound: true }],
   ['a sound with a fractional volume', { sound: { on: true, volume: 4.5 } }],
   ['a sound volume above 100', { sound: { on: true, volume: 101 } }],
@@ -88,7 +91,7 @@ check('the defaults write nothing, so a reset is a removal', Object.keys(seriali
           for (const swipe of [true, false])
             for (const panelTabs of [true, false])
               for (const dm of [0, 1, 2, 3, 4, 5, 6, 7, 8, 15])
-                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8), dockCorner: ([null, 'bottom-left', 'top-right', 'bottom-right'] as const)[dm & 3], dockLabels: ([null, true, false] as const)[dm % 3], animations: ([null, false, true] as const)[dm % 3], sound: ([null, { on: true, volume: 0 }, { on: false, volume: 100 }, { on: true, volume: 5 }] as const)[dm & 3] })
+                samples.push({ mode, styled, spacing, colors, swipe, panelTabs, dmExpand: !(dm & 1), dmAnimate: !!(dm & 2), dmLight: !!(dm & 4), dmDropConfirm: !(dm & 8), dockCorner: ([null, 'bottom-left', 'top-right', 'bottom-right'] as const)[dm & 3], dockLabels: ([null, true, false] as const)[dm % 3], animations: ([null, false, true] as const)[dm % 3], dmMount: ([null, 'side', 'top'] as const)[(dm >> 1) % 3], sound: ([null, { on: true, volume: 0 }, { on: false, volume: 100 }, { on: true, volume: 5 }] as const)[dm & 3] })
         }
   const bad = samples.filter((p) => {
     const back = parseInterfacePrefs(JSON.parse(JSON.stringify(serializeInterfacePrefs(p))))
@@ -171,6 +174,11 @@ console.log('== styled off')
 check('every tone is drawn plain when styles are off, and nothing is invented for a line with none',
   TONES.every((t) => shownTone(t, { ...DEFAULT_PREFS, styled: false }) === 'standard' && shownTone(t, DEFAULT_PREFS) === t) &&
   shownTone(null, DEFAULT_PREFS) === null)
+
+console.log('== where the DM window opens (TC_PANELS 3)')
+check('no choice reads as side by side', dmMountOf(DEFAULT_PREFS) === 'side' && DEFAULT_PREFS.dmMount === null)
+check('a chosen top is kept, and read as top', dmMountOf(parseInterfacePrefs({ dmMount: 'top' })!) === 'top')
+check('the default writes nothing; a choice writes itself', !('dmMount' in serializeInterfacePrefs(DEFAULT_PREFS)) && serializeInterfacePrefs({ ...DEFAULT_PREFS, dmMount: 'side' }).dmMount === 'side')
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\ninterface prefs: all checks passed')
