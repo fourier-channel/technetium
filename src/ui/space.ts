@@ -1,3 +1,4 @@
+import { ANCHOR_RECTS, CLASSIC, PANEL_TYPES, type AnchorSet } from './anchors'
 // ---------------------------------------------------------------------------
 // The space. Pure geometry, no React.
 //
@@ -123,24 +124,24 @@ const near = (a: number, b: number) => Math.abs(a - b) < EPS
 // a fixed object whose edges freeze the sidebar and member dividers for as
 // long as a DM is open, which reads as "the sidebar is broken", not as a
 // design. Pinning stays a deliberate choice, and then it freezes exactly that.
+// The shipped layout is stated ONCE, as the Classic anchor set (ui/anchors.ts,
+// TC_PANELS 3.1): each type's template on its anchor's rect. Side by side is
+// the same set with the DM on the anchor beside the chat; while the DM is
+// closed the two are the same space, and where it opens is dmMount.
 export function defaultSpace(): Space {
-  const leaf = (id: PanelId, r: Rect, extra: Partial<Leaf> = {}): Leaf =>
-    ({ id, ...r, locked: false, pinned: false, open: true, min: DEFAULT_MIN, last: null, ...extra })
-  return {
-    v: 4,
-    vp: { ...DEFAULT_VIEWPORT },
-    stack: [],
-    memberScale: 1,
-    leaves: {
-      sidebar: leaf('sidebar', { x0: 0, y0: 0, x1: 0.18, y1: 1 }),
-      dock:    leaf('dock',    { x0: 0.18, y0: 0, x1: 0.85, y1: 0.28 }, { locked: true, open: false }),
-      threads: leaf('threads', { x0: 0.18, y0: 0, x1: 0.85, y1: 0.22 }, { open: false }),
-      main:    leaf('main',    { x0: 0.18, y0: 0, x1: 0.85, y1: 1 }),
-      thread:  leaf('thread',  { x0: 0.85, y0: 0, x1: 0.85, y1: 1 }, { open: false }),
-      members: leaf('members', { x0: 0.85, y0: 0, x1: 1, y1: 1 }),
-      domain:  leaf('domain',  { x0: 0.18, y0: 0, x1: 0.18, y1: 1 }, { open: false }),
-    },
+  return spaceFromAnchors(CLASSIC)
+}
+
+/** A shipped layout: each panel type's template on its anchor's rect. */
+export function spaceFromAnchors(set: AnchorSet): Space {
+  const leaves = {} as Record<PanelId, Leaf>
+  // The order the shipped layout has always listed its leaves in, so the
+  // Classic layout is byte-for-byte the one before anchors (checks/anchors).
+  for (const id of ['sidebar', 'dock', 'threads', 'main', 'thread', 'members', 'domain'] as PanelId[]) {
+    const t = PANEL_TYPES[id].template
+    leaves[id] = { id, ...ANCHOR_RECTS[set.anchors[id]], locked: t.locked, pinned: false, open: t.open, min: DEFAULT_MIN, last: null }
   }
+  return { v: 4, vp: { ...DEFAULT_VIEWPORT }, stack: [], memberScale: 1, leaves }
 }
 
 export function openLeaves(s: Space): Leaf[] {

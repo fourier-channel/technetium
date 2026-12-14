@@ -38,7 +38,7 @@ console.log('== the wiring')
   check('no path opens the dock in the column by hand any more', !/openInColumn\(prev, 'dock'/.test(provider))
   check('a change of mount moves an open DM window, still open, and only a change: a saved layout loads as saved',
     /const changed = mountRef\.current !== mount\s*\n\s*mountRef\.current = mount\s*\n\s*if \(changed\) setSpace\(\(prev\) => remountDock\(prev, mount\)\)/.test(provider))
-  check('the mount is the person\'s, side when they have not chosen', /const mount = dmMountOf\(useInterfacePrefs\(client\)\.prefs\)/.test(provider))
+  check('the mount is the person\'s, side when they have not chosen', /const io = useInterfacePrefs\(client\)\s*\n\s*const mount = dmMountOf\(io\.prefs\)/.test(provider))
   const app = read('App.tsx')
   check('<main> is a row side by side and a column on top', /const dockSideDrawn = dockDrawnSide\(space, dmMount\)/.test(app) && /flexDirection: dockSideDrawn \? 'row' : 'column'/.test(app))
   const dock = read('ui/DmDock.tsx')

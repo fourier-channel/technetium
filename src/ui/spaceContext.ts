@@ -48,6 +48,9 @@ export interface SpaceApi {
   // undone once with `revert`; `save` stores the CURRENT layout under a name.
   presets: {
     list: Preset[]
+    /** The shipped layouts; `current` is the one whose DM mount is in use. */
+    builtins: { name: string; current: boolean }[]
+    applyBuiltin: (name: string) => boolean
     defaultName: string | null
     mobileName: string | null
     apply: (name: string) => boolean

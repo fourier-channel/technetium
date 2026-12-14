@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RoomEvent, type MatrixEvent, type Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { directRoomIds } from '../client/dm'
-import { bringBackPanel, clampMemberScale, closeDock, closeDomain, closeInColumn, openDock, remountDock, closeThreadView, defaultSpace, deserialize, dismiss, dragEdgeTo, moveDivider, openDomain, openInColumn, openThreadView, present, pushEdge, putAwayPanel, reflow, serialize, setFlag, setMin, setViewport, singleSlot, type PanelId, type Space } from './space'
+import { bringBackPanel, clampMemberScale, closeDock, closeDomain, closeInColumn, openDock, remountDock, closeThreadView, defaultSpace, deserialize, dismiss, dragEdgeTo, spaceFromAnchors, moveDivider, openDomain, openInColumn, openThreadView, present, pushEdge, putAwayPanel, reflow, serialize, setFlag, setMin, setViewport, singleSlot, type PanelId, type Space } from './space'
 import { currentViewport, deviceIsMobile, readLayoutStore, useStoredSpace } from './spaceState'
 import { dropPreset, MAX_PRESETS, putPreset, resetStamp, resetToDefault, setDefaultPreset, setMobilePreset, setOverflow as setStoreOverflow, wantsDefaultReset, withoutResetParam } from './presets'
 import { LayoutResetNotice } from './LayoutResetNotice'
 import { SpaceCtx, type SpaceApi } from './spaceContext'
 import { useInterfacePrefs } from '../client/interfaceStore'
+import { BUILTIN_SETS, builtinSet } from './anchors'
 import { dmMountOf } from '../client/interfacePrefs'
 
 // The real-estate contract for the whole screen (see space.ts), and the DM
@@ -31,7 +32,10 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
   // Where the DM window opens (TC_PANELS 3): side by side unless the person
   // chose the top. Read by the DM that arrives on its own, too, through a ref
   // kept current in an effect (G-tc01).
-  const mount = dmMountOf(useInterfacePrefs(client).prefs)
+  const io = useInterfacePrefs(client)
+  const mount = dmMountOf(io.prefs)
+  // The store's own function: stable, so the api below is not rebuilt per render.
+  const ioUpdate = io.update
   const mountRef = useRef(mount)
   useEffect(() => {
     // A CHANGE of mount moves an open DM window there, still open. Not the
@@ -156,6 +160,19 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
       list: store.presets,
       defaultName: store.defaultPreset,
       mobileName: store.mobilePreset,
+      // The shipped layouts (ui/anchors.ts, TC_PANELS 3.1): Side by side and
+      // Classic. Applying one sets the layout to its anchor set and writes
+      // where a DM opens -- the one fact both read (basis c335097). Revert
+      // undoes the layout; the DM setting is Interface Options', and stays.
+      builtins: BUILTIN_SETS.map((b) => ({ name: b.name, current: b.dmMount === mount })),
+      applyBuiltin: (name) => {
+        const set = builtinSet(name)
+        if (!set) return false
+        setUndoCode(serialize(space))
+        chooseSpace(setViewport(spaceFromAnchors(set), currentViewport()))
+        ioUpdate((p) => ({ ...p, dmMount: set.dmMount }))
+        return true
+      },
       apply: (name) => {
         const p = store.presets.find((x) => x.name === name)
         if (!p) return false
@@ -181,7 +198,7 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
     setOverflow: (mode) => setStore(setStoreOverflow(store, mode)),
     singleSlot: oneSlot,
   })
-  }, [space, editMode, dockRoom, setSpace, chooseSpace, store, setStore, oneSlot, undoCode, mount])
+  }, [space, editMode, dockRoom, setSpace, chooseSpace, store, setStore, oneSlot, undoCode, mount, ioUpdate])
 
   return (
     <SpaceCtx.Provider value={api}>

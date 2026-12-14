@@ -4,6 +4,9 @@ import { PANEL_IDS, type PanelId } from './space'
 import { domainEnabled } from '../client/domainMode'
 import { PanelChrome } from './PanelChrome'
 
+// The value prefix of a built-in preset in the list (ui/anchors.ts).
+const BUILTIN = 'builtin:'
+
 // What each panel is called to a person. The ids are internal.
 const PANEL_LABEL: Record<PanelId, string> = {
   sidebar: 'Room list',
@@ -25,7 +28,10 @@ export function LayoutEditor() {
   const [newName, setNewName] = useState('')
   if (!editMode) return null
   const code = exportCode()
-  const selected = presets.list.find((p) => p.name === picked) ?? null
+  // A built-in preset's value carries a prefix, so a saved one of the same
+  // name is still its own entry.
+  const builtin = picked.startsWith(BUILTIN) ? picked.slice(BUILTIN.length) : null
+  const selected = builtin ? null : presets.list.find((p) => p.name === picked) ?? null
   const marks = (name: string) =>
     [presets.defaultName === name ? 'default' : null, presets.mobileName === name ? 'mobile' : null]
       .filter(Boolean).join(', ')
@@ -90,20 +96,36 @@ export function LayoutEditor() {
       <div className="tc-layout-editor-help">
         Save a layout you like, then point a device at it. A phone opens on the
         MOBILE preset; everything else opens on the DEFAULT. Revert undoes the
-        last apply, import or reset, once.
+        last apply, import or reset, once. The built-in presets also set where
+        a direct message opens (Interface Options), which Revert leaves as it is.
       </div>
       <label className="tc-layout-editor-row">
         <span>Presets</span>
         <select value={picked} onChange={(e) => setPicked(e.target.value)}>
-          <option value="">{presets.list.length ? 'Pick a preset' : 'No presets saved yet'}</option>
-          {presets.list.map((p) => (
-            <option key={p.name} value={p.name}>{marks(p.name) ? `${p.name} (${marks(p.name)})` : p.name}</option>
-          ))}
+          <option value="">Pick a preset</option>
+          {/* The shipped layouts (TC_PANELS 3.1): applying one also sets
+              where a direct message opens, so the one marked is the one
+              your DMs follow now. A saved preset can share a name with
+              one of these; the value keeps them apart. */}
+          <optgroup label="Built in">
+            {presets.builtins.map((b) => (
+              <option key={b.name} value={BUILTIN + b.name}>{b.current ? `${b.name} (how DMs open now)` : b.name}</option>
+            ))}
+          </optgroup>
+          <optgroup label={presets.list.length ? 'Saved' : 'Saved: none yet'}>
+            {presets.list.map((p) => (
+              <option key={p.name} value={p.name}>{marks(p.name) ? `${p.name} (${marks(p.name)})` : p.name}</option>
+            ))}
+          </optgroup>
         </select>
         <button
           type="button"
-          disabled={!selected}
-          onClick={() => setNote(selected && presets.apply(selected.name) ? `Applied ${selected.name}.` : 'That preset could not be applied.')}
+          disabled={!selected && !builtin}
+          onClick={() => setNote(
+            builtin
+              ? (presets.applyBuiltin(builtin) ? `Applied ${builtin}.` : 'That preset could not be applied.')
+              : selected && presets.apply(selected.name) ? `Applied ${selected.name}.` : 'That preset could not be applied.',
+          )}
         >
           Apply
         </button>
