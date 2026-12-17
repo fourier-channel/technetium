@@ -74,6 +74,43 @@ export async function signIn(page, base, settleMs = 12000) {
   await page.waitForTimeout(settleMs)
 }
 
+/** Signs tcprobe in through the closed door's sign-in PANEL (canon
+ *  docs/design/TC_LANDING.md sec 2): the per-browser opt-in is set, the MAS
+ *  form is filled inside the frame, and the app must take the code from the
+ *  framed callback WITHOUT the top page ever leaving `base`. Answers what it
+ *  saw: `topLeft` (any top-level navigation off `base`, which must be none)
+ *  and `doorGone` (the door unmounted after sign-in). Throws when the sign-in
+ *  does not complete. signOut works on it as on signIn. */
+export async function signInFramed(page, base, settleMs = 12000) {
+  const env = creds()
+  const onRequest = (r) => {
+    const u = new URL(r.url())
+    if (/\/authorize$/.test(u.pathname)) { issuers.set(page, u.origin + '/'); page.off('request', onRequest) }
+  }
+  page.on('request', onRequest)
+  const topLeft = []
+  page.on('framenavigated', (f) => { if (f === page.mainFrame() && !f.url().startsWith(base)) topLeft.push(new URL(f.url()).origin) })
+  await page.goto(base)
+  await page.evaluate(() => localStorage.setItem('net.41chan.door_opt_in', '1'))
+  await page.reload()
+  await page.waitForSelector('iframe.tc-door-frame', { timeout: 30000 })
+  const frame = page.frameLocator('iframe.tc-door-frame')
+  await frame.locator('input[name="username"]').waitFor({ timeout: 30000 })
+  await frame.locator('input[name="username"]').click(); await page.keyboard.insertText(env.TC_PROBE_USER)
+  await frame.locator('input[name="password"]').click(); await page.keyboard.insertText(env.TC_PROBE_PASSWORD)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(3000)
+  const cont = frame.getByRole('button', { name: /continue/i })
+  if (await page.locator('iframe.tc-door-frame').count() && await cont.count().catch(() => 0)) await cont.first().click()
+  await page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 })
+  await rememberDevice(page)
+  // The door stays closed through the first sync and slides open once the
+  // client is up (src/ui/door.ts doorPhase): wait for that, with a deadline.
+  const doorGone = await page.locator('.tc-door').waitFor({ state: 'detached', timeout: 60000 }).then(() => true, () => false)
+  await page.waitForTimeout(settleMs)
+  return { topLeft, doorGone }
+}
+
 // The device id only, out of the app's stored session; the tokens beside it
 // never leave the page.
 async function rememberDevice(page) {
@@ -121,13 +158,18 @@ export async function signOut(page) {
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 160)
 
 async function appLogOut(page) {
-  const logout = page.locator('button.tc-pill', { hasText: /^Log out$/ })
-  if (!(await logout.isVisible().catch(() => false))) {
-    // The button sits in the room list's header: bring the list back.
+  // Log out sits in the Manage session dropdown, under the avatar in the
+  // room list's header (Developer 2026-12-13, board #1374).
+  const manage = page.locator('button.tc-manage-session-btn')
+  if (!(await manage.isVisible().catch(() => false))) {
+    // Bring the room list back.
     const tab = page.locator(".tc-pulltab[data-target='sidebar']")
     if (await tab.count()) await tab.first().click()
-    await logout.waitFor({ state: 'visible', timeout: 10000 })
+    await manage.waitFor({ state: 'visible', timeout: 10000 })
   }
+  if ((await manage.getAttribute('aria-expanded')) !== 'true') await manage.click()
+  const logout = page.locator('.tc-manage-session-foot button.tc-pill', { hasText: /^Log out$/ })
+  await logout.waitFor({ state: 'visible', timeout: 10000 })
   let revoked = 0
   const done = new Promise((resolve) => {
     const onResponse = (r) => {
@@ -140,7 +182,9 @@ async function appLogOut(page) {
   })
   await logout.click()
   await done
-  await page.getByRole('button', { name: /log in/i }).first().waitFor({ timeout: 15000 })
+  // Signed out again: today's landing has a Log in button; the closed door
+  // (a browser that opted in) has its sign-in panel instead.
+  await page.getByRole('button', { name: /log in/i }).or(page.locator('.tc-door')).first().waitFor({ timeout: 15000 })
   return revoked
 }
 
