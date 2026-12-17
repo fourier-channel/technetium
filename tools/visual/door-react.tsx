@@ -9,6 +9,8 @@ import { ClientContext } from '../../src/client/clientContextValue'
 import { CRYPTO_LOAD_IDLE } from '../../src/client/cryptoProgress'
 import type { CallbackResult } from '../../src/client/framedSignIn'
 import { DoorBackdrop, DoorHost } from '../../src/onboarding/Door'
+import { showDoorPreview } from '../../src/ui/doorPreview'
+;(window as unknown as { showDoorPreview: () => void }).showDoorPreview = showDoorPreview
 
 // The opt-in, so the door is on whatever the dev default says.
 localStorage.setItem('net.41chan.door_opt_in', '1')

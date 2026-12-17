@@ -8,6 +8,7 @@ import {
   type MasPage,
 } from '../client/framedSignIn'
 import { reportIgnored } from '../client/report'
+import { endDoorPreview, useDoorPreview } from '../ui/doorPreview'
 import {
   DOOR_OPEN_MS,
   PAGE_HEADING,
@@ -56,7 +57,20 @@ export function DoorHost() {
     return () => clearTimeout(t)
   }, [phase])
 
-  if (phase === 'none' || gone) return null
+  // "Show me the door" (ui/doorPreview.ts): the door over the signed-in app,
+  // with no sign-in behind it, opened by its own button or Escape.
+  const preview = useDoorPreview()
+  const [previewOpening, setPreviewOpening] = useState(false)
+  useEffect(() => {
+    if (!previewOpening) return
+    const t = setTimeout(() => { setPreviewOpening(false); endDoorPreview() }, DOOR_OPEN_MS)
+    return () => clearTimeout(t)
+  }, [previewOpening])
+
+  if (phase === 'none' || gone) {
+    if (!preview) return null
+    return <Door opening={previewOpening} signingIn={false} preview onOpen={() => setPreviewOpening(true)} />
+  }
   return <Door opening={phase === 'opening'} signingIn={status !== 'awaiting_login'} />
 }
 
@@ -80,8 +94,14 @@ export function DoorBackdrop() {
   )
 }
 
-function Door({ opening, signingIn }: { opening: boolean; signingIn: boolean }) {
+function Door({ opening, signingIn, preview = false, onOpen }: { opening: boolean; signingIn: boolean; preview?: boolean; onOpen?: () => void }) {
   const { cryptoLoad } = useClient()
+  useEffect(() => {
+    if (!preview || !onOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpen() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview, onOpen])
   return (
     <div className="tc-door" data-opening={opening ? 'true' : 'false'}>
       <div className="tc-door-leaf" data-side="left" aria-hidden />
@@ -95,7 +115,7 @@ function Door({ opening, signingIn }: { opening: boolean; signingIn: boolean }) 
           <FourierSay lines={FOURIER_INTRO} />
         </div>
         <section className="tc-door-panel" aria-label="Sign in">
-          <SignInPanel signingIn={signingIn} />
+          {preview ? <PreviewSignIn onOpen={onOpen} /> : <SignInPanel signingIn={signingIn} />}
         </section>
         <section className="tc-door-panel" aria-labelledby="keys-arrival-title">
           <KeysArrivalCard state={cryptoLoad} label={keysLabel(cryptoLoad)} />
@@ -105,11 +125,26 @@ function Door({ opening, signingIn }: { opening: boolean; signingIn: boolean }) 
             signed out as well as in, and the sign-out's own progress. */}
         <footer className="tc-door-foot">
           <Pip2Link full />
-          <SiteReset />
-          <SignOutStatus />
+          {/* A preview runs over a live session: no purge from it. */}
+          {!preview && <SiteReset />}
+          {!preview && <SignOutStatus />}
         </footer>
       </main>
     </div>
+  )
+}
+
+/** Where the sign-in page sits, in a preview: nothing is asked of MAS. */
+function PreviewSignIn({ onOpen }: { onOpen?: () => void }) {
+  return (
+    <PanelBody heading="Sign in">
+      <p className="tc-door-note" style={{ marginBottom: 12 }}>
+        This is a preview. When you are signed out, the sign-in page opens here, and signing in opens the door.
+      </p>
+      <button type="button" className="tc-door-primary" onClick={onOpen}>
+        Open the door
+      </button>
+    </PanelBody>
   )
 }
 

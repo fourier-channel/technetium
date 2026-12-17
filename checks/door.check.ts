@@ -133,5 +133,21 @@ console.log('== the stylesheet and the wiring')
   check('the MAS origin comes from what MAS published, never a literal', /masOrigin: originOf\(authMetadata\.authorization_endpoint\)/.test(ctx))
 }
 
+
+console.log('== the switch can be seen to work: Show me the door (Developer, 2026-12-17)')
+{
+  const settings = readFileSync(new URL('../src/ui/SettingsDialog.tsx', import.meta.url), 'utf8')
+  const door = readFileSync(new URL('../src/onboarding/Door.tsx', import.meta.url), 'utf8')
+  const store = await import('../src/ui/doorPreview.ts')
+  check('Settings offers Show me the door, wired to the preview store', /onClick=\{showDoorPreview\}[\s\S]{0,40}Show me the door/.test(settings))
+  check('the switch says it shows only after you log out', /only after you log out/.test(settings) && /You see it after you log out, or now with Show me the door/.test(settings))
+  check('signed in (phase none), a preview mounts the door with no sign-in behind it',
+    /if \(phase === 'none' \|\| gone\) \{\s*if \(!preview\) return null\s*return <Door [^>]*preview onOpen=/.test(door))
+  check('a preview asks nothing of MAS and offers no purge',
+    /preview \? <PreviewSignIn onOpen=\{onOpen\} \/> : <SignInPanel/.test(door) && /\{!preview && <SiteReset \/>\}/.test(door))
+  check('a preview ends on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => \{ setPreviewOpening\(false\); endDoorPreview\(\) \}, DOOR_OPEN_MS\)/.test(door))
+  check('the preview store starts off', typeof store.showDoorPreview === 'function' && typeof store.endDoorPreview === 'function')
+}
+
 console.log(failures ? `\n${failures} FAILED` : '\ndoor: all ok')
 if (failures) process.exit(1)

@@ -4,6 +4,7 @@ import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/dom
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
 import { waveboardEnabled, waveboardOptInStore } from '../waveboard/waveboard'
 import { doorEnabled, doorOptInStore } from '../client/doorMode'
+import { showDoorPreview } from './doorPreview'
 import { zeroEnabled, zeroOptInStore } from '../client/zeroOptIn'
 import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
@@ -232,7 +233,8 @@ export function SettingsDialog({ onClose, onEditLayout }: { onClose: () => void;
           <div className="tc-settings-optin">
             <p className="tc-settings-note">
               The closed door is not finished: while signed out, this browser shows the sign-in and the encryption box
-              in panels on a closed door instead of the usual welcome page. Turning it on here affects this browser only.
+              in panels on a closed door instead of the usual welcome page. Turning it on here affects this browser only,
+              and you see it only after you log out. To see it now without logging out, use Show me the door.
             </p>
             <button
               className="tc-pill"
@@ -242,13 +244,17 @@ export function SettingsDialog({ onClose, onEditLayout }: { onClose: () => void;
                   if (doorOn) doorOptInStore.remove()
                   else doorOptInStore.write('1')
                   setDoorOn(!doorOn)
-                  setDoorNote(doorOn ? 'Off the next time you are signed out.' : 'On the next time you are signed out.')
+                  setDoorNote(doorOn ? 'Off. The usual welcome page shows after you log out.' : 'On. You see it after you log out, or now with Show me the door.')
                 } catch {
                   setDoorNote('This browser refused to store the setting, so nothing changed.')
                 }
               }}
             >
               {doorOn ? 'Turn the closed door off' : 'Turn the closed door on'}
+            </button>
+            {' '}
+            <button className="tc-pill" type="button" onClick={showDoorPreview}>
+              Show me the door
             </button>
             {doorNote && <p className="tc-settings-note tc-tone-warn">{doorNote}</p>}
           </div>

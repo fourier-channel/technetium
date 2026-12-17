@@ -74,6 +74,19 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/door-${engine}-opening.png` })
     await page.waitForTimeout(900)
     check('and unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
+    // Signed in, Settings' "Show me the door" shows it over the app, with no
+    // sign-in behind it and no purge on it, and its own button opens it.
+    await page.evaluate(() => window.showDoorPreview())
+    await page.waitForSelector('.tc-door', { timeout: 5000 })
+    check('signed in, Show me the door shows the door', (await page.locator('.tc-door').getAttribute('data-opening')) === 'false')
+    check('the preview frames nothing and offers no purge',
+      (await page.locator('.tc-door-frame').count()) === 0 && (await page.locator('.tc-door fourier-dock').count()) === 0)
+    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-preview.png` })
+    await page.getByRole('button', { name: 'Open the door' }).click()
+    await page.waitForTimeout(250)
+    check('its button opens it', (await page.locator('.tc-door').getAttribute('data-opening')) === 'true')
+    await page.waitForTimeout(900)
+    check('and the preview unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
     await ctx.close()
   }
   // 3. A frame that never shows MAS is said, loudly.
