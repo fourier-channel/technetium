@@ -62,5 +62,20 @@ console.log('== the stylesheet')
   check('its divider is its left edge', /\.tc-dmdock\[data-mount='side'\] \.tc-dmdock-grip \{[^}]*left: 0;/.test(css))
 }
 
+console.log('== side by side, the row cannot push the DM window out')
+{
+  // <main> is a ROW when the DM is at the side. A flex item's automatic
+  // minimum width is its content's min-content width, and the thread strip's
+  // track of cards is thousands of px wide: without minWidth 0 on the chat
+  // region's wrapper, pulling the thread list down widened it past <main> and
+  // pushed the DM window out of the clip, leaving its tab (Developer,
+  // 2026-12-17; measured in Firefox and Chromium: the window went from x=580
+  // to x=2640 in a 1000px row).
+  const app = read('App.tsx')
+  const start = app.indexOf('<DmDock />')
+  const wrap = /<div style=\{\{ flex: 1, display: 'flex', minHeight: 0([^}]*)\}\}>/.exec(app.slice(start))
+  check('the chat region beside the DM window is a row item with minWidth 0', !!wrap && /minWidth: 0/.test(wrap[1]), wrap?.[0])
+}
+
 console.log(failures ? `\n${failures} FAILED` : '\ndmMount: all ok')
 if (failures) process.exit(1)

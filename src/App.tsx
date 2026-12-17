@@ -565,7 +565,12 @@ function App() {
             a tile that takes width from the column, so the thread list and
             the chat SHRINK for it rather than being covered. The dock keeps
             its span, so the domain owns its space up past the thread list. */}
-        <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        {/* minWidth: 0 as well as minHeight: side by side <main> is a ROW,
+            and a flex item's automatic minimum is its content's min-content
+            width -- the thread strip's track of cards, thousands of px. That
+            widened this column past <main> and pushed the DM window out of
+            its clip, leaving only its tab (Developer, 2026-12-17). */}
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
           {/* position: relative so the domain tab rides THIS column's right edge. */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative' }}>
             {/* The thread list: attached to the bottom of the DM window, taking

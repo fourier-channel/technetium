@@ -37,6 +37,7 @@ const ops: Op[] = [
 
 let failures = 0
 let sideSteps = 0
+let listBesideDock = 0
 const runs = 3000, steps = 14
 for (let r = 0; r < runs && failures < 5; r++) {
   let s = defaultSpace()
@@ -58,6 +59,18 @@ for (let r = 0; r < runs && failures < 5; r++) {
       for (const l of openLeaves(before)) console.log(`       ${l.id} x=${l.x0.toFixed(3)}..${l.x1.toFixed(3)} y=${l.y0.toFixed(3)}..${l.y1.toFixed(3)} min=${l.min}`)
       break
     }
+    // The thread list never moves the DM window (Developer, 2026-12-17: pulling
+    // the list down "collapsed" the side DM; the geometry was right and the
+    // row's CSS was not -- checks/dmMount holds that half).
+    if ((op.name === 'openList' || op.name === 'closeList') && before.leaves.dock.open) {
+      const a = before.leaves.dock, b = after.leaves.dock
+      listBesideDock++
+      if (!b.open || dockSide(before) !== dockSide(after) || (dockSide(before) && (a.x0 !== b.x0 || a.x1 !== b.x1 || a.y0 !== b.y0 || a.y1 !== b.y1))) {
+        failures++
+        console.log(`  FAIL ${op.name} moved or closed the DM window after: ${trace.join(' > ')}`)
+        break
+      }
+    }
     s = after
     if (dockSide(s)) sideSteps++
   }
@@ -65,6 +78,8 @@ for (let r = 0; r < runs && failures < 5; r++) {
 // The side mount must actually be reached, or the ops above fuzz nothing new.
 if (sideSteps < 1000) { failures++; console.log(`  FAIL the side-mounted dock was reached on only ${sideSteps} steps`) }
 else console.log(`  ok   the side-mounted dock was on screen after ${sideSteps} of ${runs * steps} steps`)
+if (listBesideDock < 500) { failures++; console.log(`  FAIL the thread list moved beside an open DM on only ${listBesideDock} steps`) }
+else console.log(`  ok   the thread list opened or closed beside an open DM ${listBesideDock} times; the side DM never moved`)
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
 console.log(`  ok   ${runs} random sequences of ${steps} ops: always a tiling, closes always succeed`)
 console.log('\nALL CHECKS PASSED')
