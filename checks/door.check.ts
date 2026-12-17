@@ -34,11 +34,11 @@ const TC = 'https://tc.example.test'
 const frame = { name: 'the panel frame' }
 const other = { name: 'some other window' }
 
-console.log('== MAS page names: only from MAS, only from the panel, only the four')
+console.log('== MAS page names: only from MAS, only from the panel, only the five (#2303)')
 {
   const good = { origin: MAS, source: frame, data: { source: MAS_MESSAGE_SOURCE, page: 'login' } }
   check('control: MAS, the panel, a known page is accepted', masPageFrom(good, frame, MAS) === 'login')
-  check('every one of the four names is accepted',
+  check('every one of the five names is accepted, "other" included', MAS_PAGES.length === 5 && MAS_PAGES.includes('other') &&
     MAS_PAGES.every((p) => masPageFrom({ ...good, data: { source: MAS_MESSAGE_SOURCE, page: p } }, frame, MAS) === p))
   check('another origin is refused', masPageFrom({ ...good, origin: 'https://evil.example.test' }, frame, MAS) === null)
   check('our own origin is refused (only MAS speaks for MAS)', masPageFrom({ ...good, origin: TC }, frame, MAS) === null)

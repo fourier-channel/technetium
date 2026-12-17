@@ -43,6 +43,7 @@ export const PAGE_HEADING: Readonly<Record<MasPage, string>> = Object.freeze({
   register: 'Create account',
   consent: 'Allow Technetium',
   error: 'Sign-in problem',
+  other: 'Sign in',
 })
 
 /** The encryption panel's progress words before sign-in, where the box's own

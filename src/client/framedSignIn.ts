@@ -9,7 +9,7 @@
 //   1. MAS's page name. The MAS templates post {source: '41chan-mas', page}
 //      to their parent when framed (desk-synapse-deploy, #2269). Accepted only
 //      from the MAS origin -- read from the discovered issuer, never a literal
-//      -- only from the panel's own frame, and only as one of four names. It
+//      -- only from the panel's own frame, and only as one of five names. It
 //      steers which line Fourier says beside the panel and proves the frame
 //      really shows MAS. Nothing from a form ever rides on it.
 //
@@ -27,7 +27,10 @@
 // ---------------------------------------------------------------------------
 
 export const MAS_MESSAGE_SOURCE = '41chan-mas'
-export const MAS_PAGES = ['login', 'register', 'consent', 'error'] as const
+// The five names MAS sends (#2303): 'other' is every MAS page that is none of
+// the four, such as recovery or logged out, so a working page never reads as
+// a frame that cannot show MAS.
+export const MAS_PAGES = ['login', 'register', 'consent', 'error', 'other'] as const
 export type MasPage = (typeof MAS_PAGES)[number]
 
 export const CALLBACK_MESSAGE_SOURCE = 'tc-callback'
