@@ -38,16 +38,38 @@ import './formant-bridge.css'
 import App from './App.tsx'
 import { ClientProvider } from './client/ClientContext'
 import { CryptoArrivalHost } from './onboarding/CryptoArrivalHost'
+import { DoorHost } from './onboarding/Door'
 import { SpaceProvider } from './ui/SpaceProvider'
 import { handleStepUpCallback } from './client/adminStepUp'
+import { callbackMessage, callbackToHand } from './client/framedSignIn'
 
 // TEMPORARY (#1367 item 7): ?case=upper|lower for the Developer to compare.
 import { bootWantsZero, bootZero } from './client/zeroBoot'
 
 // The administrator step-up's pop-up lands here with its code: it hands the
 // code to the window that asked and closes, and starts no app (adminStepUp.ts).
+// The sign-in panel's frame lands here too: same-origin with the landing that
+// holds it, it hands its result to that landing and starts no app
+// (client/framedSignIn.ts, canon TC_LANDING.md section 2).
 // Zero mode starts here, before anything opens storage (client/zeroBoot.ts).
-if (!handleStepUpCallback()) {
+function handFramedCallback(): boolean {
+  let parentOrigin: string | null = null
+  const framed = window.parent !== window
+  try {
+    // Throws for a cross-origin parent, which is never handed anything.
+    if (framed) parentOrigin = window.parent.location.origin
+  } catch {
+    parentOrigin = null
+  }
+  const cb = callbackToHand(window.location.search, window.location.origin, framed, parentOrigin)
+  if (!cb) return false
+  // The code must not sit in this frame's address or history.
+  window.history.replaceState(null, '', window.location.pathname)
+  window.parent.postMessage(callbackMessage(cb), window.location.origin)
+  return true
+}
+
+if (!handleStepUpCallback() && !handFramedCallback()) {
   const host = document.getElementById('root')!
   const render = () => createRoot(host).render(
     <StrictMode>
@@ -56,6 +78,7 @@ if (!handleStepUpCallback()) {
           <App />
         </SpaceProvider>
         <CryptoArrivalHost />
+        <DoorHost />
       </ClientProvider>
     </StrictMode>,
   )

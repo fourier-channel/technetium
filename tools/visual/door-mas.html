@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- A stand-in for MAS's framed page (door-react.html). ?page=<name> posts that
+     page name to the parent the way #2269's templates do; ?silent=1 posts
+     nothing (the frame that cannot show MAS). ?return=1 then sends the frame
+     to the parent origin's callback with a code, as MAS's redirect does. -->
+<html><head><meta charset="utf-8"></head>
+<body style="font:14px sans-serif;background:#fff;color:#111;padding:16px">
+<p>stand-in sign-in page</p>
+<script>
+  const q = new URLSearchParams(location.search)
+  const parentOrigin = q.get('parent')
+  if (!q.get('silent')) parent.postMessage({ source: '41chan-mas', page: q.get('page') || 'login' }, parentOrigin)
+  if (q.get('return')) setTimeout(() => { location.href = parentOrigin + '/?code=C0DE&state=ST4TE' }, 300)
+</script>
+</body></html>

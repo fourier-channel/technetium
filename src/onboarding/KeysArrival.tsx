@@ -22,13 +22,33 @@ import {
 
 export function KeysArrival({ state, onDismiss }: { state: CryptoLoadState; onDismiss?: () => void }) {
   if (!shouldShowCryptoBox(state)) return null
-
-  const pct = cryptoPercent(state)
-  const failed = state.phase === 'failed'
-
   return (
     <div style={scrim} role="dialog" aria-modal="true" aria-labelledby="keys-arrival-title">
       <div style={box}>
+        <KeysArrivalCard state={state} onDismiss={onDismiss} />
+      </div>
+    </div>
+  )
+}
+
+// The box's contents, one implementation (D-tc01): the dialog above while the
+// engine arrives after sign-in, and the closed door's encryption panel, where
+// it is read BEFORE sign-in (canon TC_LANDING.md section 1). `label` replaces
+// the progress line's words only; the bar and its honesty are the same.
+export function KeysArrivalCard({ state, onDismiss, label }: {
+  state: CryptoLoadState
+  onDismiss?: () => void
+  label?: string
+}) {
+  const pct = cryptoPercent(state)
+  const failed = state.phase === 'failed'
+  // Idle is only ever drawn by the closed door, before sign-in: nothing is
+  // happening yet, so the bar is empty and STILL -- a moving stripe there
+  // would claim work that is not running, and loop at idle (door.mjs).
+  const idle = state.phase === 'idle'
+
+  return (
+      <>
         {/* Deliberate spelling and spacing -- the operator's title, verbatim. */}
         <div id="keys-arrival-title" style={title}>
           A r gh   the  Ke  y    s
@@ -53,21 +73,21 @@ export function KeysArrival({ state, onDismiss }: { state: CryptoLoadState; onDi
             data-keys-fill
             style={{
               ...fill,
-              width: pct === null ? '100%' : `${pct}%`,
+              width: idle ? '0%' : pct === null ? '100%' : `${pct}%`,
               opacity: failed ? 0.35 : 1,
               background: failed
                 ? 'var(--cpd-color-text-critical-primary, #d6483b)'
                 : 'var(--cpd-color-bg-accent-rest, #3390ff)',
               // An unknown total gets a moving stripe, never a filled bar --
               // a full bar that is not full is a lie (G-e3).
-              animation: pct === null && !failed ? 'keysIndeterminate 1200ms linear infinite' : undefined,
+              animation: pct === null && !failed && !idle ? 'keysIndeterminate 1200ms linear infinite' : undefined,
             }}
           />
         </div>
 
         <div style={failed ? { ...meta, color: 'var(--cpd-color-text-critical-primary, #d6483b)' } : meta}
              role="status" aria-live="polite">
-          {cryptoProgressLabel(state)}
+          {label ?? cryptoProgressLabel(state)}
         </div>
 
         {failed && onDismiss && (
@@ -87,8 +107,7 @@ export function KeysArrival({ state, onDismiss }: { state: CryptoLoadState; onDi
             [data-keys-fill] { animation: none !important; }
           }
         `}</style>
-      </div>
-    </div>
+      </>
   )
 }
 

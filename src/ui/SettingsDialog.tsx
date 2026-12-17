@@ -3,6 +3,7 @@ import { useClient } from '../client/clientContextValue'
 import { applyDomainOptIn, domainOptInStore, domainEnabled } from '../client/domainMode'
 import { replaceEnabled, replaceOptInStore } from '../client/pictureReplace'
 import { waveboardEnabled, waveboardOptInStore } from '../waveboard/waveboard'
+import { doorEnabled, doorOptInStore } from '../client/doorMode'
 import { zeroEnabled, zeroOptInStore } from '../client/zeroOptIn'
 import { signedDevicesEnabled, signedDevicesOptInStore } from '../client/signedDevices'
 import { reportEnabled, reportOptInStore } from '../client/contentReport'
@@ -38,6 +39,8 @@ export function SettingsDialog({ onClose, onEditLayout }: { onClose: () => void;
   const [replaceOn, setReplaceOn] = useState(() => replaceEnabled())
   const [waveboardOn, setWaveboardOn] = useState(() => waveboardEnabled())
   const [waveboardNote, setWaveboardNote] = useState<string | null>(null)
+  const [doorOn, setDoorOn] = useState(() => doorEnabled())
+  const [doorNote, setDoorNote] = useState<string | null>(null)
   const [zeroOn, setZeroOn] = useState(() => zeroEnabled())
   const [zeroNote, setZeroNote] = useState<string | null>(null)
   const [replaceNote, setReplaceNote] = useState<string | null>(null)
@@ -225,6 +228,29 @@ export function SettingsDialog({ onClose, onEditLayout }: { onClose: () => void;
               {waveboardOn ? 'Turn Waveboard off' : 'Turn Waveboard on'}
             </button>
             {waveboardNote && <p className="tc-settings-note tc-tone-warn">{waveboardNote}</p>}
+          </div>
+          <div className="tc-settings-optin">
+            <p className="tc-settings-note">
+              The closed door is not finished: while signed out, this browser shows the sign-in and the encryption box
+              in panels on a closed door instead of the usual welcome page. Turning it on here affects this browser only.
+            </p>
+            <button
+              className="tc-pill"
+              type="button"
+              onClick={() => {
+                try {
+                  if (doorOn) doorOptInStore.remove()
+                  else doorOptInStore.write('1')
+                  setDoorOn(!doorOn)
+                  setDoorNote(doorOn ? 'Off the next time you are signed out.' : 'On the next time you are signed out.')
+                } catch {
+                  setDoorNote('This browser refused to store the setting, so nothing changed.')
+                }
+              }}
+            >
+              {doorOn ? 'Turn the closed door off' : 'Turn the closed door on'}
+            </button>
+            {doorNote && <p className="tc-settings-note tc-tone-warn">{doorNote}</p>}
           </div>
           <div className="tc-settings-optin">
             <p className="tc-settings-note">

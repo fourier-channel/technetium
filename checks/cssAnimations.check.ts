@@ -102,7 +102,9 @@ const LOADERS: Record<string, Proof[]> = {
     ['onboarding/KeysArrival.tsx', /if \(!shouldShowCryptoBox\(state\)\) return null/, 'the keys box goes when the load is done'],
     ['client/cryptoProgress.ts', /return state\.phase === 'downloading' \|\| state\.phase === 'installing' \|\| state\.phase === 'failed'/,
       'done is ready; failed stays to say so'],
-    ['onboarding/KeysArrival.tsx', /pct === null && !failed \? 'keysIndeterminate/, 'and a failed load stops the bar'],
+    ['onboarding/KeysArrival.tsx', /pct === null && !failed && !idle \? 'keysIndeterminate/,
+      'and a failed load stops the bar, and so does idle (the closed door draws it before sign-in)'],
+    ['onboarding/Door.tsx', /setTimeout\(\(\) => setGone\(true\), DOOR_OPEN_MS\)/, 'the door that carries the box goes when it opens'],
   ],
 }
 

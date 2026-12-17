@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Mounts the REAL closed door (onboarding/Door.tsx) with a fake client,
+     through the dev server, so the React tree's own output is what is looked
+     at and driven (door.mjs). The sign-in frame loads door-mas.html from
+     http://localhost:<port>, a different ORIGIN from 127.0.0.1:<port>, standing
+     in for MAS. Proves what the door draws and which messages it believes for
+     these inputs; does NOT prove anything against a live MAS. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: #101317; }</style>
+</head>
+<body>
+<div id="root"></div>
+<pre id="result" style="position:fixed;bottom:0;left:0;z-index:99999;color:#ccc;margin:0">running</pre>
+<script type="module" src="./door-react.tsx"></script>
+</body>
+</html>

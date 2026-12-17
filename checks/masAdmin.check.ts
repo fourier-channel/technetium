@@ -91,7 +91,9 @@ console.log('\n-- main.tsx starts no app in the pop-up --')
 {
   const main = src('main.tsx')
   check('main.tsx asks handleStepUpCallback before rendering',
-    /if \(!handleStepUpCallback\(\)\)/.test(main) && main.indexOf('handleStepUpCallback()') < main.indexOf('.render('))
+    // First in the condition; the sign-in panel's framed callback follows it
+    // (client/framedSignIn.ts, checks/door.check.ts).
+    /if \(!handleStepUpCallback\(\)( && !handFramedCallback\(\))?\)/.test(main) && main.indexOf('handleStepUpCallback()') < main.indexOf('.render('))
   const su = src('client/adminStepUp.ts')
   check('the callback strips the code from the address bar', /history\.replaceState\(/.test(su))
   check('the step-up writes nothing to storage', !/localStorage|sessionStorage|indexedDB/.test(su.replace(/\/\/.*$/gm, '')))

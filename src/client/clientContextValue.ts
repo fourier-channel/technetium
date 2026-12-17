@@ -1,3 +1,4 @@
+import type { CallbackResult } from './framedSignIn'
 import type { ExitChoice } from './zero'
 import { createContext, useContext } from 'react'
 import type { MatrixClient } from 'matrix-js-sdk'
@@ -47,6 +48,10 @@ export interface ClientContextValue {
   // 'create' opens MAS on its register page (OIDC prompt=create) rather than
   // its login page; MAS links between the two either way.
   login: (intent?: 'create') => Promise<void>
+  /** The sign-in panel's URL and the MAS origin it frames (TC_LANDING.md). */
+  prepareFramedLogin: (intent?: 'create') => Promise<{ url: string; masOrigin: string | null }>
+  /** The panel's frame returned through the callback. */
+  finishFramedLogin: (cb: CallbackResult) => void
   logout: () => void
   // Log out, then delete everything else this client stored in the browser
   // except the encryption keys (client/browserPurge.ts), then reload. If any

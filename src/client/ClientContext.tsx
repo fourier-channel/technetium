@@ -24,6 +24,7 @@ import { BOORU_ORIGIN } from './booruUrl'
 import { DEVICE_LOCK_CHANNEL, acquireDeviceLock, deviceLockName, type LockManagerLike } from './deviceLock'
 import { compareDevice, ForeignTokensError } from './sessionIdentity'
 import { generateLoginUrl } from './oidcAuthorize'
+import { originOf, type CallbackResult } from './framedSignIn'
 import { detail, reportIgnored } from './report'
 import type { ExitChoice } from './zero'
 import { reloadIntoZero, zeroPageGuards } from './zeroBoot'
@@ -375,38 +376,67 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Discover the homeserver and build the MAS authorization URL. Shared by
+  // the full-page flow and the sign-in panel (canon TC_LANDING.md section 2),
+  // so the two cannot ask MAS for different things. Throws; callers report.
+  const buildLoginUrl = async (intent?: 'create'): Promise<{ url: string; masOrigin: string | null }> => {
+    const homeserver = DEFAULT_HOMESERVER
+    const discovery = await sdk.AutoDiscovery.findClientConfig(homeserver)
+    const hsResult = discovery['m.homeserver']
+    if (hsResult.state !== 'SUCCESS') {
+      throw new Error(`Discovery failed: ${hsResult.state} ${hsResult.error ?? ''}`)
+    }
+    const baseUrl = hsResult.base_url
+    if (!baseUrl) throw new Error('Discovery returned no base URL')
+
+    const tmpClient = sdk.createClient({ baseUrl })
+    const authMetadata = await tmpClient.getAuthMetadata()
+
+    const nonce = crypto.randomUUID().replace(/-/g, '')
+    // Not the SDK's generator: it cannot be asked for the MAS GraphQL
+    // scope that session management needs. See oidcAuthorize.ts.
+    const url = await generateLoginUrl({
+      metadata: authMetadata,
+      redirectUri: REDIRECT_URI,
+      clientId: CLIENT_ID,
+      homeserverUrl: baseUrl,
+      nonce,
+      prompt: intent,
+    })
+    // The origin the panel frames, read from what MAS published, never a
+    // literal: it is the only origin whose page names are believed.
+    return { url, masOrigin: originOf(authMetadata.authorization_endpoint) }
+  }
+
   const login = async (intent?: 'create') => {
     setSignOut(null)
-    const homeserver = DEFAULT_HOMESERVER
     try {
-      const discovery = await sdk.AutoDiscovery.findClientConfig(homeserver)
-      const hsResult = discovery['m.homeserver']
-      if (hsResult.state !== 'SUCCESS') {
-        throw new Error(`Discovery failed: ${hsResult.state} ${hsResult.error ?? ''}`)
-      }
-      const baseUrl = hsResult.base_url
-      if (!baseUrl) throw new Error('Discovery returned no base URL')
-
-      const tmpClient = sdk.createClient({ baseUrl })
-      const authMetadata = await tmpClient.getAuthMetadata()
-
-      const nonce = crypto.randomUUID().replace(/-/g, '')
-      // Not the SDK's generator: it cannot be asked for the MAS GraphQL
-      // scope that session management needs. See oidcAuthorize.ts.
-      const authUrl = await generateLoginUrl({
-        metadata: authMetadata,
-        redirectUri: REDIRECT_URI,
-        clientId: CLIENT_ID,
-        homeserverUrl: baseUrl,
-        nonce,
-        prompt: intent,
-      })
-      window.location.href = authUrl
+      const { url } = await buildLoginUrl(intent)
+      window.location.href = url
     } catch (err: unknown) {
       console.error('Login start failed:', err)
       setError(detail(err))
       setStatus('error')
     }
+  }
+
+  // The sign-in panel: the same URL, handed to the panel's frame instead of
+  // the address bar. Throws, so the panel says what went wrong beside itself.
+  const prepareFramedLogin = async (intent?: 'create') => {
+    setSignOut(null)
+    return buildLoginUrl(intent)
+  }
+
+  // The panel's frame came back through the callback (main.tsx hands it up).
+  // A code finishes exactly as the full-page flow does; an error from MAS is
+  // the same error screen the full-page flow would reach.
+  const finishFramedLogin = (cb: CallbackResult) => {
+    if (cb.kind === 'code') {
+      void completeLogin(cb.code, cb.state)
+      return
+    }
+    setError(`The sign-in did not finish: ${cb.error}`)
+    setStatus('error')
   }
 
   // The single teardown. What differs between reasons is decided by
@@ -598,6 +628,8 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     error,
     userId,
     login,
+    prepareFramedLogin,
+    finishFramedLogin,
     logout,
     purge,
     signOut,

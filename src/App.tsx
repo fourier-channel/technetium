@@ -56,6 +56,8 @@ import { NavSharedContext, type NavShared } from './ui/navShared'
 import { MembersPullTab } from './ui/DmList'
 import { DomainView } from './ui/DomainView'
 import { domainEnabled } from './client/domainMode'
+import { doorEnabled } from './client/doorMode'
+import { DoorBackdrop } from './onboarding/Door'
 import { qqEnabled } from './client/qqMode'
 import { QuickQueueDrawer } from './qq/QuickQueueDrawer'
 import { threadStripCss, dmTabBesideTitle, ROOMS_TAB_TOP, MEMBERS_TAB_TOP, THREAD_TAB_TOP_EDGE, DM_SIDE_TAB_TOP } from './ui/threadStrip'
@@ -220,6 +222,8 @@ function App() {
   // the build), and re-reading it would mean a render that disagrees with the
   // one before it for no reason anybody could see.
   const [domainAvailable] = useState(domainEnabled)
+  // The closed door (#2258) is held the same way, and read once the same way.
+  const [doorOn] = useState(doorEnabled)
   // QuickQueue (tc.152) is held the same way, and read once per mount the same way.
   const [qqAvailable] = useState(qqEnabled)
   const [domainExpanded, setDomainExpanded] = useState(false)
@@ -355,6 +359,9 @@ function App() {
   if (status === 'awaiting_login') {
     // Both doors begin the OIDC/MAS sign-in; Create account asks MAS to open
     // on its register page. Fourier-chan's guidance lives on those pages.
+    // Behind the closed door (onboarding/Door.tsx, held: client/doorMode.ts)
+    // only the dim shell; the door itself is mounted beside App.
+    if (doorOn) return <DoorBackdrop />
     return <AuthLanding onProceed={(intent) => login(intent)} />
   }
 
