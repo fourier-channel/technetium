@@ -12,6 +12,17 @@ import { DoorBackdrop, DoorHost } from '../../src/onboarding/Door'
 import { showDoorPreview } from '../../src/ui/doorPreview'
 ;(window as unknown as { showDoorPreview: () => void }).showDoorPreview = showDoorPreview
 
+// While door.mjs steps a paused motion frame by frame, the door's own timers
+// must not end it: a timer that comes due while window.__hold is set waits
+// until it is cleared. Harness only.
+const realSetTimeout = window.setTimeout.bind(window)
+;(window as unknown as { __hold: boolean }).__hold = false
+window.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+  realSetTimeout(function run() {
+    if ((window as unknown as { __hold: boolean }).__hold) realSetTimeout(run, 20)
+    else fn(...args)
+  }, ms)) as unknown as typeof window.setTimeout
+
 // The opt-in, so the door is on whatever the dev default says.
 localStorage.setItem('net.41chan.door_opt_in', '1')
 

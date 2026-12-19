@@ -13,18 +13,21 @@ import { CRYPTO_LOAD_IDLE } from '../client/cryptoProgress'
 import { endDoorPreview, useDoorPreview } from '../ui/doorPreview'
 import {
   DOOR_CENTRE_MS,
+  DOOR_INIT,
+  DOOR_LATCH_MS,
   DOOR_OPEN_MS,
-  DOOR_SIDE_DELAY_MS,
-  DOOR_SIDE_MS,
-  DOOR_STRIKE_AT,
+  DOOR_WING_MS,
   KEYS_FLICKER_MS,
   PAGE_HEADING,
   backdropRects,
   doorLeaves,
-  doorPhase,
   doorSeam,
-  doorShownBy,
+  doorStep,
+  doorView,
   fourierKeyFor,
+  wingTravel,
+  type DoorView,
+  type Leaf,
   keysLabel,
   type SignInStep,
 } from '../ui/door'
@@ -41,7 +44,8 @@ import './door.css'
 // The closed door: Technetium's signed-out landing as four riveted metal
 // leaves over the dimmed shell (one per side column, the main column split in
 // two), with one column of panels on the centre seam: Fourier, the MAS
-// sign-in, the encryption box. Signing in clangs the leaves open onto Tc.
+// sign-in, the encryption box. Signing in opens the leaves onto Tc; signing
+// out closes them again, the same motion backwards.
 // Canon docs/design/TC_LANDING.md; board #2258, #2447. HELD behind
 // client/doorMode.ts.
 //
@@ -49,57 +53,64 @@ import './door.css'
 // outlive App's switch from the signed-out branch to the shell: the door stays
 // closed while the client starts, and opens over the real shell.
 //
-// Nothing moves at idle. The only motion is the opening (ui/door.ts timings),
-// unmounted on a timer (G-tc06), the finished state under reduced motion.
+// Nothing moves at idle. The only motions are the opening and the closing
+// (ui/door.ts timings), each ended on a timer (G-tc06), the finished state at
+// once under reduced motion.
 // ---------------------------------------------------------------------------
 
 export function DoorHost() {
   const { status, client } = useClient()
   const [on] = useState(doorEnabled)
-  // Whether this page load closed the door. Set while rendering, from the
-  // status, the React way to remember something about an earlier render; a
-  // resumed session never sees a door it did not close.
-  const [shown, setShown] = useState(false)
-  if (on && !shown && doorShownBy(status)) setShown(true)
-
-  const phase = doorPhase(on, shown, status, !!client)
-  const [gone, setGone] = useState(false)
+  // What the door remembers across statuses (ui/door.ts doorStep), stepped
+  // while rendering, the React way to follow a value from context. Every
+  // sign-out brings the door back; a resumed session never sees one.
+  const [door, setDoor] = useState(DOOR_INIT)
+  const stepped = doorStep(door, { type: 'status', status, hasClient: !!client })
+  if (stepped !== door) setDoor(stepped)
+  const view: DoorView = doorView(on, stepped)
   useEffect(() => {
-    if (phase !== 'opening') return
-    const t = setTimeout(() => setGone(true), DOOR_OPEN_MS)
+    if (view !== 'opening' && view !== 'closing') return
+    const ev = view === 'opening' ? { type: 'opened' as const } : { type: 'closed' as const }
+    const t = setTimeout(() => setDoor((d) => doorStep(d, ev)), DOOR_OPEN_MS)
     return () => clearTimeout(t)
-  }, [phase])
+  }, [view])
 
   // "Show me the door" (ui/doorPreview.ts): the door over the signed-in app,
   // with no sign-in behind it, opened by its own button or Escape.
-  // It plays the signed-out order: the keys title as before sign-in, then on
-  // "Open the door" the keys as they install, then the leaves.
+  // It plays the signed-out order: the leaves close over the app as a
+  // sign-out does, the keys title as before sign-in, then on "Open the door"
+  // the keys as they install, then the leaves.
   const preview = useDoorPreview()
-  const [previewStage, setPreviewStage] = useState<'closed' | 'keys' | 'opening'>('closed')
+  const [previewStage, setPreviewStage] = useState<'closing' | 'closed' | 'keys' | 'opening'>('closing')
   useEffect(() => {
+    // Only while a preview is up: the stage waits at 'closing' until one is.
+    if (previewStage === 'closing' && preview) {
+      const t = setTimeout(() => setPreviewStage('closed'), DOOR_OPEN_MS)
+      return () => clearTimeout(t)
+    }
     if (previewStage === 'keys') {
       const t = setTimeout(() => setPreviewStage('opening'), KEYS_FLICKER_MS)
       return () => clearTimeout(t)
     }
     if (previewStage === 'opening') {
-      const t = setTimeout(() => { setPreviewStage('closed'); endDoorPreview() }, DOOR_OPEN_MS)
+      const t = setTimeout(() => { setPreviewStage('closing'); endDoorPreview() }, DOOR_OPEN_MS)
       return () => clearTimeout(t)
     }
-  }, [previewStage])
+  }, [previewStage, preview])
 
-  if (phase === 'none' || gone) {
+  if (view === 'none') {
     if (!preview) return null
     return (
       <Door
-        opening={previewStage === 'opening'}
+        motion={previewStage === 'opening' ? 'opening' : previewStage === 'closing' ? 'closing' : 'closed'}
         signingIn={false}
         preview
-        keysBeforeSignIn={previewStage === 'closed'}
+        keysBeforeSignIn={previewStage === 'closed' || previewStage === 'closing'}
         onOpen={() => setPreviewStage((st) => (st === 'closed' ? 'keys' : st))}
       />
     )
   }
-  return <Door opening={phase === 'opening'} signingIn={status !== 'awaiting_login'} />
+  return <Door motion={view} signingIn={status !== 'awaiting_login'} />
 }
 
 /** The dim, shadowed shell behind the leaves: the shipped panes, empty. */
@@ -125,17 +136,25 @@ export function DoorBackdrop() {
 // The timings door.css reads, set once from ui/door.ts (D-tc01).
 const DOOR_TIMING = {
   '--tc-door-centre-ms': `${DOOR_CENTRE_MS}ms`,
-  '--tc-door-strike-ms': `${Math.round(DOOR_CENTRE_MS * DOOR_STRIKE_AT)}ms`,
-  '--tc-door-side-delay-ms': `${DOOR_SIDE_DELAY_MS}ms`,
-  '--tc-door-side-ms': `${DOOR_SIDE_MS}ms`,
+  '--tc-door-latch-ms': `${DOOR_LATCH_MS}ms`,
+  '--tc-door-wing-ms': `${DOOR_WING_MS}ms`,
+  '--tc-door-wing-left': `${-wingTravel().left * 100}%`,
+  '--tc-door-wing-right': `${wingTravel().right * 100}%`,
   '--tc-door-seam': `${doorSeam() * 100}%`,
 } as CSSProperties
 
 type Speech = { key: string; lines: readonly string[] }
 const INTRO: Speech = { key: 'intro', lines: FOURIER_INTRO }
 
-function Door({ opening, signingIn, preview = false, keysBeforeSignIn = false, onOpen }: {
-  opening: boolean
+// The leaves as two wings: each side leaf with the centre leaf that seats
+// beneath it, so the pair opens as one.
+const WINGS: { id: 'left' | 'right'; leaves: Leaf[] }[] = [
+  { id: 'left', leaves: doorLeaves().filter((l) => l.id === 'left' || l.id === 'centre-left') },
+  { id: 'right', leaves: doorLeaves().filter((l) => l.id === 'right' || l.id === 'centre-right') },
+]
+
+function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, onOpen }: {
+  motion: Exclude<DoorView, 'none'>
   signingIn: boolean
   preview?: boolean
   /** A preview over a signed-in app: show the keys as they are before sign-in. */
@@ -158,21 +177,35 @@ function Door({ opening, signingIn, preview = false, keysBeforeSignIn = false, o
     return () => window.removeEventListener('keydown', onKey)
   }, [preview, onOpen])
   return (
-    <div className="tc-door" data-opening={opening ? 'true' : 'false'} style={DOOR_TIMING}>
-      {doorLeaves().map((l) => (
-        <div
-          key={l.id}
-          className="tc-door-leaf"
-          data-leaf={l.id}
-          aria-hidden
-          style={{ left: `${l.x0 * 100}%`, width: `${(l.x1 - l.x0) * 100}%` }}
-        />
+    <div
+      className="tc-door"
+      data-opening={motion === 'opening' ? 'true' : 'false'}
+      data-closing={motion === 'closing' ? 'true' : 'false'}
+      style={DOOR_TIMING}
+    >
+      {WINGS.map((w) => (
+        <div key={w.id} className="tc-door-wing" data-wing={w.id} aria-hidden>
+          {w.leaves.map((l) => (
+            <div
+              key={l.id}
+              className="tc-door-leaf"
+              data-leaf={l.id}
+              style={{ left: `${l.x0 * 100}%`, width: `${(l.x1 - l.x0) * 100}%` }}
+            >
+              {(l.id === 'left' || l.id === 'right') && (
+                <div className="tc-door-latch">
+                  <span /><span /><span />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       ))}
       <svg className="tc-door-wave" aria-hidden viewBox="0 0 40 400" preserveAspectRatio="none">
         <path d="M20 0 C 34 25, 34 75, 20 100 S 6 175, 20 200 S 34 275, 20 300 S 6 375, 20 400" />
         <path d="M20 0 C 28 50, 28 150, 20 200 S 12 350, 20 400" />
       </svg>
-      <main className="tc-door-panels" aria-hidden={opening}>
+      <main className="tc-door-panels" aria-hidden={motion !== 'closed'}>
         <div className="tc-door-fourier">
           <FourierSay key={speech.key} lines={speech.lines} />
         </div>

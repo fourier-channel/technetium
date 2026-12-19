@@ -104,7 +104,7 @@ const LOADERS: Record<string, Proof[]> = {
       'done is ready; failed stays to say so'],
     ['onboarding/KeysArrival.tsx', /pct === null && !failed && !idle \? 'keysIndeterminate/,
       'and a failed load stops the bar, and so does idle (the closed door draws it before sign-in)'],
-    ['onboarding/Door.tsx', /setTimeout\(\(\) => setGone\(true\), DOOR_OPEN_MS\)/, 'the door that carries the box goes when it opens'],
+    ['onboarding/Door.tsx', /setTimeout\(\(\) => setDoor\(\(d\) => doorStep\(d, ev\)\), DOOR_OPEN_MS\)/, 'the door that carries the box goes when it opens'],
   ],
 }
 
