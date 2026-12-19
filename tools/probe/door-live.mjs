@@ -11,6 +11,8 @@
 // #2434): at least "login", every one from the issuer's origin and in the
 // panel's closed set, and the panel's "could not be shown here" alert never
 // rendered, after a 9 s dwell on the login page that passes its 8 s deadline.
+// And Fourier speaks once: the login page sends its step, Tc's area holds her
+// bubbles and MAS's own stand down in the frame (synapse-deploy a6bbe17).
 import { createRequire } from 'node:module'
 import { signInFramed, signOut } from './tcprobe.mjs'
 
@@ -42,6 +44,14 @@ try {
   if (!seen.masPages.some((m) => m.page === 'login')) fails.push('no "login" page name arrived')
   const stray = seen.masPages.filter((m) => m.origin !== issuer || !names.has(m.page))
   if (stray.length) fails.push('page names outside the issuer or the closed set: ' + JSON.stringify(stray))
+  const login = seen.masPages.find((m) => m.page === 'login')
+  console.log('steps:', JSON.stringify(seen.masPages.map((m) => m.step)))
+  if (!login || login.step !== 'login') fails.push('the login page did not send its step "login"')
+  if (seen.masPages.some((m) => m.step === '(not a step)')) fails.push('a step outside its shape arrived')
+  console.log('speakers on the login page:', JSON.stringify(seen.speakers))
+  // masPresent: MAS's bubbles are on the page and hidden, so a zero shown is
+  // a measurement and not a selector that found nothing.
+  if (!(seen.speakers.tc > 0 && seen.speakers.masPresent > 0 && seen.speakers.masShown === 0)) fails.push('Fourier does not speak exactly once (Tc area ' + seen.speakers.tc + ', MAS frame ' + seen.speakers.masShown + ')')
   if (seen.problemSeen) fails.push('the panel showed "could not be shown here"')
   else console.log('could-not-show alert after a 9 s dwell: never rendered')
 } catch (e) {

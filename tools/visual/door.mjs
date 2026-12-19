@@ -39,7 +39,7 @@ const firstSaid = (page) => page.locator('.tc-door-fourier .fc-bubble').first().
 const signinHeight = (page) => page.evaluate(() => Math.round(document.querySelector(".tc-door-panel[data-panel='signin']").getBoundingClientRect().height))
 const visibleLeaves = (page) => page.evaluate(() => [...document.querySelectorAll('.tc-door-leaf')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.leaf))
 // The first line of each of Fourier's runs the harness drives (src/onboarding/fourierLines.ts).
-const SAYS = { 'register/index': "Let's make you an account!", 'register/password': 'Pick a long password; a few random words beats a short jumble.' }
+const SAYS = { 'register/index': "Let's make you an account!", 'register/steps/display_name': 'Last thing to pick for your account!' }
 const heights = {}
 
 try {
@@ -58,7 +58,7 @@ try {
     await page.waitForTimeout(400)
     check('a forged page name from another window is ignored', (await heading(page)) === 'Create account')
     check('Fourier speaks the register page\'s line, in her area above the sign-in', (await firstSaid(page)) === SAYS['register/index'], await firstSaid(page))
-    await page.evaluate(() => window.postMessage({ source: '41chan-mas', page: 'register', step: 'register/password' }, '*'))
+    await page.evaluate(() => window.postMessage({ source: '41chan-mas', page: 'register', step: 'register/steps/display_name' }, '*'))
     await page.waitForTimeout(300)
     check('a forged step from another window does not move her', (await firstSaid(page)) === SAYS['register/index'])
     check('four leaves on a desktop', JSON.stringify(await visibleLeaves(page)) === JSON.stringify(['left', 'centre-left', 'centre-right', 'right']), await visibleLeaves(page))
@@ -96,9 +96,9 @@ try {
   }
   // 1b. MAS's finer step picks her line; the sign-in panel keeps its size.
   {
-    const { ctx, page } = await open('?page=register&step=register/password')
-    await page.waitForFunction((t) => document.querySelector('.tc-door-fourier .fc-bubble')?.textContent === t, SAYS['register/password'], { timeout: 10000 })
-    check('MAS\'s step picks her line for that step', (await firstSaid(page)) === SAYS['register/password'])
+    const { ctx, page } = await open('?page=register&step=register/steps/display_name')
+    await page.waitForFunction((t) => document.querySelector('.tc-door-fourier .fc-bubble')?.textContent === t, SAYS['register/steps/display_name'], { timeout: 10000 })
+    check('MAS\'s step picks her line for that step', (await firstSaid(page)) === SAYS['register/steps/display_name'])
     heights.step = await signinHeight(page)
     await ctx.close()
   }

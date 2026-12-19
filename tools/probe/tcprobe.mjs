@@ -80,8 +80,11 @@ export async function signIn(page, base, settleMs = 12000) {
  *  framed callback WITHOUT the top page ever leaving `base`. Answers what it
  *  saw: `topLeft` (any top-level navigation off `base`, which must be none)
  *  and `doorGone` (the door unmounted after sign-in). Also `masPages`: each
- *  {source:'41chan-mas'} message the top page received, as {origin, page}
- *  with page kept only when it is a short word, and `problemSeen`: whether
+ *  {source:'41chan-mas'} message the top page received, as {origin, page,
+ *  step} with page kept only when it is a short word and step only in its
+ *  shape (null when absent); `speakers`: on the login page, how many of
+ *  Fourier's bubbles Tc's area holds and how many MAS shows in the frame;
+ *  and `problemSeen`: whether
  *  the panel's "could not be shown here" alert ever rendered. `dwellMs` waits
  *  on the MAS login page before typing, so a dwell past the panel's 8 s
  *  deadline proves the alert stays away. Throws when the sign-in does not
@@ -104,7 +107,9 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
       const d = e.data
       if (d && typeof d === 'object' && d.source === '41chan-mas') {
         const name = typeof d.page === 'string' && /^[a-z]{1,16}$/.test(d.page) ? d.page : '(not a name)'
-        window.__tcMasPages.push({ origin: e.origin, page: name })
+        const step = d.step === undefined ? null
+          : typeof d.step === 'string' && /^[a-z0-9_]+(\/[a-z0-9_]+)*$/.test(d.step) && d.step.length <= 64 ? d.step : '(not a step)'
+        window.__tcMasPages.push({ origin: e.origin, page: name, step })
       }
     })
     new MutationObserver(() => {
@@ -118,6 +123,13 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
   const frame = page.frameLocator('iframe.tc-door-frame')
   await frame.locator('input[name="username"]').waitFor({ timeout: 30000 })
   if (dwellMs) await page.waitForTimeout(dwellMs)
+  // Who is speaking on the login page: Tc's area, and MAS's own bubbles in
+  // the frame (which stand down when framed, synapse-deploy a6bbe17).
+  const speakers = {
+    tc: await page.locator('.tc-door-fourier .fc-bubble').count(),
+    masShown: await frame.locator('.fc-say').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length),
+    masPresent: await frame.locator('.fc-say').count(),
+  }
   await frame.locator('input[name="username"]').click(); await page.keyboard.insertText(env.TC_PROBE_USER)
   await frame.locator('input[name="password"]').click(); await page.keyboard.insertText(env.TC_PROBE_PASSWORD)
   await page.keyboard.press('Enter')
@@ -131,7 +143,7 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
   const doorGone = await page.locator('.tc-door').waitFor({ state: 'detached', timeout: 60000 }).then(() => true, () => false)
   await page.waitForTimeout(settleMs)
   const { masPages, problemSeen } = await page.evaluate(() => ({ masPages: window.__tcMasPages ?? [], problemSeen: window.__tcProblemSeen ?? false }))
-  return { topLeft, doorGone, masPages, problemSeen, issuer: issuers.get(page) ?? null }
+  return { topLeft, doorGone, masPages, problemSeen, speakers, issuer: issuers.get(page) ?? null }
 }
 
 // The device id only, out of the app's stored session; the tokens beside it

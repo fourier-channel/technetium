@@ -193,7 +193,7 @@ console.log('== the stylesheet and the wiring')
 
 console.log('== Fourier follows the page MAS shows (#2447)')
 {
-  check('a known step is her line', fourierKeyFor('register', 'register/password', FOURIER_LINES) === 'register/password')
+  check('a known step is her line', fourierKeyFor('register', 'register/steps/display_name', FOURIER_LINES) === 'register/steps/display_name')
   check('an unknown step falls back to the page\'s line', fourierKeyFor('register', 'register/nope', FOURIER_LINES) === 'register/index')
   check('no step: the page\'s line', fourierKeyFor('login', null, FOURIER_LINES) === 'login' && fourierKeyFor('consent', null, FOURIER_LINES) === 'consent')
   check('"other" keeps what she is saying', fourierKeyFor('other', null, FOURIER_LINES) === null)
