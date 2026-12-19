@@ -13,6 +13,9 @@
 // rendered, after a 9 s dwell on the login page that passes its 8 s deadline.
 // And Fourier speaks once: the login page sends its step, Tc's area holds her
 // bubbles and MAS's own stand down in the frame (synapse-deploy a6bbe17).
+// And every Log out brings the door back (#2594): after the first, tcprobe
+// signs in again at that door with no reload, logs out again, and the door
+// must stand closed with its sign-in panel up both times.
 import { createRequire } from 'node:module'
 import { signInFramed, signOut } from './tcprobe.mjs'
 
@@ -57,7 +60,38 @@ try {
 } catch (e) {
   fails.push('sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200))
 }
+// The door is back, closed, its sign-in panel up: not the bare backdrop.
+async function doorBack(n) {
+  const there = await page.locator('.tc-door').waitFor({ state: 'attached', timeout: 10000 }).then(() => true, () => false)
+  if (!there) { fails.push(`after the ${n} Log out the door did not come back (the bare backdrop)`); return false }
+  await page.waitForFunction(() => document.querySelector('.tc-door')?.dataset.closing === 'false', null, { timeout: 5000 }).catch(() => {})
+  await page.waitForTimeout(400)
+  const st = await page.evaluate(() => ({
+    closing: document.querySelector('.tc-door')?.dataset.closing ?? null,
+    panels: Number(getComputedStyle(document.querySelector('.tc-door-panels')).opacity),
+    frame: !!document.querySelector('iframe.tc-door-frame'),
+  }))
+  console.log(`after the ${n} Log out:`, JSON.stringify(st))
+  if (!(st.closing === 'false' && st.panels > 0.99 && st.frame)) { fails.push(`after the ${n} Log out the door is not standing closed with its sign-in up`); return false }
+  return true
+}
 try { console.log('signed out', JSON.stringify(await signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+if (await doorBack('first')) {
+  try {
+    // The door's frame asked MAS while tcprobe's MAS browser session was
+    // still live, and signOut then ended that session from another tab: the
+    // frame shows a page that is no longer true. Reload the frame alone; the
+    // page, and the door state #2594 is about, stay as they are.
+    await page.evaluate(() => { const f = document.querySelector('iframe.tc-door-frame'); f.src = f.src })
+    const again = await signInFramed(page, base, 3000, 0, { fresh: false })
+    console.log('signed in again at the same door, no reload: yes')
+    if (!again.doorGone) fails.push('the door is still mounted after the second sign-in')
+  } catch (e) {
+    fails.push('second sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200))
+  }
+  try { console.log('signed out', JSON.stringify(await signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+  await doorBack('second')
+}
 await browser.close().catch(() => {})
 if (fails.length) { for (const f of fails) console.log('FAIL', f); process.exit(1) }
 console.log('PASS')

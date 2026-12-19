@@ -88,8 +88,10 @@ export async function signIn(page, base, settleMs = 12000) {
  *  the panel's "could not be shown here" alert ever rendered. `dwellMs` waits
  *  on the MAS login page before typing, so a dwell past the panel's 8 s
  *  deadline proves the alert stays away. Throws when the sign-in does not
- *  complete. signOut works on it as on signIn. */
-export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
+ *  complete. signOut works on it as on signIn. `fresh: false` signs in again
+ *  at the door already on screen, with no reload: the way a person signs back
+ *  in after a Log out (#2594). */
+export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true } = {}) {
   const env = creds()
   const onRequest = (r) => {
     const u = new URL(r.url())
@@ -116,9 +118,11 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
       if (!window.__tcProblemSeen && document.querySelector('.tc-door-problem')) window.__tcProblemSeen = true
     }).observe(document, { childList: true, subtree: true })
   })
-  await page.goto(base)
-  await page.evaluate(() => localStorage.setItem('net.41chan.door_opt_in', '1'))
-  await page.reload()
+  if (fresh) {
+    await page.goto(base)
+    await page.evaluate(() => localStorage.setItem('net.41chan.door_opt_in', '1'))
+    await page.reload()
+  }
   await page.waitForSelector('iframe.tc-door-frame', { timeout: 30000 })
   const frame = page.frameLocator('iframe.tc-door-frame')
   await frame.locator('input[name="username"]').waitFor({ timeout: 30000 })
