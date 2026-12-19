@@ -35,6 +35,12 @@ async function open(query, viewport = { width: 1280, height: 800 }, reducedMotio
   return { ctx, page }
 }
 const heading = (page) => page.locator('.tc-door-panel .tc-door-heading').first().textContent()
+const firstSaid = (page) => page.locator('.tc-door-fourier .fc-bubble').first().textContent()
+const signinHeight = (page) => page.evaluate(() => Math.round(document.querySelector(".tc-door-panel[data-panel='signin']").getBoundingClientRect().height))
+const visibleLeaves = (page) => page.evaluate(() => [...document.querySelectorAll('.tc-door-leaf')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.leaf))
+// The first line of each of Fourier's runs the harness drives (src/onboarding/fourierLines.ts).
+const SAYS = { 'register/index': "Let's make you an account!", 'register/password': 'Pick a long password; a few random words beats a short jumble.' }
+const heights = {}
 
 try {
   // 1. The frame shows the stand-in MAS; its page name is believed.
@@ -51,12 +57,49 @@ try {
     await page.evaluate(() => window.postMessage({ source: '41chan-mas', page: 'error' }, '*'))
     await page.waitForTimeout(400)
     check('a forged page name from another window is ignored', (await heading(page)) === 'Create account')
+    check('Fourier speaks the register page\'s line, in her area above the sign-in', (await firstSaid(page)) === SAYS['register/index'], await firstSaid(page))
+    await page.evaluate(() => window.postMessage({ source: '41chan-mas', page: 'register', step: 'register/password' }, '*'))
+    await page.waitForTimeout(300)
+    check('a forged step from another window does not move her', (await firstSaid(page)) === SAYS['register/index'])
+    check('four leaves on a desktop', JSON.stringify(await visibleLeaves(page)) === JSON.stringify(['left', 'centre-left', 'centre-right', 'right']), await visibleLeaves(page))
+    const order = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect()
+      const col = r('.tc-door-panels'), fc = r('.tc-door-fourier'), si = r(".tc-door-panel[data-panel='signin']"), keys = r(".tc-door-panel[data-panel='keys']")
+      const seam = r("[data-leaf='centre-left']").right
+      return { stacked: fc.bottom <= si.top && si.bottom <= keys.top, centred: Math.abs((col.left + col.right) / 2 - seam) < 2 }
+    })
+    check('one column on the seam: Fourier, then the sign-in, then the keys', order.stacked && order.centred, order)
+    heights.register = await signinHeight(page)
+    const title = await page.locator('#keys-arrival-title').getAttribute('aria-label')
+    check('the keys panel starts with the whole sentence', title === 'Alright then, keep your secrets.', title)
+    const fits = () => page.evaluate(() => { const t = document.querySelector('#keys-arrival-title'); return t.scrollWidth <= t.clientWidth })
+    check('and it fits on one line', await fits())
+    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-closed.png` })
+    await page.evaluate(() => window.setCrypto('downloading'))
+    await page.waitForTimeout(250)
+    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-keys-flicker.png` })
+    await page.waitForTimeout(1300)
+    const keys = await page.evaluate(() => {
+      const spans = [...document.querySelectorAll('#keys-arrival-title > span')]
+      const shown = spans.filter((e) => Number(getComputedStyle(e).opacity) > 0.5).map((e) => e.textContent).join('').replace(/ /g, '')
+      const left = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('#keys-arrival-title')).length
+      return { shown, label: document.querySelector('#keys-arrival-title').getAttribute('aria-label'), left }
+    })
+    check('once loading starts, only "Argh the keys" stays, and the flicker has finished', keys.shown === 'Arghthekeys' && keys.label === 'Argh the keys' && keys.left === 0, keys)
     // Nothing loops at idle.
     const infinite = await page.evaluate(() =>
       document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations === Infinity
         && (a.effect?.target instanceof Element) && a.effect.target.closest('.tc-door')).length)
     check('no infinite animation inside the door at idle', infinite === 0, infinite)
-    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-closed.png` })
+    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-keys-after.png` })
+    await ctx.close()
+  }
+  // 1b. MAS's finer step picks her line; the sign-in panel keeps its size.
+  {
+    const { ctx, page } = await open('?page=register&step=register/password')
+    await page.waitForFunction((t) => document.querySelector('.tc-door-fourier .fc-bubble')?.textContent === t, SAYS['register/password'], { timeout: 10000 })
+    check('MAS\'s step picks her line for that step', (await firstSaid(page)) === SAYS['register/password'])
+    heights.step = await signinHeight(page)
     await ctx.close()
   }
   // 2. The frame comes back through the callback: the code reaches the landing.
@@ -66,13 +109,26 @@ try {
     const fin = await page.evaluate(() => window.doorLog.finished)
     check('the framed callback hands code and state to the landing', fin?.kind === 'code' && fin.code === 'C0DE' && fin.state === 'ST4TE', fin)
     check('the panel says it is signing in', (await heading(page)) === 'Signed in')
+    heights.signedIn = await signinHeight(page)
     // The client comes up: the leaves slide apart, then the door is gone.
     await page.evaluate(() => window.setStatus('ready'))
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(120)
     const opening = await page.locator('.tc-door').getAttribute('data-opening')
     check('on sign-in the door opens', opening === 'true', opening)
-    if (shots) await page.screenshot({ path: `${shots}/door-${engine}-opening.png` })
-    await page.waitForTimeout(900)
+    const anims = await page.evaluate(() => document.getAnimations().map((a) => a.animationName).filter(Boolean).sort())
+    check('the centre leaves slam and the side leaves clang, then open', JSON.stringify(anims) === JSON.stringify(
+      ['tc-door-clang', 'tc-door-clang', 'tc-door-open-left', 'tc-door-open-right', 'tc-door-slam-left', 'tc-door-slam-right']), anims)
+    const timing = await page.evaluate(() => Object.fromEntries(document.getAnimations().filter((a) => a.animationName)
+      .map((a) => { const t = a.effect.getTiming(); return [a.animationName, `${t.delay}+${t.duration}`] })))
+    check('in two beats: slam 0+700, clang at the strike 504+140, sides open 640+480 (ui/door.ts)',
+      timing['tc-door-slam-left'] === '0+700' && timing['tc-door-clang'] === '504+140' && timing['tc-door-open-left'] === '640+480', timing)
+    // About 260, 520 and 800 ms into the opening, best effort: a screenshot
+    // takes time of its own, so these frames are for looking, not measuring.
+    for (const [wait, name] of [[140, 'a'], [260, 'b'], [280, 'c']]) {
+      await page.waitForTimeout(wait)
+      if (shots) await page.screenshot({ path: `${shots}/door-${engine}-opening-${name}.png` }).catch(() => {})
+    }
+    await page.waitForTimeout(1300)
     check('and unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
     // Signed in, Settings' "Show me the door" shows it over the app, with no
     // sign-in behind it and no purge on it, and its own button opens it.
@@ -85,7 +141,7 @@ try {
     await page.getByRole('button', { name: 'Open the door' }).click()
     await page.waitForTimeout(250)
     check('its button opens it', (await page.locator('.tc-door').getAttribute('data-opening')) === 'true')
-    await page.waitForTimeout(900)
+    await page.waitForTimeout(1400)
     check('and the preview unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
     await ctx.close()
   }
@@ -95,6 +151,8 @@ try {
     await page.waitForSelector('.tc-door-problem', { timeout: 12000 })
     const text = await page.locator('.tc-door-problem').textContent()
     check('no page name in time: the panel says it could not be shown here', /could not be shown here/.test(text), text)
+    heights.stuck = await signinHeight(page)
+    check('the sign-in panel is one size on every page and state', new Set(Object.values(heights)).size === 1 && Object.keys(heights).length === 4, heights)
     await page.locator('.tc-door-primary').click()
     check('and its own window is the primary way on', (await page.evaluate(() => window.doorLog.login)) === 1)
     await ctx.close()
@@ -106,14 +164,22 @@ try {
     const boxes = await page.evaluate(() => [...document.querySelectorAll('.tc-door-panel')].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, w: r.width, y: r.y } }))
     check('on a phone the panels stack in one column', boxes.length === 2 && boxes[1].y > boxes[0].y && Math.abs(boxes[0].x - boxes[1].x) < 2, boxes)
     check('within the screen\'s width', boxes.every((b) => b.x >= 0 && b.x + b.w <= 390), boxes)
+    check('the keys title fits on one line on a phone', await page.evaluate(() => { const t = document.querySelector('#keys-arrival-title'); return t.scrollWidth <= t.clientWidth }))
+    check('one slot: no side columns, so two leaves', JSON.stringify(await visibleLeaves(page)) === JSON.stringify(['centre-left', 'centre-right']), await visibleLeaves(page))
     if (shots) await page.screenshot({ path: `${shots}/door-${engine}-phone.png`, fullPage: false })
     await ctx.close()
   }
-  // 5. Reduced motion: no slide.
+  // 5. Reduced motion: the finished state, at once.
   {
-    const { ctx, page } = await open('?page=login', undefined, 'reduce')
-    const t = await page.evaluate(() => getComputedStyle(document.querySelector('.tc-door-leaf')).transitionDuration)
-    check('reduced motion: the leaves do not slide', /^0s(, 0s)*$/.test(t), t)
+    const { ctx, page } = await open('?page=consent&return=1', undefined, 'reduce')
+    await page.waitForFunction(() => window.doorLog?.finished !== null, null, { timeout: 15000 })
+    await page.evaluate(() => window.setStatus('ready'))
+    await page.waitForTimeout(60)
+    const st = await page.evaluate(() => ({
+      hidden: [...document.querySelectorAll('.tc-door-leaf')].every((e) => getComputedStyle(e).visibility === 'hidden'),
+      anims: document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).length,
+    }))
+    check('reduced motion: the leaves are open at once, nothing moves', st.hidden && st.anims === 0, st)
     await ctx.close()
   }
 } finally {

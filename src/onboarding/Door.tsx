@@ -1,25 +1,34 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { doorEnabled } from '../client/doorMode'
 import {
   FRAME_SHOW_TIMEOUT_MS,
   callbackFrom,
   masPageFrom,
+  masStepFrom,
   type MasPage,
 } from '../client/framedSignIn'
 import { reportIgnored } from '../client/report'
 import { endDoorPreview, useDoorPreview } from '../ui/doorPreview'
 import {
+  DOOR_CENTRE_MS,
   DOOR_OPEN_MS,
+  DOOR_SIDE_DELAY_MS,
+  DOOR_SIDE_MS,
+  DOOR_STRIKE_AT,
   PAGE_HEADING,
   backdropRects,
+  doorLeaves,
   doorPhase,
+  doorSeam,
   doorShownBy,
+  fourierKeyFor,
   keysLabel,
   type SignInStep,
 } from '../ui/door'
 import { FourierSay } from './FourierSay'
 import { FOURIER_INTRO } from './fourierIntro'
+import { FOURIER_LINES } from './fourierLines'
 import { KeysArrivalCard } from './KeysArrival'
 import { Pip2Link } from '../ui/Pip2Link'
 import { SignOutStatus } from '../ui/SignOutStatus'
@@ -27,17 +36,19 @@ import { SiteReset } from '../ui/SiteReset'
 import './door.css'
 
 // ---------------------------------------------------------------------------
-// The closed door: Technetium's signed-out landing as two riveted metal
-// leaves over the dimmed shell, with the MAS sign-in and the encryption box in
-// panels on them. Signing in slides the leaves apart onto Tc. Canon
-// docs/design/TC_LANDING.md; board #2258. HELD behind client/doorMode.ts.
+// The closed door: Technetium's signed-out landing as four riveted metal
+// leaves over the dimmed shell (one per side column, the main column split in
+// two), with one column of panels on the centre seam: Fourier, the MAS
+// sign-in, the encryption box. Signing in clangs the leaves open onto Tc.
+// Canon docs/design/TC_LANDING.md; board #2258, #2447. HELD behind
+// client/doorMode.ts.
 //
 // Mounted beside <App/> (main.tsx), like CryptoArrivalHost, because it must
 // outlive App's switch from the signed-out branch to the shell: the door stays
 // closed while the client starts, and opens over the real shell.
 //
-// Nothing moves at idle. The only motion is the one slide when it opens,
-// unmounted on a timer (G-tc06), instant under reduced motion (door.css).
+// Nothing moves at idle. The only motion is the opening (ui/door.ts timings),
+// unmounted on a timer (G-tc06), the finished state under reduced motion.
 // ---------------------------------------------------------------------------
 
 export function DoorHost() {
@@ -94,8 +105,27 @@ export function DoorBackdrop() {
   )
 }
 
+// The timings door.css reads, set once from ui/door.ts (D-tc01).
+const DOOR_TIMING = {
+  '--tc-door-centre-ms': `${DOOR_CENTRE_MS}ms`,
+  '--tc-door-strike-ms': `${Math.round(DOOR_CENTRE_MS * DOOR_STRIKE_AT)}ms`,
+  '--tc-door-side-delay-ms': `${DOOR_SIDE_DELAY_MS}ms`,
+  '--tc-door-side-ms': `${DOOR_SIDE_MS}ms`,
+  '--tc-door-seam': `${doorSeam() * 100}%`,
+} as CSSProperties
+
+type Speech = { key: string; lines: readonly string[] }
+const INTRO: Speech = { key: 'intro', lines: FOURIER_INTRO }
+
 function Door({ opening, signingIn, preview = false, onOpen }: { opening: boolean; signingIn: boolean; preview?: boolean; onOpen?: () => void }) {
   const { cryptoLoad } = useClient()
+  // Fourier speaks ONCE, here, and follows the page MAS says it is showing
+  // (#2447); MAS's own bubbles stand down inside the frame.
+  const [speech, setSpeech] = useState<Speech>(INTRO)
+  const onPage = (page: MasPage, step: string | null) => {
+    const key = fourierKeyFor(page, step, FOURIER_LINES)
+    if (key) setSpeech((cur) => (cur.key === key ? cur : { key, lines: FOURIER_LINES[key] }))
+  }
   useEffect(() => {
     if (!preview || !onOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpen() }
@@ -103,21 +133,28 @@ function Door({ opening, signingIn, preview = false, onOpen }: { opening: boolea
     return () => window.removeEventListener('keydown', onKey)
   }, [preview, onOpen])
   return (
-    <div className="tc-door" data-opening={opening ? 'true' : 'false'}>
-      <div className="tc-door-leaf" data-side="left" aria-hidden />
-      <div className="tc-door-leaf" data-side="right" aria-hidden />
+    <div className="tc-door" data-opening={opening ? 'true' : 'false'} style={DOOR_TIMING}>
+      {doorLeaves().map((l) => (
+        <div
+          key={l.id}
+          className="tc-door-leaf"
+          data-leaf={l.id}
+          aria-hidden
+          style={{ left: `${l.x0 * 100}%`, width: `${(l.x1 - l.x0) * 100}%` }}
+        />
+      ))}
       <svg className="tc-door-wave" aria-hidden viewBox="0 0 40 400" preserveAspectRatio="none">
         <path d="M20 0 C 34 25, 34 75, 20 100 S 6 175, 20 200 S 34 275, 20 300 S 6 375, 20 400" />
         <path d="M20 0 C 28 50, 28 150, 20 200 S 12 350, 20 400" />
       </svg>
       <main className="tc-door-panels" aria-hidden={opening}>
-        <div className="tc-door-intro">
-          <FourierSay lines={FOURIER_INTRO} />
+        <div className="tc-door-fourier">
+          <FourierSay key={speech.key} lines={speech.lines} />
         </div>
-        <section className="tc-door-panel" aria-label="Sign in">
-          {preview ? <PreviewSignIn onOpen={onOpen} /> : <SignInPanel signingIn={signingIn} />}
+        <section className="tc-door-panel" data-panel="signin" aria-label="Sign in">
+          {preview ? <PreviewSignIn onOpen={onOpen} /> : <SignInPanel signingIn={signingIn} onPage={onPage} />}
         </section>
-        <section className="tc-door-panel" aria-labelledby="keys-arrival-title">
+        <section className="tc-door-panel" data-panel="keys" aria-labelledby="keys-arrival-title">
           <KeysArrivalCard state={cryptoLoad} label={keysLabel(cryptoLoad)} />
         </section>
         {/* What the landing carries, the door carries: the one policy page
@@ -148,7 +185,7 @@ function PreviewSignIn({ onOpen }: { onOpen?: () => void }) {
   )
 }
 
-function SignInPanel({ signingIn }: { signingIn: boolean }) {
+function SignInPanel({ signingIn, onPage }: { signingIn: boolean; onPage: (page: MasPage, step: string | null) => void }) {
   const { prepareFramedLogin, finishFramedLogin, login } = useClient()
   const frame = useRef<HTMLIFrameElement>(null)
   const [step, setStep] = useState<SignInStep>('preparing')
@@ -186,6 +223,7 @@ function SignInPanel({ signingIn }: { signingIn: boolean }) {
       const p = masPageFrom(msg, panel, masOrigin)
       if (p) {
         setPage(p)
+        onPage(p, masStepFrom(ev.data))
         setStep((s) => (s === 'framing' || s === 'stuck' || s === 'shown' ? 'shown' : s))
         return
       }
@@ -200,6 +238,9 @@ function SignInPanel({ signingIn }: { signingIn: boolean }) {
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
+    // onPage only sets the door's state; a new function each render need not
+    // re-subscribe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [masOrigin, finishFramedLogin])
 
   // No page name in time: the frame cannot show MAS here. Said, not hidden.

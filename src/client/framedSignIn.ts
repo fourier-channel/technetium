@@ -83,6 +83,16 @@ export function masPageFrom(ev: FrameMessage, panel: unknown, masOrigin: string 
   return isMasPage(ev.data.page) ? ev.data.page : null
 }
 
+/** MAS's finer step, when its message carries one beside the page name: the
+ *  page's template key (pages/<step>.html). Only its shape is checked here;
+ *  ui/door.ts fourierKeyFor admits it only when it names one of Fourier's own
+ *  lines. Call only on a message masPageFrom accepted. */
+export function masStepFrom(data: unknown): string | null {
+  if (!plainObject(data)) return null
+  const s = data.step
+  return typeof s === 'string' && /^[a-z0-9_]+(\/[a-z0-9_]+)*$/.test(s) && s.length <= 64 ? s : null
+}
+
 /** Read ?code&state or ?error&state the way the full-page flow does. */
 export function readCallback(search: string): CallbackResult | null {
   const p = new URLSearchParams(search)

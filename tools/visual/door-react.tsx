@@ -19,20 +19,22 @@ const q = new URLSearchParams(location.search)
 const masOrigin = `http://localhost:${location.port}`
 const stub = new URL(`${masOrigin}/tools/visual/door-mas.html`)
 stub.searchParams.set('parent', location.origin)
-for (const k of ['page', 'silent', 'return']) { const v = q.get(k); if (v) stub.searchParams.set(k, v) }
+for (const k of ['page', 'silent', 'return', 'step']) { const v = q.get(k); if (v) stub.searchParams.set(k, v) }
 
 const log = { finished: null as CallbackResult | null, login: 0 }
 ;(window as unknown as { doorLog: typeof log }).doorLog = log
-const bridge = { setStatus: (s: string) => { void s } }
+const bridge = { setStatus: (s: string) => { void s }, setCrypto: (p: string) => { void p } }
 ;(window as unknown as { setStatus: (s: string) => void }).setStatus = (s) => bridge.setStatus(s)
+;(window as unknown as { setCrypto: (p: string) => void }).setCrypto = (p) => bridge.setCrypto(p)
 
 export function Harness() {
   const [status, setStatus] = useState('awaiting_login')
-  useEffect(() => { bridge.setStatus = setStatus }, [])
+  const [cryptoPhase, setCryptoPhase] = useState('idle')
+  useEffect(() => { bridge.setStatus = setStatus; bridge.setCrypto = setCryptoPhase }, [])
   const value = {
     status,
     client: status === 'ready' ? ({} as never) : null,
-    cryptoLoad: CRYPTO_LOAD_IDLE,
+    cryptoLoad: cryptoPhase === 'idle' ? CRYPTO_LOAD_IDLE : { ...CRYPTO_LOAD_IDLE, phase: cryptoPhase, received: Math.round(CRYPTO_LOAD_IDLE.total / 3) },
     prepareFramedLogin: async () => ({ url: stub.href, masOrigin }),
     finishFramedLogin: (cb: CallbackResult) => { log.finished = cb },
     login: async () => { log.login++ },

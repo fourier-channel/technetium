@@ -11,11 +11,30 @@ import {
   callbackMessage,
   callbackToHand,
   masPageFrom,
+  masStepFrom,
   originOf,
   readCallback,
 } from '../src/client/framedSignIn.ts'
 import { doorEnabledFrom } from '../src/client/doorMode.ts'
-import { backdropRects, doorPhase, doorShownBy, keysLabel, PAGE_HEADING } from '../src/ui/door.ts'
+import {
+  DOOR_CENTRE_MS,
+  DOOR_OPEN_MS,
+  DOOR_SIDE_DELAY_MS,
+  DOOR_SIDE_MS,
+  DOOR_STRIKE_AT,
+  KEYS_RESIDUE,
+  KEYS_SENTENCE,
+  backdropRects,
+  doorLeaves,
+  doorPhase,
+  doorSeam,
+  doorShownBy,
+  fourierKeyFor,
+  keysLabel,
+  keysTitle,
+  PAGE_HEADING,
+} from '../src/ui/door.ts'
+import { FOURIER_LINES } from '../src/onboarding/fourierLines.ts'
 import { CRYPTO_LOAD_IDLE } from '../src/client/cryptoProgress.ts'
 import { ANCHOR_RECTS } from '../src/ui/anchors.ts'
 
@@ -105,6 +124,19 @@ console.log('== when the door is up')
   check('a resumed session never sees a door it did not close',
     doorPhase(true, false, 'ready', true) === 'none' && !doorShownBy('starting') && doorShownBy('awaiting_login'))
   check('before sign-in the encryption box says when it installs, not "Waiting"', keysLabel(CRYPTO_LOAD_IDLE) === 'Installs when you sign in')
+  check('the door unmounts only after the last leaf has travelled',
+    DOOR_OPEN_MS > DOOR_SIDE_DELAY_MS + DOOR_SIDE_MS && DOOR_SIDE_DELAY_MS > DOOR_CENTRE_MS * DOOR_STRIKE_AT && DOOR_OPEN_MS > DOOR_CENTRE_MS)
+  const leaves = doorLeaves()
+  const contiguous = leaves.every((l, i) => l.x1 > l.x0 && (i === 0 || Math.abs(leaves[i - 1].x1 - l.x0) < 1e-9))
+  check('four leaves, edge to edge, over the room list, the two halves of the main column, the member list',
+    leaves.length === 4 && contiguous && leaves[0].x0 === 0 && leaves[3].x1 === 1
+      && leaves[1].x1 === doorSeam() && Math.abs(doorSeam() - (ANCHOR_RECTS.chat.x0 + ANCHOR_RECTS.chat.x1) / 2) < 1e-9, leaves)
+  const title = keysTitle()
+  check('the keys title before loading is the whole sentence', title.map((c) => c.ch).join('') === KEYS_SENTENCE)
+  check('what stays spells the residue, in order', title.filter((c) => c.keep && c.ch !== ' ').map((c) => c.ch).join('') === KEYS_RESIDUE.replace(/ /g, ''))
+  check('the residue is taken word by word: Argh from Alright, the from then',
+    title.slice(0, 7).filter((c) => c.keep).map((c) => c.ch).join('') === 'Argh' && title.slice(8, 12).filter((c) => c.keep).map((c) => c.ch).join('') === 'the')
+  check('the comma and the full stop go', title.filter((c) => /[,.]/.test(c.ch)).every((c) => !c.keep))
   const rects = backdropRects()
   check('the dim shell is the shipped layout\'s open panes (anchors.ts, stated once)',
     rects.length === 3 && rects[0] === ANCHOR_RECTS.left && rects[1] === ANCHOR_RECTS.chat && rects[2] === ANCHOR_RECTS.right)
@@ -113,12 +145,35 @@ console.log('== when the door is up')
 console.log('== the stylesheet and the wiring')
 {
   const css = read('onboarding/door.css')
-  check('nothing in the door animates at idle: no animation of any kind', !/animation\s*:/.test(css) && !/@keyframes/.test(css))
-  check('the one motion is the leaves\' transform', /\.tc-door-leaf \{[^}]*transition: transform /.test(css))
-  check('reduced motion stops it', /@media \(prefers-reduced-motion: reduce\) \{\s*\.tc-door-leaf,\s*\.tc-door-panels,\s*\.tc-door-wave \{ transition: none; \}/.test(css))
+  // Every rule that sets an animation is an opening rule: nothing moves at idle.
+  const animRules = [...css.matchAll(/([^{}]+)\{[^{}]*\banimation\s*:[^{}]*\}/g)].map((m) => m[1].trim())
+  const idleAnim = animRules.filter((sel) => !sel.includes("[data-opening='true']"))
+  check('nothing in the door animates at idle: every animation rule is an opening rule',
+    animRules.length >= 4 && idleAnim.length === 0, idleAnim)
+  check('no infinite animation of any kind', !/infinite/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
+  // Each keyframe set moves by transform alone (and may set its own easing).
+  const frames = [...css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)]
+  const props = frames.flatMap((m) => [...m[2].matchAll(/([a-z-]+)\s*:/g)].map((p) => `${m[1]}:${p[1]}`))
+  const stray = props.filter((p) => !/:(transform|animation-timing-function)$/.test(p))
+  check('the opening\'s keyframes move by transform only', frames.length === 5 && props.length > 0 && stray.length === 0, stray)
+  check('the strike in the keyframes is DOOR_STRIKE_AT (D-tc01)',
+    (css.match(new RegExp(`${Math.round(DOOR_STRIKE_AT * 100)}% \\{ transform: translateX\\(-?104%\\)`, 'g')) ?? []).length === 2)
+  check('reduced motion gives the finished state at once',
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.tc-door\[data-opening='true'\] \.tc-door-leaf\[data-leaf\] \{ animation: none; visibility: hidden; \}/.test(css))
+  check('the centre leaves travel beneath the side leaves',
+    /\[data-leaf='centre-left'\],\s*\.tc-door-leaf\[data-leaf='centre-right'\] \{ z-index: 1; \}/.test(css)
+      && /\[data-leaf='left'\],\s*\.tc-door-leaf\[data-leaf='right'\] \{ z-index: 2;/.test(css))
+  check('the sign-in panel holds one size whatever MAS shows', /\.tc-door-panel\[data-panel='signin'\] \{[^}]*height: clamp\(/.test(css)
+    && /\.tc-door-frame \{[^}]*flex: 1 1 auto;/.test(css) && !/\.tc-door-frame \{[^}]*[^-]height:/.test(css))
+  check('Fourier\'s area holds one size, so the panels never move as she speaks', /\.tc-door-fourier \{[^}]*height: clamp\(/.test(css))
   check('above the crypto box\'s scrim', /\.tc-door \{[^}]*z-index: 9500;/.test(css))
   const door = read('onboarding/Door.tsx')
-  check('the door unmounts on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => setGone\(true\), DOOR_OPEN_MS\)/.test(door) && !/transitionend|onTransitionEnd/.test(door))
+  check('the door unmounts on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => setGone\(true\), DOOR_OPEN_MS\)/.test(door) && !/transitionend|onTransitionEnd|animationend|onAnimationEnd/.test(door))
+  check('the stylesheet\'s timings are set from ui/door.ts, once (D-tc01)',
+    /'--tc-door-centre-ms': `\$\{DOOR_CENTRE_MS\}ms`/.test(door) && /'--tc-door-side-delay-ms': `\$\{DOOR_SIDE_DELAY_MS\}ms`/.test(door)
+      && /'--tc-door-side-ms': `\$\{DOOR_SIDE_MS\}ms`/.test(door) && /'--tc-door-strike-ms': `\$\{Math\.round\(DOOR_CENTRE_MS \* DOOR_STRIKE_AT\)\}ms`/.test(door))
+  check('Fourier speaks once, in her area, keyed by the page so each page starts her run',
+    /<FourierSay key=\{speech\.key\} lines=\{speech\.lines\} \/>/.test(door) && (door.match(/<FourierSay /g) ?? []).length === 1)
   check('the MAS origin is shown as text, with the way to its own window', /Signing in at <strong>\{host\}<\/strong>/.test(door) && /Open in its own window/.test(door))
   check('passkeys are delegated to the MAS origin only, both get and create (#2275)',
     /publickey-credentials-get \$\{masOrigin\}; publickey-credentials-create \$\{masOrigin\}/.test(door) && !/publickey-credentials-get \*/.test(door))
@@ -133,6 +188,30 @@ console.log('== the stylesheet and the wiring')
   check('the MAS origin comes from what MAS published, never a literal', /masOrigin: originOf\(authMetadata\.authorization_endpoint\)/.test(ctx))
 }
 
+
+console.log('== Fourier follows the page MAS shows (#2447)')
+{
+  check('a known step is her line', fourierKeyFor('register', 'register/password', FOURIER_LINES) === 'register/password')
+  check('an unknown step falls back to the page\'s line', fourierKeyFor('register', 'register/nope', FOURIER_LINES) === 'register/index')
+  check('no step: the page\'s line', fourierKeyFor('login', null, FOURIER_LINES) === 'login' && fourierKeyFor('consent', null, FOURIER_LINES) === 'consent')
+  check('"other" keeps what she is saying', fourierKeyFor('other', null, FOURIER_LINES) === null)
+  check('an inherited name is never a line (__proto__, constructor)',
+    fourierKeyFor('other', '__proto__', FOURIER_LINES) === null && fourierKeyFor('other', 'constructor', FOURIER_LINES) === null)
+  check('every page\'s line exists', (['login', 'register', 'consent', 'error'] as const).every((p) => fourierKeyFor(p, null, FOURIER_LINES) !== null))
+  check('a step is read only in its shape', masStepFrom({ step: 'register/steps/display_name' }) === 'register/steps/display_name'
+    && masStepFrom({ step: '../x' }) === null && masStepFrom({ step: 'a//b' }) === null && masStepFrom({ step: 7 }) === null
+    && masStepFrom({}) === null && masStepFrom('register') === null && masStepFrom({ step: 'x'.repeat(65) }) === null)
+  // One copy of her words (D-tc01): when synapse-deploy's checkout is beside
+  // this one, every seeded line is the MAS page's line, byte for byte.
+  let mas: string | null = null
+  try { mas = readFileSync(new URL('../../synapse-deploy/mas/templates/components/fourier_lines.html', import.meta.url), 'utf8') } catch { mas = null }
+  if (mas === null) console.log('  note: synapse-deploy is not beside this checkout; her copy was not compared')
+  else {
+    const theirs = Object.fromEntries([...mas.matchAll(/^\s*"pages\/([^"]+)\.html": (\[.*?\]),?$/gm)].map((m) => [m[1], JSON.parse(m[2]) as string[]]))
+    const differ = Object.keys({ ...theirs, ...FOURIER_LINES }).filter((k) => JSON.stringify(theirs[k]) !== JSON.stringify(FOURIER_LINES[k]))
+    check('her lines here are the MAS pages\' lines (D-tc01)', Object.keys(theirs).length > 10 && differ.length === 0, differ)
+  }
+}
 
 console.log('== the switch can be seen to work: Show me the door (Developer, 2026-12-17)')
 {

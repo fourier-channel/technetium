@@ -1,10 +1,11 @@
-import { type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import {
   cryptoPercent,
   cryptoProgressLabel,
   shouldShowCryptoBox,
   type CryptoLoadState,
 } from '../client/cryptoProgress'
+import { KEYS_RESIDUE, KEYS_SENTENCE, keysTitle } from '../ui/door'
 
 // ---------------------------------------------------------------------------
 // The crypto engine's arrival, shown rather than hidden (D-e6).
@@ -49,15 +50,14 @@ export function KeysArrivalCard({ state, onDismiss, label }: {
 
   return (
       <>
-        {/* Deliberate spelling and spacing -- the operator's title, verbatim. */}
-        <div id="keys-arrival-title" style={title}>
-          A r gh   the  Ke  y    s
-        </div>
+        <KeysTitle idle={idle} />
 
         <p style={body}>
-          Retrieving and installing the vodozemac encryption module. End-to-End
-          Encryption (E2EE) will be active in private chats by default. It will
-          be otherwise inactive in most rooms on this server.
+          {idle
+            ? 'When you sign in, Technetium retrieves and installs the vodozemac encryption module. '
+            : 'Retrieving and installing the vodozemac encryption module. '}
+          End-to-End Encryption (E2EE) will be active in private chats by
+          default. It will be otherwise inactive in most rooms on this server.
         </p>
 
         <div
@@ -103,11 +103,47 @@ export function KeysArrivalCard({ state, onDismiss, label }: {
             0% { transform: translateX(-100%); }
             100% { transform: translateX(100%); }
           }
+          @keyframes keysFlickerOut {
+            0% { opacity: 1; }
+            14% { opacity: 0.1; }
+            24% { opacity: 0.9; }
+            38% { opacity: 0; }
+            50% { opacity: 0.6; }
+            62% { opacity: 0; }
+            100% { opacity: 0; }
+          }
+          [data-keys-gone] { animation: keysFlickerOut 640ms steps(1, end) var(--keys-delay, 0ms) both; }
+          [data-keys-gone][data-keys-settled] { animation: none; opacity: 0; }
           @media (prefers-reduced-motion: reduce) {
             [data-keys-fill] { animation: none !important; }
+            [data-keys-gone] { animation: none !important; opacity: 0; }
           }
         `}</style>
       </>
+  )
+}
+
+// The title (the operator's, #2447): the whole sentence until the module
+// starts loading; then every letter but those spelling KEYS_RESIDUE flickers
+// out where it stands, so the survivors keep their places. Finite, opacity
+// only. A box that mounts already loading (the dialog after a full-page
+// sign-in) shows the residue settled, with no flicker to replay.
+function KeysTitle({ idle }: { idle: boolean }) {
+  const [sawIdle] = useState(idle)
+  return (
+    <div id="keys-arrival-title" style={title} aria-label={idle ? KEYS_SENTENCE : KEYS_RESIDUE}>
+      {keysTitle().map((c, i) => (
+        <span
+          key={i}
+          aria-hidden
+          data-keys-gone={!idle && !c.keep ? '' : undefined}
+          data-keys-settled={!idle && !c.keep && !sawIdle ? '' : undefined}
+          style={{ '--keys-delay': `${(i * 7) % 13 * 55}ms` } as CSSProperties}
+        >
+          {c.ch}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -132,10 +168,11 @@ const box: CSSProperties = {
 
 const title: CSSProperties = {
   fontFamily: 'var(--mod-face-data)',
-  fontSize: '1.35rem',
+  // One line at every width, so the letters that stay keep their places.
+  fontSize: 'min(1.1rem, 3.6vw)',
   letterSpacing: '0.02em',
   marginBottom: '0.75rem',
-  whiteSpace: 'pre-wrap',
+  whiteSpace: 'pre',
 }
 
 const body: CSSProperties = {
