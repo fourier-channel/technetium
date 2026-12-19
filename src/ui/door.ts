@@ -27,26 +27,96 @@ export function doorPhase(on: boolean, shown: boolean, status: ClientStatus, has
   return 'none'
 }
 
-/** Whether the door is to be shown at all on this page load: it closes only
- *  over a signed-out landing, never over a session that resumed. */
-export function doorShownBy(status: ClientStatus): boolean {
-  return status === 'awaiting_login'
+/**
+ * What the door remembers across statuses, walked by doorStep. One page load
+ * can sign in and out any number of times: a plain Log Out does not reload
+ * the page (ClientContext endSession), so every sign-out must bring the door
+ * back. Until 2026-12-20 a flag set when the opening finished was never
+ * cleared, and a second Log Out landed on the bare backdrop (#2594).
+ */
+export interface DoorState {
+  status: ClientStatus
+  hasClient: boolean
+  /** This page load has shown the door: it closes only over a signed-out
+   *  landing or a sign-out, never over a session that resumed. */
+  shown: boolean
+  /** The opening has finished and the door is unmounted, until the next
+   *  sign-out closes it again. */
+  gone: boolean
+  /** The door is closing over the app that was just signed out of. */
+  closing: boolean
 }
 
-/** The opening, in two beats (the Developer's drawing, #2447): the two centre
- *  leaves slam out first, beneath the side leaves, overshoot and settle; the
- *  side leaves take the clang, then open onto the side columns. door.css reads
- *  these as custom properties the door sets (D-tc01), so the timer below and
- *  the motion cannot drift apart. */
-export const DOOR_CENTRE_MS = 700
-/** When the centre leaves strike: the overshoot keyframe in door.css. */
-export const DOOR_STRIKE_AT = 0.72
-export const DOOR_SIDE_DELAY_MS = 640
-export const DOOR_SIDE_MS = 480
-/** The door unmounts on a TIMER of this length, never on transitionend or
- *  animationend, which a no-op change never fires (G-tc06). It outlasts the
- *  last leaf's travel. */
-export const DOOR_OPEN_MS = DOOR_SIDE_DELAY_MS + DOOR_SIDE_MS + 80
+export type DoorEvent =
+  | { type: 'status'; status: ClientStatus; hasClient: boolean }
+  /** The opening's timer ran out (DOOR_OPEN_MS). */
+  | { type: 'opened' }
+  /** The closing's timer ran out (DOOR_OPEN_MS). */
+  | { type: 'closed' }
+
+export const DOOR_INIT: DoorState = { status: 'starting', hasClient: false, shown: false, gone: false, closing: false }
+
+/** The app was on screen: the door, if any, had opened away. */
+function appUp(s: DoorState): boolean {
+  return s.status === 'ready' || (s.status === 'syncing' && s.hasClient)
+}
+
+export function doorStep(s: DoorState, e: DoorEvent): DoorState {
+  if (e.type === 'opened') {
+    return doorPhase(true, s.shown, s.status, s.hasClient) === 'opening' && !s.gone ? { ...s, gone: true } : s
+  }
+  if (e.type === 'closed') return s.closing ? { ...s, closing: false } : s
+  if (e.status === s.status && e.hasClient === s.hasClient) return s
+  const signedOut = e.status === 'awaiting_login'
+  const wasSignedOut = s.status === 'awaiting_login'
+  return {
+    status: e.status,
+    hasClient: e.hasClient,
+    shown: s.shown || signedOut,
+    // Every sign-out brings the door back.
+    gone: signedOut ? false : s.gone,
+    // A sign-out from the running app closes the door over it; a page that
+    // loads signed out finds it already closed.
+    closing: signedOut ? (wasSignedOut ? s.closing : appUp(s)) : false,
+  }
+}
+
+/** What DoorHost draws. closing and opening are the two motions; closed is
+ *  the door standing still with its panels up. */
+export type DoorView = 'none' | 'closed' | 'closing' | 'opening'
+
+export function doorView(on: boolean, s: DoorState): DoorView {
+  const p = doorPhase(on, s.shown, s.status, s.hasClient)
+  if (p === 'none') return 'none'
+  if (p === 'opening') return s.gone ? 'none' : 'opening'
+  return s.closing ? 'closing' : 'closed'
+}
+
+/** The opening (#2447, made fluid in #2594): the two centre leaves slide out
+ *  beneath the side leaves and SEAT there, flush with each side leaf's inner
+ *  edge; the side leaf's latches throw to lock them; then each side leaf,
+ *  carrying its centre leaf, opens as one wing. Closing is the same played
+ *  backwards. door.css reads these as custom properties the door sets
+ *  (D-tc01), so the timers below and the motion cannot drift apart. */
+export const DOOR_CENTRE_MS = 600
+export const DOOR_LATCH_MS = 160
+export const DOOR_WING_MS = 520
+/** The whole motion, either way. */
+export const DOOR_MOTION_MS = DOOR_CENTRE_MS + DOOR_LATCH_MS + DOOR_WING_MS
+/** The door unmounts (or its panels come up) on a TIMER of this length, never
+ *  on transitionend or animationend, which a no-op change never fires
+ *  (G-tc06). It outlasts the last leaf's travel. */
+export const DOOR_OPEN_MS = DOOR_MOTION_MS + 80
+
+/** How far each wing travels, as a share of the door's width: the side
+ *  leaf's own width, which also carries the seated centre leaf (flush at the
+ *  side leaf's inner edge) clear of the screen. */
+export function wingTravel(): { left: number; right: number } {
+  const leaves = doorLeaves()
+  const l = leaves.find((x) => x.id === 'left')!
+  const r = leaves.find((x) => x.id === 'right')!
+  return { left: l.x1 - l.x0, right: r.x1 - r.x0 }
+}
 
 /** How long the keys title's flicker runs (KeysArrival.tsx: the last letter's
  *  delay plus its 640 ms). In a preview, "Open the door" plays it before the

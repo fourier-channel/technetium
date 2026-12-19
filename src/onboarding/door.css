@@ -2,10 +2,10 @@
  * Developer's drawing in #2447).
  *
  * Painted in CSS only: no image is fetched. NOTHING here animates at idle --
- * no infinite animation of any kind (checks/door.check.ts holds that). The one
- * motion is the opening: finite transform keyframes, timed by custom
- * properties Door.tsx sets from ui/door.ts, and the finished state at once
- * under reduced motion. Above the crypto box's scrim (z-index 9000), whose
+ * no infinite animation of any kind (checks/door.check.ts holds that). The two
+ * motions are the opening and the closing, one set of finite keyframes played
+ * forwards and backwards, timed by custom properties Door.tsx sets from
+ * ui/door.ts, and the finished state at once under reduced motion. Above the crypto box's scrim (z-index 9000), whose
  * words the door carries in its own panel while it is up. */
 
 .tc-door-backdrop {
@@ -47,6 +47,13 @@
   border-left: 1px solid rgba(255, 255, 255, 0.07);
   border-right: 1px solid rgba(0, 0, 0, 0.55);
   box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.42);
+}
+/* A wing is a side leaf and the centre leaf that seats beneath it; it opens
+ * as one. Its own stacking context keeps the pair's order inside it. */
+.tc-door-wing {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
 }
 /* The centre leaves travel BENEATH the side leaves. */
 .tc-door-leaf[data-leaf='centre-left'],
@@ -203,56 +210,111 @@
 }
 .tc-door-note { margin: 0; color: var(--cpd-color-text-secondary, #a9b2bc); }
 
-/* Opening, in two beats. The centre leaves slam out beneath the side leaves,
- * overshoot past their stop, and settle back to it; the side leaves shudder
- * as they are struck, then open onto the side columns. */
-.tc-door[data-opening='true'] { pointer-events: none; }
+/* The latches: three bolts on each side leaf's inner edge, drawn back while
+ * the door is shut. When a centre leaf has seated beneath its side leaf they
+ * throw to the edge and lock the pair together. */
+.tc-door-latch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  z-index: 1;
+}
+.tc-door-leaf[data-leaf='left'] .tc-door-latch { right: 0; }
+.tc-door-leaf[data-leaf='right'] .tc-door-latch { left: 0; }
+.tc-door-latch span {
+  display: block;
+  width: 26px;
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #b9b4a8 0%, #77726a 55%, #4a463f 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  opacity: 0.35;
+}
+.tc-door-leaf[data-leaf='left'] .tc-door-latch span { transform: translateX(-14px); }
+.tc-door-leaf[data-leaf='right'] .tc-door-latch span { transform: translateX(14px); }
+
+/* Opening, in three beats that run into one another: each centre leaf slides
+ * out beneath its side leaf and seats flush with that leaf's inner edge; the
+ * latches throw; then each wing opens, the side leaf carrying its centre leaf.
+ * Closing plays the same keyframes backwards, wings first. */
+.tc-door[data-opening='true'],
+.tc-door[data-closing='true'] { pointer-events: none; }
 .tc-door[data-opening='true'] .tc-door-leaf[data-leaf='centre-left'] {
-  animation: tc-door-slam-left var(--tc-door-centre-ms, 700ms) both;
+  animation: tc-door-seat-left var(--tc-door-centre-ms, 600ms) cubic-bezier(0.45, 0, 0.15, 1) both;
 }
 .tc-door[data-opening='true'] .tc-door-leaf[data-leaf='centre-right'] {
-  animation: tc-door-slam-right var(--tc-door-centre-ms, 700ms) both;
+  animation: tc-door-seat-right var(--tc-door-centre-ms, 600ms) cubic-bezier(0.45, 0, 0.15, 1) both;
 }
-.tc-door[data-opening='true'] .tc-door-leaf[data-leaf='left'] {
-  animation:
-    tc-door-clang 140ms ease-out var(--tc-door-strike-ms, 504ms),
-    tc-door-open-left var(--tc-door-side-ms, 480ms) cubic-bezier(0.55, 0, 0.3, 1) var(--tc-door-side-delay-ms, 640ms) forwards;
+.tc-door[data-opening='true'] .tc-door-leaf[data-leaf='left'] .tc-door-latch span {
+  animation: tc-door-latch-left var(--tc-door-latch-ms, 160ms) cubic-bezier(0.3, 0, 0.2, 1) var(--tc-door-centre-ms, 600ms) both;
 }
-.tc-door[data-opening='true'] .tc-door-leaf[data-leaf='right'] {
-  animation:
-    tc-door-clang 140ms ease-out var(--tc-door-strike-ms, 504ms),
-    tc-door-open-right var(--tc-door-side-ms, 480ms) cubic-bezier(0.55, 0, 0.3, 1) var(--tc-door-side-delay-ms, 640ms) forwards;
+.tc-door[data-opening='true'] .tc-door-leaf[data-leaf='right'] .tc-door-latch span {
+  animation: tc-door-latch-right var(--tc-door-latch-ms, 160ms) cubic-bezier(0.3, 0, 0.2, 1) var(--tc-door-centre-ms, 600ms) both;
+}
+.tc-door[data-opening='true'] .tc-door-wing[data-wing='left'] {
+  animation: tc-door-wing-left var(--tc-door-wing-ms, 520ms) cubic-bezier(0.5, 0, 0.25, 1)
+    calc(var(--tc-door-centre-ms, 600ms) + var(--tc-door-latch-ms, 160ms)) both;
+}
+.tc-door[data-opening='true'] .tc-door-wing[data-wing='right'] {
+  animation: tc-door-wing-right var(--tc-door-wing-ms, 520ms) cubic-bezier(0.5, 0, 0.25, 1)
+    calc(var(--tc-door-centre-ms, 600ms) + var(--tc-door-latch-ms, 160ms)) both;
+}
+.tc-door[data-closing='true'] .tc-door-wing[data-wing='left'] {
+  animation: tc-door-wing-left var(--tc-door-wing-ms, 520ms) cubic-bezier(0.5, 0, 0.25, 1) reverse both;
+}
+.tc-door[data-closing='true'] .tc-door-wing[data-wing='right'] {
+  animation: tc-door-wing-right var(--tc-door-wing-ms, 520ms) cubic-bezier(0.5, 0, 0.25, 1) reverse both;
+}
+.tc-door[data-closing='true'] .tc-door-leaf[data-leaf='left'] .tc-door-latch span {
+  animation: tc-door-latch-left var(--tc-door-latch-ms, 160ms) cubic-bezier(0.3, 0, 0.2, 1) var(--tc-door-wing-ms, 520ms) reverse both;
+}
+.tc-door[data-closing='true'] .tc-door-leaf[data-leaf='right'] .tc-door-latch span {
+  animation: tc-door-latch-right var(--tc-door-latch-ms, 160ms) cubic-bezier(0.3, 0, 0.2, 1) var(--tc-door-wing-ms, 520ms) reverse both;
+}
+.tc-door[data-closing='true'] .tc-door-leaf[data-leaf='centre-left'] {
+  animation: tc-door-seat-left var(--tc-door-centre-ms, 600ms) cubic-bezier(0.45, 0, 0.15, 1)
+    calc(var(--tc-door-wing-ms, 520ms) + var(--tc-door-latch-ms, 160ms)) reverse both;
+}
+.tc-door[data-closing='true'] .tc-door-leaf[data-leaf='centre-right'] {
+  animation: tc-door-seat-right var(--tc-door-centre-ms, 600ms) cubic-bezier(0.45, 0, 0.15, 1)
+    calc(var(--tc-door-wing-ms, 520ms) + var(--tc-door-latch-ms, 160ms)) reverse both;
 }
 .tc-door[data-opening='true'] .tc-door-panels,
-.tc-door[data-opening='true'] .tc-door-wave { opacity: 0; }
+.tc-door[data-opening='true'] .tc-door-wave,
+.tc-door[data-closing='true'] .tc-door-panels,
+.tc-door[data-closing='true'] .tc-door-wave { opacity: 0; }
 
-/* 72% is ui/door.ts DOOR_STRIKE_AT. */
-@keyframes tc-door-slam-left {
-  0% { transform: translateX(0); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
-  72% { transform: translateX(-104%); animation-timing-function: ease-out; }
-  86% { transform: translateX(-97%); animation-timing-function: ease-in-out; }
-  100% { transform: translateX(-100%); }
-}
-@keyframes tc-door-slam-right {
-  0% { transform: translateX(0); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
-  72% { transform: translateX(104%); animation-timing-function: ease-out; }
-  86% { transform: translateX(97%); animation-timing-function: ease-in-out; }
-  100% { transform: translateX(100%); }
-}
-@keyframes tc-door-clang {
-  0% { transform: translateX(0); }
-  25% { transform: translateX(-3px); }
-  55% { transform: translateX(2px); }
-  80% { transform: translateX(-1px); }
-  100% { transform: translateX(0); }
-}
-@keyframes tc-door-open-left {
+/* Seated: a centre leaf's whole width beneath its side leaf, its trailing
+ * edge flush with the side leaf's inner edge. */
+@keyframes tc-door-seat-left {
   from { transform: translateX(0); }
   to { transform: translateX(-100%); }
 }
-@keyframes tc-door-open-right {
+@keyframes tc-door-seat-right {
   from { transform: translateX(0); }
   to { transform: translateX(100%); }
+}
+@keyframes tc-door-latch-left {
+  from { transform: translateX(-14px); opacity: 0.35; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes tc-door-latch-right {
+  from { transform: translateX(14px); opacity: 0.35; }
+  to { transform: translateX(0); opacity: 1; }
+}
+/* A wing travels its side leaf's width (ui/door.ts wingTravel), which also
+ * carries the seated centre leaf clear. */
+@keyframes tc-door-wing-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--tc-door-wing-left, -18%)); }
+}
+@keyframes tc-door-wing-right {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--tc-door-wing-right, 15%)); }
 }
 
 /* A phone is one slot: no side columns, so no side leaves; the two centre
@@ -262,13 +324,20 @@
   .tc-door-leaf[data-leaf='right'] { display: none; }
   .tc-door-leaf[data-leaf='centre-left'] { left: 0 !important; width: 50% !important; }
   .tc-door-leaf[data-leaf='centre-right'] { left: 50% !important; width: 50% !important; }
+  /* No side leaf to carry them: the centre leaves' own slide clears the
+   * screen, and the wings stand still. */
+  .tc-door-wing[data-wing] { --tc-door-wing-left: 0%; --tc-door-wing-right: 0%; }
   .tc-door-wave { left: calc(50% - 20px); }
   .tc-door-panels { left: 50%; justify-content: flex-start; }
 }
 
 /* Reduced motion: the finished state, at once. */
 @media (prefers-reduced-motion: reduce) {
-  .tc-door[data-opening='true'] .tc-door-leaf[data-leaf] { animation: none; visibility: hidden; }
+  /* As specific as the motion rules above, and later, so it wins. */
+  .tc-door[data-opening][data-closing] .tc-door-wing[data-wing],
+  .tc-door[data-opening][data-closing] .tc-door-leaf[data-leaf],
+  .tc-door[data-opening][data-closing] .tc-door-leaf[data-leaf] .tc-door-latch span { animation: none; }
+  .tc-door[data-opening='true'] .tc-door-wing[data-wing] { visibility: hidden; }
   .tc-door-panels,
   .tc-door-wave { transition: none; }
 }

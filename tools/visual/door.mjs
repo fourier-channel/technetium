@@ -38,6 +38,46 @@ const heading = (page) => page.locator('.tc-door-panel .tc-door-heading').first(
 const firstSaid = (page) => page.locator('.tc-door-fourier .fc-bubble').first().textContent()
 const signinHeight = (page) => page.evaluate(() => Math.round(document.querySelector(".tc-door-panel[data-panel='signin']").getBoundingClientRect().height))
 const visibleLeaves = (page) => page.evaluate(() => [...document.querySelectorAll('.tc-door-leaf')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.leaf))
+// Pause every door animation and step it through the whole motion in 10 ms
+// steps, reading each leaf's box: deterministic, unlike screenshots in flight.
+// Saves a frame strip when a shots dir is given. Leaves the motion finished.
+const MOTION_MS = 1280
+async function sweep(page, kind) {
+  const frames = []
+  await page.evaluate(() => { window.__hold = true; document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).forEach((a) => a.pause()) })
+  for (let t = 0; t <= MOTION_MS; t += 10) {
+    frames.push(await page.evaluate((ms) => {
+      document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).forEach((a) => { a.currentTime = ms })
+      return Object.fromEntries([...document.querySelectorAll('.tc-door-leaf')].map((e) => {
+        const r = e.getBoundingClientRect(); return [e.dataset.leaf, { l: r.left, r: r.right }]
+      }))
+    }, t))
+    if (shots && t % 160 === 0) await page.screenshot({ path: `${shots}/door-${engine}-${kind}-${String(t).padStart(4, '0')}.png` }).catch(() => {})
+  }
+  const W = await page.evaluate(() => window.innerWidth)
+  let maxStep = 0
+  for (let i = 1; i < frames.length; i++) for (const k of Object.keys(frames[i])) {
+    maxStep = Math.max(maxStep, Math.abs(frames[i][k].l - frames[i - 1][k].l))
+  }
+  // Seated: the frame where the latches begin (opening) or end (closing).
+  const seatAt = (kind === 'opening' ? 600 : 680) / 10
+  const s = frames[seatAt]
+  const seat = { left: s['centre-left'].r - s.left.r, right: s['centre-right'].l - s.right.l }
+  // From the seat to the open door, each wing's two leaves keep one offset.
+  const wing = kind === 'opening' ? frames.slice(seatAt) : frames.slice(0, seatAt + 1)
+  const spreadOf = (a, b) => Math.max(...wing.map((f) => f[a].r - f[b].r)) - Math.min(...wing.map((f) => f[a].r - f[b].r))
+  const spread = { left: spreadOf('centre-left', 'left'), right: spreadOf('centre-right', 'right') }
+  const end = frames[frames.length - 1], start = frames[0]
+  const off = (f) => f.left.r <= 0.5 && f['centre-left'].r <= 0.5 && f.right.l >= W - 0.5 && f['centre-right'].l >= W - 0.5
+  const shut = (f) => Math.abs(f.left.l) < 0.5 && Math.abs(f.left.r - f['centre-left'].l) < 0.5
+    && Math.abs(f['centre-left'].r - f['centre-right'].l) < 0.5 && Math.abs(f['centre-right'].r - f.right.l) < 0.5 && Math.abs(f.right.r - W) < 0.5
+  await page.evaluate(() => { document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).forEach((a) => a.finish()); window.__hold = false })
+  return {
+    seat, seated: Math.abs(seat.left) < 0.5 && Math.abs(seat.right) < 0.5,
+    spread, together: spread.left < 0.5 && spread.right < 0.5,
+    maxStep: Math.round(maxStep), end, start, endOff: off(end), startOff: off(start), shut: shut(end),
+  }
+}
 // The first line of each of Fourier's runs the harness drives (src/onboarding/fourierLines.ts).
 const SAYS = { 'register/index': "Let's make you an account!", 'register/steps/display_name': 'Last thing to pick for your account!' }
 const heights = {}
@@ -116,27 +156,56 @@ try {
     const opening = await page.locator('.tc-door').getAttribute('data-opening')
     check('on sign-in the door opens', opening === 'true', opening)
     const anims = await page.evaluate(() => document.getAnimations().map((a) => a.animationName).filter(Boolean).sort())
-    check('the centre leaves slam and the side leaves clang, then open', JSON.stringify(anims) === JSON.stringify(
-      ['tc-door-clang', 'tc-door-clang', 'tc-door-open-left', 'tc-door-open-right', 'tc-door-slam-left', 'tc-door-slam-right']), anims)
+    check('the centre leaves seat, the latches throw, the wings open', JSON.stringify(anims) === JSON.stringify(
+      ['tc-door-latch-left', 'tc-door-latch-left', 'tc-door-latch-left', 'tc-door-latch-right', 'tc-door-latch-right', 'tc-door-latch-right',
+        'tc-door-seat-left', 'tc-door-seat-right', 'tc-door-wing-left', 'tc-door-wing-right']), anims)
     const timing = await page.evaluate(() => Object.fromEntries(document.getAnimations().filter((a) => a.animationName)
       .map((a) => { const t = a.effect.getTiming(); return [a.animationName, `${t.delay}+${t.duration}`] })))
-    check('in two beats: slam 0+700, clang at the strike 504+140, sides open 640+480 (ui/door.ts)',
-      timing['tc-door-slam-left'] === '0+700' && timing['tc-door-clang'] === '504+140' && timing['tc-door-open-left'] === '640+480', timing)
-    // About 260, 520 and 800 ms into the opening, best effort: a screenshot
-    // takes time of its own, so these frames are for looking, not measuring.
-    for (const [wait, name] of [[140, 'a'], [260, 'b'], [280, 'c']]) {
-      await page.waitForTimeout(wait)
-      if (shots) await page.screenshot({ path: `${shots}/door-${engine}-opening-${name}.png` }).catch(() => {})
-    }
-    await page.waitForTimeout(1300)
+    check('in three beats: seat 0+600, latch 600+160, wings 760+520 (ui/door.ts)',
+      timing['tc-door-seat-left'] === '0+600' && timing['tc-door-latch-left'] === '600+160' && timing['tc-door-wing-left'] === '760+520', timing)
+    const sw = await sweep(page, 'opening')
+    check('opening: the centre leaves seat flush at the side leaves\' inner edges, no gap', sw.seated, sw.seat)
+    check('opening: each wing moves as one, side leaf and centre leaf together', sw.together, sw.spread)
+    check('opening: no leaf jumps (largest move in 10 ms, in px)', sw.maxStep < 40, sw.maxStep)
+    check('opening: every leaf ends off the screen', sw.endOff, sw.end)
+    await page.waitForTimeout(1500)
     check('and unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
+    // #2594: log out, sign in, log out: the door comes back every time.
+    for (const n of ['first', 'second']) {
+      await page.evaluate(() => window.setStatus('awaiting_login'))
+      await page.waitForSelector('.tc-door', { timeout: 3000 }).catch(() => {})
+      const closing = await page.evaluate(() => document.querySelector('.tc-door')?.dataset.closing ?? null)
+      check(`the ${n} log out closes the door over the app`, closing === 'true', closing)
+      if (n === 'first') {
+        const c = await sweep(page, 'closing')
+        check('closing: the wings come in first, each as one, then the centre leaves leave their seats', c.together && c.startOff, { spread: c.spread, start: c.start })
+        check('closing: no leaf jumps (largest move in 10 ms, in px)', c.maxStep < 40, c.maxStep)
+        check('closing: the leaves meet edge to edge, the door shut', c.shut, c.end)
+      }
+      // The close (1360 ms) and then the panels' 200 ms fade.
+      await page.waitForTimeout(1800)
+      const after = await page.evaluate(() => ({
+        door: !!document.querySelector('.tc-door'),
+        closing: document.querySelector('.tc-door')?.dataset.closing,
+        panels: Number(getComputedStyle(document.querySelector('.tc-door-panels')).opacity),
+      }))
+      check(`after the ${n} log out the door stands closed with its panels up`, after.door && after.closing === 'false' && after.panels > 0.99, after)
+      if (shots && n === 'second') await page.screenshot({ path: `${shots}/door-${engine}-after-second-logout.png` }).catch(() => {})
+      await page.evaluate(() => window.setStatus('ready'))
+      await page.waitForTimeout(80)
+      check(`and the sign-in after it opens it again`, (await page.locator('.tc-door').getAttribute('data-opening')) === 'true')
+      await page.waitForTimeout(1500)
+      check('and it is gone', (await page.locator('.tc-door').count()) === 0)
+    }
     // Signed in, Settings' "Show me the door" shows it over the app, with no
     // sign-in behind it and no purge on it, and its own button opens it.
     // Signed in, the module is installed, as in the app.
     await page.evaluate(() => window.setCrypto('ready'))
     await page.evaluate(() => window.showDoorPreview())
     await page.waitForSelector('.tc-door', { timeout: 5000 })
-    check('signed in, Show me the door shows the door', (await page.locator('.tc-door').getAttribute('data-opening')) === 'false')
+    check('signed in, Show me the door closes the door over the app', (await page.locator('.tc-door').getAttribute('data-closing')) === 'true')
+    await page.waitForFunction(() => document.querySelector('.tc-door')?.dataset.closing === 'false', null, { timeout: 4000 })
+    check('then it stands closed', (await page.locator('.tc-door').getAttribute('data-opening')) === 'false')
     check('the preview frames nothing and offers no purge',
       (await page.locator('.tc-door-frame').count()) === 0 && (await page.locator('.tc-door fourier-dock').count()) === 0)
     if (shots) await page.screenshot({ path: `${shots}/door-${engine}-preview.png` })
@@ -186,6 +255,15 @@ try {
       anims: document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).length,
     }))
     check('reduced motion: the leaves are open at once, nothing moves', st.hidden && st.anims === 0, st)
+    await page.waitForTimeout(200)
+    await page.evaluate(() => window.setStatus('awaiting_login'))
+    await page.waitForTimeout(60)
+    const sh = await page.evaluate(() => ({
+      closing: document.querySelector('.tc-door')?.dataset.closing,
+      visible: [...document.querySelectorAll('.tc-door-leaf')].every((e) => getComputedStyle(e).visibility === 'visible'),
+      anims: document.getAnimations().filter((a) => a.effect?.target?.closest?.('.tc-door')).length,
+    }))
+    check('reduced motion: a log out shows the door shut at once, nothing moves', sh.closing === 'true' && sh.visible && sh.anims === 0, sh)
     await ctx.close()
   }
 } finally {

@@ -18,18 +18,22 @@ import {
 import { doorEnabledFrom } from '../src/client/doorMode.ts'
 import {
   DOOR_CENTRE_MS,
+  DOOR_INIT,
+  DOOR_LATCH_MS,
+  DOOR_MOTION_MS,
   DOOR_OPEN_MS,
-  DOOR_SIDE_DELAY_MS,
-  DOOR_SIDE_MS,
-  DOOR_STRIKE_AT,
+  DOOR_WING_MS,
   KEYS_RESIDUE,
   KEYS_SENTENCE,
   backdropRects,
   doorLeaves,
   doorPhase,
   doorSeam,
-  doorShownBy,
+  doorStep,
+  doorView,
   fourierKeyFor,
+  wingTravel,
+  type DoorState,
   keysLabel,
   keysTitle,
   keysFlickerDelay,
@@ -39,6 +43,9 @@ import {
 import { FOURIER_LINES } from '../src/onboarding/fourierLines.ts'
 import { CRYPTO_LOAD_IDLE } from '../src/client/cryptoProgress.ts'
 import { ANCHOR_RECTS } from '../src/ui/anchors.ts'
+import type { ClientStatus } from '../src/client/clientContextValue.ts'
+
+const leavesOf = (id: string) => doorLeaves().find((l) => l.id === id)!
 
 let failures = 0
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -123,11 +130,16 @@ console.log('== when the door is up')
   check('the client is up: opening', doorPhase(true, true, 'syncing', true) === 'opening' && doorPhase(true, true, 'ready', true) === 'opening')
   check('an error screen is never covered', doorPhase(true, true, 'error', false) === 'none')
   check('off: never', doorPhase(false, true, 'awaiting_login', false) === 'none')
-  check('a resumed session never sees a door it did not close',
-    doorPhase(true, false, 'ready', true) === 'none' && !doorShownBy('starting') && doorShownBy('awaiting_login'))
+  check('a door not yet shown is never up', doorPhase(true, false, 'ready', true) === 'none')
   check('before sign-in the encryption box says when it installs, not "Waiting"', keysLabel(CRYPTO_LOAD_IDLE) === 'Installs when you sign in')
   check('the door unmounts only after the last leaf has travelled',
-    DOOR_OPEN_MS > DOOR_SIDE_DELAY_MS + DOOR_SIDE_MS && DOOR_SIDE_DELAY_MS > DOOR_CENTRE_MS * DOOR_STRIKE_AT && DOOR_OPEN_MS > DOOR_CENTRE_MS)
+    DOOR_MOTION_MS === DOOR_CENTRE_MS + DOOR_LATCH_MS + DOOR_WING_MS && DOOR_OPEN_MS > DOOR_MOTION_MS)
+  const tr = wingTravel()
+  check('each wing travels its side leaf\'s width, which carries the seated centre leaf clear too',
+    tr.left === leavesOf('left').x1 - leavesOf('left').x0 && tr.right === leavesOf('right').x1 - leavesOf('right').x0
+      // seated: the centre leaf's right edge sits at the side leaf's inner edge;
+      // after the wing's travel that edge is at or past the screen's edge.
+      && leavesOf('left').x1 - tr.left <= 0 && leavesOf('right').x0 + tr.right >= 1, tr)
   const leaves = doorLeaves()
   const contiguous = leaves.every((l, i) => l.x1 > l.x0 && (i === 0 || Math.abs(leaves[i - 1].x1 - l.x0) < 1e-9))
   check('four leaves, edge to edge, over the room list, the two halves of the main column, the member list',
@@ -144,24 +156,73 @@ console.log('== when the door is up')
     rects.length === 3 && rects[0] === ANCHOR_RECTS.left && rects[1] === ANCHOR_RECTS.chat && rects[2] === ANCHOR_RECTS.right)
 }
 
+console.log('== every sign-out brings the door back (#2594)')
+{
+  // Walk ClientContext's statuses as a page load sees them, and the two
+  // timers DoorHost runs, and say what is drawn after each.
+  type Step = ClientStatus | 'opened' | 'closed'
+  function walk(steps: Step[]): string[] {
+    let s: DoorState = DOOR_INIT
+    const seen: string[] = []
+    for (const st of steps) {
+      if (st === 'opened' || st === 'closed') s = doorStep(s, { type: st })
+      else s = doorStep(s, { type: 'status', status: st, hasClient: st === 'ready' || st === 'syncing' })
+      seen.push(doorView(true, s))
+    }
+    return seen
+  }
+  const signIn: Step[] = ['syncing', 'ready', 'opened']
+  // Page loads signed out; sign in; log out; sign in; log out.
+  const twice = walk(['awaiting_login', ...signIn, 'awaiting_login', 'closed', ...signIn, 'awaiting_login', 'closed'])
+  check('loaded signed out, the door stands closed, no closing motion', twice[0] === 'closed', twice)
+  check('signing in opens it, then it is gone', twice[2] === 'opening' && twice[3] === 'none', twice)
+  check('the first log out closes it over the app, then it stands', twice[4] === 'closing' && twice[5] === 'closed', twice)
+  check('the second sign-in opens it again, then it is gone', twice[7] === 'opening' && twice[8] === 'none', twice)
+  check('the SECOND log out closes it again, never the bare backdrop', twice[9] === 'closing' && twice[10] === 'closed', twice)
+  // A session that resumed: no door; log out twice, with a sign-in between.
+  const resumed = walk(['syncing', 'ready', 'awaiting_login', 'closed', ...signIn, 'awaiting_login', 'closed'])
+  check('a resumed session never sees a door it did not close', resumed[0] === 'none' && resumed[1] === 'none', resumed)
+  check('its first log out closes the door', resumed[2] === 'closing' && resumed[3] === 'closed', resumed)
+  check('and its second', resumed[7] === 'closing' && resumed[8] === 'closed', resumed)
+  // Five round trips: the door is back after every one.
+  const many: Step[] = ['awaiting_login']
+  for (let i = 0; i < 5; i++) many.push(...signIn, 'awaiting_login', 'closed')
+  const m = walk(many)
+  check('five round trips, the door is back after each', m.filter((v) => v === 'closed').length === 6 && m.filter((v) => v === 'closing').length === 5, m)
+  check('a timer from a motion already over changes nothing',
+    walk(['awaiting_login', 'closed', 'opened']).every((v) => v === 'closed'))
+  check('off: never', (() => { let s: DoorState = DOOR_INIT; s = doorStep(s, { type: 'status', status: 'awaiting_login', hasClient: false }); return doorView(false, s) === 'none' })())
+}
+
 console.log('== the stylesheet and the wiring')
 {
   const css = read('onboarding/door.css')
-  // Every rule that sets an animation is an opening rule: nothing moves at idle.
-  const animRules = [...css.matchAll(/([^{}]+)\{[^{}]*\banimation\s*:[^{}]*\}/g)].map((m) => m[1].trim())
-  const idleAnim = animRules.filter((sel) => !sel.includes("[data-opening='true']"))
-  check('nothing in the door animates at idle: every animation rule is an opening rule',
-    animRules.length >= 4 && idleAnim.length === 0, idleAnim)
+  // Every rule that sets an animation is an opening or closing rule, or the
+  // reduced-motion rule that sets none: nothing moves at idle.
+  const animRules = [...css.matchAll(/([^{}]+)\{[^{}]*\banimation\s*:([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), val: m[2].trim() }))
+  const idleAnim = animRules.filter((r) => !/^none;?$/.test(r.val)
+    && !r.sel.split(',').every((one) => one.includes("[data-opening='true']") || one.includes("[data-closing='true']")))
+  check('nothing in the door animates at idle: every animation rule is an opening or closing rule',
+    animRules.length >= 12 && idleAnim.length === 0, idleAnim.map((r) => r.sel))
   check('no infinite animation of any kind', !/infinite/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
-  // Each keyframe set moves by transform alone (and may set its own easing).
+  // Each keyframe set moves by transform, the latches by opacity too, and
+  // nothing else (memory infinite-animations-cost-a-core; compositor only).
   const frames = [...css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)]
   const props = frames.flatMap((m) => [...m[2].matchAll(/([a-z-]+)\s*:/g)].map((p) => `${m[1]}:${p[1]}`))
-  const stray = props.filter((p) => !/:(transform|animation-timing-function)$/.test(p))
-  check('the opening\'s keyframes move by transform only', frames.length === 5 && props.length > 0 && stray.length === 0, stray)
-  check('the strike in the keyframes is DOOR_STRIKE_AT (D-tc01)',
-    (css.match(new RegExp(`${Math.round(DOOR_STRIKE_AT * 100)}% \\{ transform: translateX\\(-?104%\\)`, 'g')) ?? []).length === 2)
-  check('reduced motion gives the finished state at once',
-    /@media \(prefers-reduced-motion: reduce\) \{\s*\.tc-door\[data-opening='true'\] \.tc-door-leaf\[data-leaf\] \{ animation: none; visibility: hidden; \}/.test(css))
+  const stray = props.filter((p) => !/:(transform|opacity)$/.test(p))
+  check('the motion\'s keyframes move by transform and opacity only', frames.length === 6 && props.length > 0 && stray.length === 0, stray)
+  check('closing is the opening\'s keyframes played backwards',
+    (css.match(/\[data-closing='true'\][^{]*\{\s*animation: [^;]*\breverse both;/g) ?? []).length === 6
+      && (css.match(/\[data-opening='true'\][^{]*\{\s*animation: [^;]*\bboth;/g) ?? []).length === 6)
+  // A no-gap seat: the centre leaf travels exactly its own width, so its edge
+  // meets the side leaf's inner edge; nothing overshoots.
+  check('a centre leaf seats exactly, no overshoot', /@keyframes tc-door-seat-left \{\s*from \{ transform: translateX\(0\); \}\s*to \{ transform: translateX\(-100%\); \}\s*\}/.test(css)
+    && /@keyframes tc-door-seat-right \{\s*from \{ transform: translateX\(0\); \}\s*to \{ transform: translateX\(100%\); \}\s*\}/.test(css))
+  check('a wing travels the distance ui/door.ts gives it (D-tc01)', /translateX\(var\(--tc-door-wing-left/.test(css) && /translateX\(var\(--tc-door-wing-right/.test(css))
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
+  check('reduced motion gives the finished state at once: no motion either way, an opened door unseen',
+    /\.tc-door\[data-opening\]\[data-closing\] \.tc-door-wing\[data-wing\],\s*\.tc-door\[data-opening\]\[data-closing\] \.tc-door-leaf\[data-leaf\],\s*\.tc-door\[data-opening\]\[data-closing\] \.tc-door-leaf\[data-leaf\] \.tc-door-latch span \{ animation: none; \}/.test(reduced)
+      && /\.tc-door\[data-opening='true'\] \.tc-door-wing\[data-wing\] \{ visibility: hidden; \}/.test(reduced))
   check('the centre leaves travel beneath the side leaves',
     /\[data-leaf='centre-left'\],\s*\.tc-door-leaf\[data-leaf='centre-right'\] \{ z-index: 1; \}/.test(css)
       && /\[data-leaf='left'\],\s*\.tc-door-leaf\[data-leaf='right'\] \{ z-index: 2;/.test(css))
@@ -170,10 +231,14 @@ console.log('== the stylesheet and the wiring')
   check('Fourier\'s area holds one size, so the panels never move as she speaks', /\.tc-door-fourier \{[^}]*height: clamp\(/.test(css))
   check('above the crypto box\'s scrim', /\.tc-door \{[^}]*z-index: 9500;/.test(css))
   const door = read('onboarding/Door.tsx')
-  check('the door unmounts on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => setGone\(true\), DOOR_OPEN_MS\)/.test(door) && !/transitionend|onTransitionEnd|animationend|onAnimationEnd/.test(door))
-  check('the stylesheet\'s timings are set from ui/door.ts, once (D-tc01)',
-    /'--tc-door-centre-ms': `\$\{DOOR_CENTRE_MS\}ms`/.test(door) && /'--tc-door-side-delay-ms': `\$\{DOOR_SIDE_DELAY_MS\}ms`/.test(door)
-      && /'--tc-door-side-ms': `\$\{DOOR_SIDE_MS\}ms`/.test(door) && /'--tc-door-strike-ms': `\$\{Math\.round\(DOOR_CENTRE_MS \* DOOR_STRIKE_AT\)\}ms`/.test(door))
+  check('each motion ends on a timer, never on transitionend (G-tc06)',
+    /setTimeout\(\(\) => setDoor\(\(d\) => doorStep\(d, ev\)\), DOOR_OPEN_MS\)/.test(door) && !/transitionend|onTransitionEnd|animationend|onAnimationEnd/.test(door))
+  check('DoorHost draws what doorStep and doorView decide, stepped from the live status',
+    /doorStep\(door, \{ type: 'status', status, hasClient: !!client \}\)/.test(door) && /doorView\(on, stepped\)/.test(door))
+  check('the stylesheet\'s timings and travel are set from ui/door.ts, once (D-tc01)',
+    /'--tc-door-centre-ms': `\$\{DOOR_CENTRE_MS\}ms`/.test(door) && /'--tc-door-latch-ms': `\$\{DOOR_LATCH_MS\}ms`/.test(door)
+      && /'--tc-door-wing-ms': `\$\{DOOR_WING_MS\}ms`/.test(door)
+      && /'--tc-door-wing-left': `\$\{-wingTravel\(\)\.left \* 100\}%`/.test(door) && /'--tc-door-wing-right': `\$\{wingTravel\(\)\.right \* 100\}%`/.test(door))
   check('Fourier speaks once, in her area, keyed by the page so each page starts her run',
     /<FourierSay key=\{speech\.key\} lines=\{speech\.lines\} \/>/.test(door) && (door.match(/<FourierSay /g) ?? []).length === 1)
   check('the MAS origin is shown as text, with the way to its own window', /Signing in at <strong>\{host\}<\/strong>/.test(door) && /Open in its own window/.test(door))
@@ -222,13 +287,15 @@ console.log('== the switch can be seen to work: Show me the door (Developer, 202
   const store = await import('../src/ui/doorPreview.ts')
   check('Settings offers Show me the door, wired to the preview store', /onClick=\{showDoorPreview\}[\s\S]{0,40}Show me the door/.test(settings))
   check('the switch says it shows only after you log out', /only after you log out/.test(settings) && /You see it after you log out, or now with Show me the door/.test(settings))
-  check('signed in (phase none), a preview mounts the door with no sign-in behind it',
-    /if \(phase === 'none' \|\| gone\) \{\s*if \(!preview\) return null\s*return \(\s*<Door[^>]*\n\s*preview\n[^>]*onOpen=/.test(door))
+  check('signed in (view none), a preview mounts the door with no sign-in behind it',
+    /if \(view === 'none'\) \{\s*if \(!preview\) return null\s*return \(\s*<Door[^>]*\n\s*preview\n[^>]*onOpen=/.test(door))
   check('a preview asks nothing of MAS and offers no purge',
     /preview \? <PreviewSignIn onOpen=\{onOpen\} \/> : <SignInPanel/.test(door) && /\{!preview && <SiteReset \/>\}/.test(door))
-  check('a preview ends on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => \{ setPreviewStage\('closed'\); endDoorPreview\(\) \}, DOOR_OPEN_MS\)/.test(door))
+  check('a preview ends on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => \{ setPreviewStage\('closing'\); endDoorPreview\(\) \}, DOOR_OPEN_MS\)/.test(door))
+  check('a preview closes over the app first, as a log out does, on a timer',
+    /useState<'closing' \| 'closed' \| 'keys' \| 'opening'>\('closing'\)/.test(door) && /if \(previewStage === 'closing' && preview\) \{\s*const t = setTimeout\(\(\) => setPreviewStage\('closed'\), DOOR_OPEN_MS\)/.test(door))
   check('a preview plays the keys before the leaves, on a timer', /setTimeout\(\(\) => setPreviewStage\('opening'\), KEYS_FLICKER_MS\)/.test(door)
-    && /keysBeforeSignIn=\{previewStage === 'closed'\}/.test(door))
+    && /keysBeforeSignIn=\{previewStage === 'closed' \|\| previewStage === 'closing'\}/.test(door))
   check('the flicker\'s length covers its last letter', KEYS_FLICKER_MS >= Math.max(...keysTitle().map((_, i) => keysFlickerDelay(i))) + 640)
   check('the preview store starts off', typeof store.showDoorPreview === 'function' && typeof store.endDoorPreview === 'function')
 }
