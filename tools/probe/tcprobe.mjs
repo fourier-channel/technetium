@@ -79,9 +79,14 @@ export async function signIn(page, base, settleMs = 12000) {
  *  form is filled inside the frame, and the app must take the code from the
  *  framed callback WITHOUT the top page ever leaving `base`. Answers what it
  *  saw: `topLeft` (any top-level navigation off `base`, which must be none)
- *  and `doorGone` (the door unmounted after sign-in). Throws when the sign-in
- *  does not complete. signOut works on it as on signIn. */
-export async function signInFramed(page, base, settleMs = 12000) {
+ *  and `doorGone` (the door unmounted after sign-in). Also `masPages`: each
+ *  {source:'41chan-mas'} message the top page received, as {origin, page}
+ *  with page kept only when it is a short word, and `problemSeen`: whether
+ *  the panel's "could not be shown here" alert ever rendered. `dwellMs` waits
+ *  on the MAS login page before typing, so a dwell past the panel's 8 s
+ *  deadline proves the alert stays away. Throws when the sign-in does not
+ *  complete. signOut works on it as on signIn. */
+export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0) {
   const env = creds()
   const onRequest = (r) => {
     const u = new URL(r.url())
@@ -90,12 +95,29 @@ export async function signInFramed(page, base, settleMs = 12000) {
   page.on('request', onRequest)
   const topLeft = []
   page.on('framenavigated', (f) => { if (f === page.mainFrame() && !f.url().startsWith(base)) topLeft.push(new URL(f.url()).origin) })
+  // Top page only; records the page name, never anything else a message carries.
+  await page.addInitScript(() => {
+    if (window !== window.top) return
+    window.__tcMasPages = []
+    window.__tcProblemSeen = false
+    addEventListener('message', (e) => {
+      const d = e.data
+      if (d && typeof d === 'object' && d.source === '41chan-mas') {
+        const name = typeof d.page === 'string' && /^[a-z]{1,16}$/.test(d.page) ? d.page : '(not a name)'
+        window.__tcMasPages.push({ origin: e.origin, page: name })
+      }
+    })
+    new MutationObserver(() => {
+      if (!window.__tcProblemSeen && document.querySelector('.tc-door-problem')) window.__tcProblemSeen = true
+    }).observe(document, { childList: true, subtree: true })
+  })
   await page.goto(base)
   await page.evaluate(() => localStorage.setItem('net.41chan.door_opt_in', '1'))
   await page.reload()
   await page.waitForSelector('iframe.tc-door-frame', { timeout: 30000 })
   const frame = page.frameLocator('iframe.tc-door-frame')
   await frame.locator('input[name="username"]').waitFor({ timeout: 30000 })
+  if (dwellMs) await page.waitForTimeout(dwellMs)
   await frame.locator('input[name="username"]').click(); await page.keyboard.insertText(env.TC_PROBE_USER)
   await frame.locator('input[name="password"]').click(); await page.keyboard.insertText(env.TC_PROBE_PASSWORD)
   await page.keyboard.press('Enter')
@@ -108,7 +130,8 @@ export async function signInFramed(page, base, settleMs = 12000) {
   // client is up (src/ui/door.ts doorPhase): wait for that, with a deadline.
   const doorGone = await page.locator('.tc-door').waitFor({ state: 'detached', timeout: 60000 }).then(() => true, () => false)
   await page.waitForTimeout(settleMs)
-  return { topLeft, doorGone }
+  const { masPages, problemSeen } = await page.evaluate(() => ({ masPages: window.__tcMasPages ?? [], problemSeen: window.__tcProblemSeen ?? false }))
+  return { topLeft, doorGone, masPages, problemSeen, issuer: issuers.get(page) ?? null }
 }
 
 // The device id only, out of the app's stored session; the tokens beside it

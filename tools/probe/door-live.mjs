@@ -7,8 +7,10 @@
 //
 // PASS needs: the sign-in completes, the top page never leaves the origin,
 // and the door unmounts. Firefox runs with cookieBehavior 5, its release
-// default. Page names from the sign-in server are not asserted here: they
-// arrive only with the server release that sends them.
+// default. It also needs the sign-in server's page names (MAS 1.31 onward,
+// #2434): at least "login", every one from the issuer's origin and in the
+// panel's closed set, and the panel's "could not be shown here" alert never
+// rendered, after a 9 s dwell on the login page that passes its 8 s deadline.
 import { createRequire } from 'node:module'
 import { signInFramed, signOut } from './tcprobe.mjs'
 
@@ -28,12 +30,20 @@ const page = await (await browser.newContext()).newPage()
 const fails = []
 let seen = null
 try {
-  seen = await signInFramed(page, base, 3000)
+  seen = await signInFramed(page, base, 3000, 9000)
   console.log('signed in through the panel: yes')
   if (seen.topLeft.length) fails.push('the top page left the origin for ' + [...new Set(seen.topLeft)].join(', '))
   else console.log('top page stayed on the origin: yes')
   if (!seen.doorGone) fails.push('the door is still mounted after sign-in')
   else console.log('door unmounted after sign-in: yes')
+  const names = new Set(['login', 'register', 'consent', 'error', 'other'])
+  const issuer = seen.issuer ? new URL(seen.issuer).origin : '(no authorize request seen)'
+  console.log('page names:', JSON.stringify(seen.masPages.map((m) => m.page)))
+  if (!seen.masPages.some((m) => m.page === 'login')) fails.push('no "login" page name arrived')
+  const stray = seen.masPages.filter((m) => m.origin !== issuer || !names.has(m.page))
+  if (stray.length) fails.push('page names outside the issuer or the closed set: ' + JSON.stringify(stray))
+  if (seen.problemSeen) fails.push('the panel showed "could not be shown here"')
+  else console.log('could-not-show alert after a 9 s dwell: never rendered')
 } catch (e) {
   fails.push('sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200))
 }
