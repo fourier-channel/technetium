@@ -48,6 +48,15 @@ export const DOOR_SIDE_MS = 480
  *  last leaf's travel. */
 export const DOOR_OPEN_MS = DOOR_SIDE_DELAY_MS + DOOR_SIDE_MS + 80
 
+/** How long the keys title's flicker runs (KeysArrival.tsx: the last letter's
+ *  delay plus its 640 ms). In a preview, "Open the door" plays it before the
+ *  leaves move, in the order a real sign-in does: the keys, then the door. */
+export const KEYS_FLICKER_MS = 12 * 55 + 640
+/** Each letter's start, staggered so they do not go out together. */
+export function keysFlickerDelay(i: number): number {
+  return ((i * 7) % 13) * 55
+}
+
 /** One of the door's four leaves, as a span of the screen's width. */
 export interface Leaf {
   id: 'left' | 'centre-left' | 'centre-right' | 'right'

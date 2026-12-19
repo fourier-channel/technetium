@@ -132,15 +132,21 @@ try {
     check('and unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
     // Signed in, Settings' "Show me the door" shows it over the app, with no
     // sign-in behind it and no purge on it, and its own button opens it.
+    // Signed in, the module is installed, as in the app.
+    await page.evaluate(() => window.setCrypto('ready'))
     await page.evaluate(() => window.showDoorPreview())
     await page.waitForSelector('.tc-door', { timeout: 5000 })
     check('signed in, Show me the door shows the door', (await page.locator('.tc-door').getAttribute('data-opening')) === 'false')
     check('the preview frames nothing and offers no purge',
       (await page.locator('.tc-door-frame').count()) === 0 && (await page.locator('.tc-door fourier-dock').count()) === 0)
     if (shots) await page.screenshot({ path: `${shots}/door-${engine}-preview.png` })
+    check('the preview shows the keys as before sign-in', (await page.locator('#keys-arrival-title').getAttribute('aria-label')) === 'Alright then, keep your secrets.')
     await page.getByRole('button', { name: 'Open the door' }).click()
     await page.waitForTimeout(250)
-    check('its button opens it', (await page.locator('.tc-door').getAttribute('data-opening')) === 'true')
+    check('its button plays the keys first', (await page.locator('#keys-arrival-title').getAttribute('aria-label')) === 'Argh the keys'
+      && (await page.locator('.tc-door').getAttribute('data-opening')) === 'false')
+    await page.waitForTimeout(1300)
+    check('then it opens', (await page.locator('.tc-door').getAttribute('data-opening')) === 'true')
     await page.waitForTimeout(1400)
     check('and the preview unmounts on its timer', (await page.locator('.tc-door').count()) === 0)
     await ctx.close()

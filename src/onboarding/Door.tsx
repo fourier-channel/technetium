@@ -9,6 +9,7 @@ import {
   type MasPage,
 } from '../client/framedSignIn'
 import { reportIgnored } from '../client/report'
+import { CRYPTO_LOAD_IDLE } from '../client/cryptoProgress'
 import { endDoorPreview, useDoorPreview } from '../ui/doorPreview'
 import {
   DOOR_CENTRE_MS,
@@ -16,6 +17,7 @@ import {
   DOOR_SIDE_DELAY_MS,
   DOOR_SIDE_MS,
   DOOR_STRIKE_AT,
+  KEYS_FLICKER_MS,
   PAGE_HEADING,
   backdropRects,
   doorLeaves,
@@ -70,17 +72,32 @@ export function DoorHost() {
 
   // "Show me the door" (ui/doorPreview.ts): the door over the signed-in app,
   // with no sign-in behind it, opened by its own button or Escape.
+  // It plays the signed-out order: the keys title as before sign-in, then on
+  // "Open the door" the keys as they install, then the leaves.
   const preview = useDoorPreview()
-  const [previewOpening, setPreviewOpening] = useState(false)
+  const [previewStage, setPreviewStage] = useState<'closed' | 'keys' | 'opening'>('closed')
   useEffect(() => {
-    if (!previewOpening) return
-    const t = setTimeout(() => { setPreviewOpening(false); endDoorPreview() }, DOOR_OPEN_MS)
-    return () => clearTimeout(t)
-  }, [previewOpening])
+    if (previewStage === 'keys') {
+      const t = setTimeout(() => setPreviewStage('opening'), KEYS_FLICKER_MS)
+      return () => clearTimeout(t)
+    }
+    if (previewStage === 'opening') {
+      const t = setTimeout(() => { setPreviewStage('closed'); endDoorPreview() }, DOOR_OPEN_MS)
+      return () => clearTimeout(t)
+    }
+  }, [previewStage])
 
   if (phase === 'none' || gone) {
     if (!preview) return null
-    return <Door opening={previewOpening} signingIn={false} preview onOpen={() => setPreviewOpening(true)} />
+    return (
+      <Door
+        opening={previewStage === 'opening'}
+        signingIn={false}
+        preview
+        keysBeforeSignIn={previewStage === 'closed'}
+        onOpen={() => setPreviewStage((st) => (st === 'closed' ? 'keys' : st))}
+      />
+    )
   }
   return <Door opening={phase === 'opening'} signingIn={status !== 'awaiting_login'} />
 }
@@ -117,8 +134,16 @@ const DOOR_TIMING = {
 type Speech = { key: string; lines: readonly string[] }
 const INTRO: Speech = { key: 'intro', lines: FOURIER_INTRO }
 
-function Door({ opening, signingIn, preview = false, onOpen }: { opening: boolean; signingIn: boolean; preview?: boolean; onOpen?: () => void }) {
-  const { cryptoLoad } = useClient()
+function Door({ opening, signingIn, preview = false, keysBeforeSignIn = false, onOpen }: {
+  opening: boolean
+  signingIn: boolean
+  preview?: boolean
+  /** A preview over a signed-in app: show the keys as they are before sign-in. */
+  keysBeforeSignIn?: boolean
+  onOpen?: () => void
+}) {
+  const { cryptoLoad: live } = useClient()
+  const cryptoLoad = keysBeforeSignIn ? CRYPTO_LOAD_IDLE : live
   // Fourier speaks ONCE, here, and follows the page MAS says it is showing
   // (#2447); MAS's own bubbles stand down inside the frame.
   const [speech, setSpeech] = useState<Speech>(INTRO)

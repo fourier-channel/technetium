@@ -5,7 +5,7 @@ import {
   shouldShowCryptoBox,
   type CryptoLoadState,
 } from '../client/cryptoProgress'
-import { KEYS_RESIDUE, KEYS_SENTENCE, keysTitle } from '../ui/door'
+import { KEYS_RESIDUE, KEYS_SENTENCE, keysFlickerDelay, keysTitle } from '../ui/door'
 
 // ---------------------------------------------------------------------------
 // The crypto engine's arrival, shown rather than hidden (D-e6).
@@ -138,7 +138,7 @@ function KeysTitle({ idle }: { idle: boolean }) {
           aria-hidden
           data-keys-gone={!idle && !c.keep ? '' : undefined}
           data-keys-settled={!idle && !c.keep && !sawIdle ? '' : undefined}
-          style={{ '--keys-delay': `${(i * 7) % 13 * 55}ms` } as CSSProperties}
+          style={{ '--keys-delay': `${keysFlickerDelay(i)}ms` } as CSSProperties}
         >
           {c.ch}
         </span>

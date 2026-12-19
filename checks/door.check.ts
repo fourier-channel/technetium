@@ -32,6 +32,8 @@ import {
   fourierKeyFor,
   keysLabel,
   keysTitle,
+  keysFlickerDelay,
+  KEYS_FLICKER_MS,
   PAGE_HEADING,
 } from '../src/ui/door.ts'
 import { FOURIER_LINES } from '../src/onboarding/fourierLines.ts'
@@ -221,10 +223,13 @@ console.log('== the switch can be seen to work: Show me the door (Developer, 202
   check('Settings offers Show me the door, wired to the preview store', /onClick=\{showDoorPreview\}[\s\S]{0,40}Show me the door/.test(settings))
   check('the switch says it shows only after you log out', /only after you log out/.test(settings) && /You see it after you log out, or now with Show me the door/.test(settings))
   check('signed in (phase none), a preview mounts the door with no sign-in behind it',
-    /if \(phase === 'none' \|\| gone\) \{\s*if \(!preview\) return null\s*return <Door [^>]*preview onOpen=/.test(door))
+    /if \(phase === 'none' \|\| gone\) \{\s*if \(!preview\) return null\s*return \(\s*<Door[^>]*\n\s*preview\n[^>]*onOpen=/.test(door))
   check('a preview asks nothing of MAS and offers no purge',
     /preview \? <PreviewSignIn onOpen=\{onOpen\} \/> : <SignInPanel/.test(door) && /\{!preview && <SiteReset \/>\}/.test(door))
-  check('a preview ends on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => \{ setPreviewOpening\(false\); endDoorPreview\(\) \}, DOOR_OPEN_MS\)/.test(door))
+  check('a preview ends on a timer, never on transitionend (G-tc06)', /setTimeout\(\(\) => \{ setPreviewStage\('closed'\); endDoorPreview\(\) \}, DOOR_OPEN_MS\)/.test(door))
+  check('a preview plays the keys before the leaves, on a timer', /setTimeout\(\(\) => setPreviewStage\('opening'\), KEYS_FLICKER_MS\)/.test(door)
+    && /keysBeforeSignIn=\{previewStage === 'closed'\}/.test(door))
+  check('the flicker\'s length covers its last letter', KEYS_FLICKER_MS >= Math.max(...keysTitle().map((_, i) => keysFlickerDelay(i))) + 640)
   check('the preview store starts off', typeof store.showDoorPreview === 'function' && typeof store.endDoorPreview === 'function')
 }
 
