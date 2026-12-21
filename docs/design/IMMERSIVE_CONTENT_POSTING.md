@@ -451,7 +451,7 @@ once it's robust I can submit for certification with whoever."
 Taken from fourier-soundbench `715eae4`, `docs/WAVEBOARD_POSTPROCESS.md`,
 which is CANON for everything here: the stages and their models, the
 licenses (read at source 2026-12-06), where models go, the measured cost on
-the RTX 3090 (section 7 there, empty until measured) and the tests. This
+the RTX 3090 (section 7 there, measured 2026-12-21) and the tests. This
 section keeps only what bears on the client and the extension. Status:
 spec; nothing built.
 
@@ -518,6 +518,13 @@ and verified (full table and licenses in the canon file):
 **Preview.** A frame, or 1 to 2 s, runs through exactly the path of the full
 run, so what the person approves is what they get; each stage's measured
 cost is shown before the full run.
+
+**Measured (fourier-soundbench `27d2327`, section 7 there; board #2929).**
+Every stage's model fits a 24 GB card alone, except SeedVR2-3B: it runs out
+of memory at 720p in, 2x out, even with the DiT on the CPU. On a 24 GB card
+the picker does not offer SeedVR2-3B as an upscale choice. Real-ESRGAN
+x4plus is the costly one (about 108 s for a 2 s preview), which is why the
+cost shows before the run.
 
 **What this means for technetium.** A new extension module for the loopback
 POST, behind the two optional permissions above, a version bump and an
