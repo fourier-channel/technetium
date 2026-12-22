@@ -123,6 +123,11 @@ function fakeWorld(opts: { outcome?: string; refreshMs?: number; noRefresher?: b
   return { state, fn, sdk, client, setNextExpiry: (d: Date | undefined) => { nextExpiry = d }, listeners }
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Resolves when `ok()` holds or the deadline passes; the check that follows reads the outcome. */
+async function until(ok: () => boolean, deadlineMs: number): Promise<void> {
+  const end = Date.now() + deadlineMs
+  while (!ok() && Date.now() < end) await wait(5)
+}
 // The watcher reports through console.warn; keep the check output readable
 // and count what it said.
 const warned: string[] = []
@@ -154,13 +159,18 @@ async function main() {
   {
     // Every refresh re-arms from its new expiry, whoever asked for it.
     const w = fakeWorld()
-    w.setNextExpiry(new Date(Date.now() + 40))
+    // Waits are on the observed refresh count, not fixed sleeps: a gate run
+    // at nice 19 on a busy box once took past 15 ms to make the first refresh,
+    // which then read the cleared expiry and armed nothing.
+    w.setNextExpiry(new Date(Date.now() + 400))
     const stop = watchTokenLife(w.client as never, w.fn, Date.now() - 1, () => true)
-    await wait(15)
+    // The fake reads the expiry after its own sleep: wait for the new token,
+    // which lands only once the refresh hook has been told the expiry.
+    await until(() => w.state.access === 'a1', 2000)
     w.setNextExpiry(undefined)
-    await wait(60)
+    await until(() => w.state.fnCalls >= 2, 2000)
     check('a new expiry re-arms the timer (second refresh at half its short life)', w.state.fnCalls === 2, w.state.fnCalls)
-    await wait(30)
+    await wait(300)
     check('an unknown expiry arms nothing further', w.state.fnCalls === 2, w.state.fnCalls)
     stop()
   }
