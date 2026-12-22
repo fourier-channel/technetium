@@ -34,16 +34,17 @@
   bottom: 0;
   box-sizing: border-box;
   /* Brushed metal in Technetium's own warm greys (formant surfaces): a fine
-   * vertical grain over a ramp lifted from --mod-surface-3. */
-  --tc-metal: var(--mod-surface-3, #2e2c27);
+   * vertical grain over a ramp taken down from --mod-surface-3 (darker at the
+   * Developer's ask, #2960). */
+  --tc-metal: color-mix(in srgb, var(--mod-surface-3, #2e2c27) 60%, #000 40%);
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.09) 0 2px, transparent 2px 7px),
     linear-gradient(180deg,
-      color-mix(in srgb, var(--tc-metal) 78%, #fff 22%) 0%,
-      color-mix(in srgb, var(--tc-metal) 92%, #fff 8%) 48%,
+      color-mix(in srgb, var(--tc-metal) 86%, #fff 14%) 0%,
+      color-mix(in srgb, var(--tc-metal) 95%, #fff 5%) 48%,
       var(--tc-metal) 52%,
-      color-mix(in srgb, var(--tc-metal) 85%, #fff 15%) 100%);
+      color-mix(in srgb, var(--tc-metal) 91%, #fff 9%) 100%);
   border-left: 1px solid rgba(255, 255, 255, 0.07);
   border-right: 1px solid rgba(0, 0, 0, 0.55);
   box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.42);
@@ -76,6 +77,35 @@
 .tc-door-leaf::before { left: 10px; }
 .tc-door-leaf::after { right: 10px; }
 
+/* The centre leaves' medallions: an inset recess in each, centred in the part
+ * of the leaf the panel column leaves uncovered (the column is
+ * --tc-door-column wide on the seam). Empty this round; it is the place the
+ * landing's own animation will run (#2960). */
+.tc-door-medallion {
+  position: absolute;
+  top: 50%;
+  width: clamp(96px, 20vh, 200px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.5) 0 58%, rgba(0, 0, 0, 0.25) 70%, transparent 71%),
+    color-mix(in srgb, var(--tc-metal) 80%, #000 20%);
+  border: 2px solid rgba(0, 0, 0, 0.6);
+  box-shadow:
+    inset 0 6px 14px rgba(0, 0, 0, 0.75),
+    inset 0 -2px 4px rgba(255, 255, 255, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.tc-door-leaf[data-leaf='centre-left'] .tc-door-medallion {
+  left: calc((100% - var(--tc-door-column) / 2) / 2);
+  transform: translate(-50%, -50%);
+}
+.tc-door-leaf[data-leaf='centre-right'] .tc-door-medallion {
+  right: calc((100% - var(--tc-door-column) / 2) / 2);
+  transform: translate(50%, -50%);
+}
+
 /* The seam's motif: a very faint family of sines, static. */
 .tc-door-wave {
   position: absolute;
@@ -93,35 +123,45 @@
 }
 
 /* One column on the centre seam, top to bottom: Fourier, the sign-in, the
- * keys, then the footer. When it is taller than the screen it starts at the
- * top and scrolls, rather than centring past it out of reach. */
+ * keys, then the footer. The sign-in takes whatever height the others leave,
+ * so on a desktop screen nothing in the column scrolls (#2960, memory
+ * panels-never-scroll-prefer-paging); only below its floor (a short screen,
+ * a phone) does the column scroll, starting at the top rather than centring
+ * past it out of reach. */
+.tc-door {
+  --tc-door-column: min(480px, calc(100vw - 24px));
+}
 .tc-door-panels {
   position: absolute;
   z-index: 3;
   top: 0;
   bottom: 0;
   left: var(--tc-door-seam, 50%);
-  width: min(440px, calc(100vw - 24px));
+  width: var(--tc-door-column);
   transform: translateX(-50%);
   overflow: auto;
   box-sizing: border-box;
-  padding: 20px 2px;
+  padding: 14px 2px;
   display: flex;
   flex-direction: column;
   justify-content: safe center;
-  gap: 14px;
+  gap: 10px;
   transition: opacity 200ms linear;
 }
 .tc-door-panels > * { flex: none; }
 /* Her area holds one height whatever she is saying, so the panels below
- * never move when the page changes (no-forced-reflow-law). */
+ * never move when the page changes (no-forced-reflow-law). It never scrolls:
+ * the newest line sits at the bottom and older ones leave over a faded top
+ * edge. */
 .tc-door-fourier {
-  height: clamp(120px, 19vh, 220px);
-  height: clamp(120px, 19dvh, 220px);
-  overflow-y: auto;
+  height: clamp(110px, 17vh, 200px);
+  height: clamp(110px, 17dvh, 200px);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: safe flex-end;
+  justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 22px);
   padding: 4px;
   box-sizing: border-box;
   border-radius: 12px;
@@ -142,7 +182,7 @@
 
 .tc-door-panel {
   box-sizing: border-box;
-  padding: 18px;
+  padding: 14px;
   border-radius: 12px;
   background: var(--cpd-color-bg-canvas-default, #101317);
   border: 1px solid var(--mod-line, rgba(255, 255, 255, 0.12));
@@ -150,12 +190,15 @@
   color: var(--cpd-color-text-primary, #e9eaeb);
 }
 .tc-door-panel[data-panel='signin'] {
-  /* Fixed: the panel does not change size as MAS's pages change (#2447). */
-  height: clamp(380px, 52vh, 600px);
-  height: clamp(380px, 52dvh, 600px);
+  /* Sized by the screen, never by MAS's pages (#2447): it takes the height
+   * the column has left, from a floor to a ceiling. */
+  flex: 1 1 auto;
+  min-height: 360px;
+  max-height: 760px;
   display: flex;
   flex-direction: column;
 }
+.tc-door-panel[data-panel='keys'] { padding: 10px 14px; }
 .tc-door-heading {
   margin: 0 0 10px;
   color: inherit;
@@ -329,6 +372,7 @@
   .tc-door-wing[data-wing] { --tc-door-wing-left: 0%; --tc-door-wing-right: 0%; }
   .tc-door-wave { left: calc(50% - 20px); }
   .tc-door-panels { left: 50%; justify-content: flex-start; }
+  .tc-door-medallion { display: none; }
 }
 
 /* Reduced motion: the finished state, at once. */

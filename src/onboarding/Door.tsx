@@ -197,6 +197,8 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
                   <span /><span /><span />
                 </div>
               )}
+              {/* The recess the landing's animation will run in (#2960). */}
+              {(l.id === 'centre-left' || l.id === 'centre-right') && <div className="tc-door-medallion" />}
             </div>
           ))}
         </div>
@@ -213,7 +215,7 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
           {preview ? <PreviewSignIn onOpen={onOpen} /> : <SignInPanel signingIn={signingIn} onPage={onPage} />}
         </section>
         <section className="tc-door-panel" data-panel="keys" aria-labelledby="keys-arrival-title">
-          <KeysArrivalCard state={cryptoLoad} label={keysLabel(cryptoLoad)} />
+          <KeysArrivalCard state={cryptoLoad} label={keysLabel(cryptoLoad)} compact />
         </section>
         {/* What the landing carries, the door carries: the one policy page
             (PIP2) before you give anything, the one purge-and-refresh control

@@ -36,10 +36,12 @@ export function KeysArrival({ state, onDismiss }: { state: CryptoLoadState; onDi
 // engine arrives after sign-in, and the closed door's encryption panel, where
 // it is read BEFORE sign-in (canon TC_LANDING.md section 1). `label` replaces
 // the progress line's words only; the bar and its honesty are the same.
-export function KeysArrivalCard({ state, onDismiss, label }: {
+export function KeysArrivalCard({ state, onDismiss, label, compact = false }: {
   state: CryptoLoadState
   onDismiss?: () => void
   label?: string
+  /** The door's panel: the same card in less room (#2960). */
+  compact?: boolean
 }) {
   const pct = cryptoPercent(state)
   const failed = state.phase === 'failed'
@@ -50,9 +52,9 @@ export function KeysArrivalCard({ state, onDismiss, label }: {
 
   return (
       <>
-        <KeysTitle idle={idle} />
+        <KeysTitle idle={idle} compact={compact} />
 
-        <p style={body}>
+        <p style={compact ? bodyCompact : body}>
           {idle
             ? 'When you sign in, Technetium retrieves and installs the vodozemac encryption module. '
             : 'Retrieving and installing the vodozemac encryption module. '}
@@ -128,10 +130,10 @@ export function KeysArrivalCard({ state, onDismiss, label }: {
 // out where it stands, so the survivors keep their places. Finite, opacity
 // only. A box that mounts already loading (the dialog after a full-page
 // sign-in) shows the residue settled, with no flicker to replay.
-function KeysTitle({ idle }: { idle: boolean }) {
+function KeysTitle({ idle, compact }: { idle: boolean; compact: boolean }) {
   const [sawIdle] = useState(idle)
   return (
-    <div id="keys-arrival-title" style={title} aria-label={idle ? KEYS_SENTENCE : KEYS_RESIDUE}>
+    <div id="keys-arrival-title" style={compact ? titleCompact : title} aria-label={idle ? KEYS_SENTENCE : KEYS_RESIDUE}>
       {keysTitle().map((c, i) => (
         <span
           key={i}
@@ -181,6 +183,9 @@ const body: CSSProperties = {
   lineHeight: 1.5,
   color: 'var(--cpd-color-text-secondary, #a9b2bc)',
 }
+
+const titleCompact: CSSProperties = { ...title, fontSize: 'min(0.95rem, 3.4vw)', marginBottom: '0.4rem' }
+const bodyCompact: CSSProperties = { ...body, margin: '0 0 0.6rem', fontSize: '0.78rem', lineHeight: 1.4 }
 
 const track: CSSProperties = {
   height: 8,

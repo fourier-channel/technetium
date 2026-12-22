@@ -226,9 +226,21 @@ console.log('== the stylesheet and the wiring')
   check('the centre leaves travel beneath the side leaves',
     /\[data-leaf='centre-left'\],\s*\.tc-door-leaf\[data-leaf='centre-right'\] \{ z-index: 1; \}/.test(css)
       && /\[data-leaf='left'\],\s*\.tc-door-leaf\[data-leaf='right'\] \{ z-index: 2;/.test(css))
-  check('the sign-in panel holds one size whatever MAS shows', /\.tc-door-panel\[data-panel='signin'\] \{[^}]*height: clamp\(/.test(css)
-    && /\.tc-door-frame \{[^}]*flex: 1 1 auto;/.test(css) && !/\.tc-door-frame \{[^}]*[^-]height:/.test(css))
-  check('Fourier\'s area holds one size, so the panels never move as she speaks', /\.tc-door-fourier \{[^}]*height: clamp\(/.test(css))
+  // #2960: the sign-in takes the height the column leaves (a floor, a
+  // ceiling), set by the screen and never by MAS's page, so on a desktop the
+  // frame is tall enough that nothing scrolls inside it.
+  const signin = css.match(/\.tc-door-panel\[data-panel='signin'\] \{[^}]*\}/)?.[0] ?? ''
+  check('the sign-in panel is sized by the screen, whatever MAS shows',
+    /flex: 1 1 auto;/.test(signin) && /min-height: \d+px;/.test(signin) && /max-height: \d+px;/.test(signin) && !/[^-]height:/.test(signin)
+    && /\.tc-door-frame \{[^}]*flex: 1 1 auto;/.test(css) && !/\.tc-door-frame \{[^}]*[^-]height:/.test(css), signin)
+  const fourier = css.match(/\.tc-door-fourier \{[^}]*\}/)?.[0] ?? ''
+  check('Fourier\'s area holds one size, so the panels never move as she speaks', /height: clamp\(/.test(fourier))
+  check('Fourier\'s area never scrolls: it clips under a faded top edge, newest line at the bottom (#2960)',
+    /overflow: hidden;/.test(fourier) && !/overflow-y: auto/.test(fourier) && /justify-content: flex-end;/.test(fourier) && /mask-image: linear-gradient/.test(fourier), fourier)
+  check('each centre leaf carries a medallion recess, off on a phone (#2960)',
+    /className="tc-door-medallion"/.test(read('onboarding/Door.tsx'))
+      && /\[data-leaf='centre-left'\] \.tc-door-medallion \{/.test(css) && /\[data-leaf='centre-right'\] \.tc-door-medallion \{/.test(css)
+      && /@media \(max-width: 760px\) \{[\s\S]*\.tc-door-medallion \{ display: none; \}/.test(css))
   check('above the crypto box\'s scrim', /\.tc-door \{[^}]*z-index: 9500;/.test(css))
   const door = read('onboarding/Door.tsx')
   check('each motion ends on a timer, never on transitionend (G-tc06)',
