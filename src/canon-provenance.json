@@ -88,9 +88,6 @@
   "ops.51": [
    "behind"
   ],
-  "ops.64": [
-   "behind"
-  ],
   "boo.110": [
    "booru"
   ],
@@ -141,9 +138,6 @@
   ],
   "ing.02": [
    "behind"
-  ],
-  "tc.84": [
-   "technetium"
   ],
   "boo.23": [
    "booru"
@@ -1158,11 +1152,17 @@
   "ops.28": [
    "behind"
   ],
+  "ops.64": [
+   "behind"
+  ],
   "ops.36": [
    "behind"
   ],
   "ops.87": [
    "site"
+  ],
+  "tc.84": [
+   "technetium"
   ],
   "tc.91": [
    "technetium"
@@ -2079,12 +2079,6 @@
    "bug": null
   },
   {
-   "row": "ops.64",
-   "date": "2026-10-05",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "boo.110",
    "date": "2026-09-24",
    "kind": "origin",
@@ -2104,7 +2098,7 @@
   },
   {
    "row": "ops.40",
-   "date": "2026-08-15",
+   "date": "2026-09-11",
    "kind": "origin",
    "bug": null
   },
@@ -2177,12 +2171,6 @@
   {
    "row": "ing.02",
    "date": "2026-07-04",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.84",
-   "date": "2026-09-25",
    "kind": "origin",
    "bug": null
   },
@@ -4395,6 +4383,12 @@
    "bug": null
   },
   {
+   "row": "ops.64",
+   "date": "2026-10-05",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ops.36",
    "date": "2026-11-01",
    "kind": "origin",
@@ -4403,6 +4397,12 @@
   {
    "row": "ops.87",
    "date": "2026-11-22",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.84",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
@@ -6016,6 +6016,9 @@
   "src/client/autoJoinSpaces.ts": [
    "tc.84"
   ],
+  "src/client/autoJoinSpacesWatch.ts": [
+   "tc.84"
+  ],
   "src/client/backgroundPost.ts": [
    "tc.37"
   ],
@@ -6197,9 +6200,6 @@
    "tc.78",
    "tc.87",
    "tc.29"
-  ],
-  "src/client/spaces.ts": [
-   "tc.84"
   ],
   "src/client/systemEventPref.ts": [
    "tc.108",
