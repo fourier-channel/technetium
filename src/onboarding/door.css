@@ -193,7 +193,7 @@
   /* Sized by the screen, never by MAS's pages (#2447): it takes the height
    * the column has left, from a floor to a ceiling. */
   flex: 1 1 auto;
-  min-height: 360px;
+  min-height: 300px; /* the column fits a 1280x720 screen with the keys box up (#2960, measured) */
   max-height: 760px;
   display: flex;
   flex-direction: column;
