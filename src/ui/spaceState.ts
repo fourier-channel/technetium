@@ -80,6 +80,9 @@ export interface StoredSpace {
   // Change the named layouts / device defaults / overflow mode. The live
   // layout's own number is filled in on save, so callers never touch `code`.
   setStore: (next: LayoutStore) => void
+  // Remember (or forget, with null) the conversation in the DM dock
+  // (presets.ts `dock`, L29b). Written at once, and only when it changes.
+  setDock: (roomId: string | null) => void
 }
 
 const noSubscribe = () => () => {}
@@ -216,5 +219,12 @@ export function useStoredSpace(client: MatrixClient | null): StoredSpace {
     echo.sync.update(() => ({ ...next, code }))
   }
 
-  return { space: layout, setSpace: setLayout, adaptSpace: adaptLayout, chooseSpace: chooseLayout, store, setStore }
+  // Against the store as it stands, not this render's copy: the live number
+  // and the presets ride along untouched.
+  const setDock = (roomId: string | null) => {
+    if (!echo || echo.sync.snapshot().dock === roomId) return
+    echo.sync.update((cur) => ({ ...cur, dock: roomId }))
+  }
+
+  return { space: layout, setSpace: setLayout, adaptSpace: adaptLayout, chooseSpace: chooseLayout, store, setStore, setDock }
 }

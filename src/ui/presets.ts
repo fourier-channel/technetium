@@ -19,19 +19,26 @@ export interface LayoutStore {
   defaultPreset: string | null
   mobilePreset: string | null
   overflow: OverflowMode
+  // The conversation in the DM dock, so a reload that brings the dock back
+  // open brings back what was in it (L29b; TC_PANELS 4). Kept while the dock
+  // is shut too: it is what the DM tab on the strip reopens.
+  dock: string | null
 }
 
 export const MAX_PRESETS = 24
 export const MAX_NAME = 40
 
 export const emptyStore = (): LayoutStore =>
-  ({ code: '', presets: [], defaultPreset: null, mobilePreset: null, overflow: DEFAULT_OVERFLOW })
+  ({ code: '', presets: [], defaultPreset: null, mobilePreset: null, overflow: DEFAULT_OVERFLOW, dock: null })
 
 export function cleanName(name: unknown): string {
   return String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
 }
 
 const isCode = (v: unknown): v is string => typeof v === 'string' && /^\d{1,120}$/.test(v.trim())
+// A room id and nothing else: `!opaque:server`, no whitespace, within the
+// spec's 255 bytes. Anything else is nothing remembered.
+const isRoomId = (v: unknown): v is string => typeof v === 'string' && v.length <= 255 && /^![^\s:]+:\S+$/.test(v)
 
 // Read whatever is in account data. A legacy `{ code }` -- every account today
 // -- reads as a store with no presets, which is exactly what it is.
@@ -58,6 +65,7 @@ export function readStore(content: unknown): LayoutStore {
   s.defaultPreset = known(c.defaultPreset)
   s.mobilePreset = known(c.mobilePreset)
   s.overflow = c.overflow === 'layer' ? 'layer' : 'replace'
+  s.dock = isRoomId(c.dock) ? c.dock : null
   return s
 }
 
@@ -68,6 +76,7 @@ export function writeStore(s: LayoutStore): Record<string, unknown> {
     defaultPreset: s.defaultPreset,
     mobilePreset: s.mobilePreset,
     overflow: s.overflow,
+    dock: s.dock,
   }
 }
 

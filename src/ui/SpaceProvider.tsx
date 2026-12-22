@@ -1,6 +1,6 @@
 import { domainEnabled } from '../client/domainMode'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { RoomEvent, type MatrixEvent, type Room } from 'matrix-js-sdk'
+import { ClientEvent, KnownMembership, RoomEvent, type MatrixEvent, type Room } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
 import { directRoomIds } from '../client/dm'
 import { bringBackPanel, clampMemberScale, closeDock, closeDomain, closeInColumn, openDock, remountDock, closeThreadView, defaultSpace, deserialize, dismiss, dragEdgeTo, spaceFromAnchors, moveDivider, openDomain, openInColumn, openThreadView, present, pushEdge, putAwayPanel, reflow, serialize, setFlag, setMin, setViewport, singleSlot, type PanelId, type Space } from './space'
@@ -11,6 +11,7 @@ import { SpaceCtx, type SpaceApi } from './spaceContext'
 import { useInterfacePrefs } from '../client/interfaceStore'
 import { BUILTIN_SETS, builtinSet } from './anchors'
 import { dmMountOf } from '../client/interfacePrefs'
+import { restoreDock } from './dockMemory'
 
 // The real-estate contract for the whole screen (see space.ts), and the DM
 // dock's state. Outside Edit Mode the one thing that changes on its own is
@@ -19,7 +20,7 @@ import { dmMountOf } from '../client/interfacePrefs'
 // whatever they are clicking on.
 export function SpaceProvider({ children }: { children: ReactNode }) {
   const { client, status } = useClient()
-  const { space, setSpace, adaptSpace, chooseSpace, store, setStore } = useStoredSpace(client)
+  const { space, setSpace, adaptSpace, chooseSpace, store, setStore, setDock } = useStoredSpace(client)
   // One step of undo for applying a preset, importing a number, or resetting:
   // the layout as it was immediately before. STATE rather than a ref, because
   // the Revert button's enabled-ness is read during render and a ref would
@@ -96,6 +97,57 @@ export function SpaceProvider({ children }: { children: ReactNode }) {
     // setSpace is stable (updater-based); client is the only dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client])
+
+  // The docked conversation is remembered with the layout (L29b; TC_PANELS
+  // 4): whatever puts a room in the dock -- a click, or a DM arriving -- is
+  // written, so a reload that brings the dock's leaf back open brings back
+  // what was in it. Written from an effect because the arrival handler
+  // chooses inside a state updater, which must stay pure.
+  const dockRoomId = dockRoom?.roomId ?? null
+  useEffect(() => {
+    if (dockRoomId) setDock(dockRoomId)
+    // setDock reads the echo's live snapshot; the id is the only input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dockRoomId])
+
+  // And brought back on load: one decision (ui/dockMemory.ts), acted on here.
+  // Only once the first sync is in, so account data -- the layout and the
+  // m.direct map -- is what the server holds, not an empty placeholder.
+  const remembered = store.dock
+  const dockOpen = space.leaves.dock.open
+  const storedLayout = store.code !== ''
+  useEffect(() => {
+    if (!client || status !== 'ready' || dockRoomId) return
+    const shut = () => setSpace((prev) => (singleSlot(prev) ? dismiss(prev, 'dock', store.overflow) : closeDock(prev)))
+    const decide = () => {
+      const room = remembered ? client.getRoom(remembered) : null
+      const v = restoreDock({
+        docked: false,
+        remembered,
+        room: room ? { joined: room.getMyMembership() === KnownMembership.Join, direct: directRoomIds(client).has(room.roomId) } : 'unknown',
+        leafOpen: dockOpen,
+      })
+      if (v.kind === 'restore' && room) setDockRoom(room)
+      // A layout never saved is the default, whose dock is shut: closing
+      // could only write over a layout that has not arrived.
+      else if (v.kind === 'close' && storedLayout) shut()
+      else if (v.kind === 'forget') {
+        setDock(null)
+        if (v.close && storedLayout) shut()
+      }
+    }
+    // Deferred: no synchronous setState in an effect body (G-tc01).
+    queueMicrotask(decide)
+    // 'wait': the remembered room has not arrived (sliding sync pages rooms
+    // in); decide again when it does.
+    const onRoom = (r: Room) => { if (r.roomId === remembered) decide() }
+    client.on(ClientEvent.Room, onRoom)
+    return () => {
+      client.removeListener(ClientEvent.Room, onRoom)
+    }
+    // setSpace and setDock are stable in effect (updater-based / live snapshot).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, status, dockRoomId, remembered, dockOpen, storedLayout])
 
   const api = useMemo<SpaceApi>(() => {
   // On a screen that holds one panel, opening a feature window either REPLACES
