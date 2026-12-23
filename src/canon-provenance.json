@@ -73,14 +73,8 @@
   "coh.64": [
    "behind"
   ],
-  "ops.53": [
-   "booru"
-  ],
   "ops.86": [
    "site"
-  ],
-  "ops.42": [
-   "booru"
   ],
   "ops.50": [
    "behind"
@@ -1152,6 +1146,9 @@
   "ops.28": [
    "behind"
   ],
+  "ops.53": [
+   "booru"
+  ],
   "ops.64": [
    "behind"
   ],
@@ -2043,20 +2040,8 @@
    "bug": null
   },
   {
-   "row": "ops.53",
-   "date": "2026-09-06",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ops.86",
    "date": "2026-11-26",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ops.42",
-   "date": "2026-09-25",
    "kind": "origin",
    "bug": null
   },
@@ -2201,6 +2186,12 @@
   {
    "row": "boo.18",
    "date": "2026-08-23",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.143",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
@@ -4379,6 +4370,12 @@
   {
    "row": "ops.28",
    "date": "2026-11-28",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ops.53",
+   "date": "2026-09-06",
    "kind": "origin",
    "bug": null
   },

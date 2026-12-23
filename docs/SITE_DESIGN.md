@@ -355,7 +355,7 @@ shell hosts the same deployed origin.
 ---
 
 ## chanbooru -- the fork
-<!-- traced: 2026-11-27 repo=chanbooru@48a75cd -->
+<!-- traced: 2026-12-23 repo=chanbooru@671e5ab -->
 
 A Danbooru fork. What differs from stock Danbooru, and why:
 
@@ -367,7 +367,9 @@ issues an invite code good for one registration, several, or unlimited,
 which can expire or be revoked; without one the signup POST is refused.
 A new account starts at Member, locked in safe mode until it is age-checked;
 existing Members are unchanged, and an existing Restricted account stays
-Restricted until staff raise it to Member. A viewer
+Restricted until staff raise it to Member. Until the age check exists, an
+admin may lift the safe-mode lock by hand; each lift is logged, and neither
+moderators nor the account's own settings can lift it. A viewer
 below Member sees every list as one page of at most 20 posts -- page 2
 answers 410 Gone -- and that ceiling clamps the `limit` parameter too,
 otherwise the restriction would be one query parameter wide. Comments,
@@ -399,6 +401,25 @@ direction: a thread published by a moderator, or a creator's timed link to a
 few of their own posts, at a random address that can expire. While it is live
 it shows its images to anyone holding the address, and it never releases a
 jailed, banished or flagged image.
+
+**An admin's look at a creator's data is announced to that creator.** When
+an admin opens a post the creator hid, opens the creator's gallery editor, or
+changes their gallery, the creator is told in a direct message from
+Fourier-chan. The creator's own actions are not announced. On their own post a
+creator can choose "view as" to see what another account would be served, and
+send themselves a test alert.
+
+**A gallery can be built before its creator arrives.** The Owner can build a
+private gallery for a creator known only by their creator tag, and builds it
+as that creator would see it, not with the Owner's own reach. The creator
+takes it over with a one-time claim code; it keeps its look, posts and tag
+claim.
+
+**It takes sound clips.** Besides images and video, the booru accepts an Ogg
+file holding exactly one Opus or Vorbis audio stream, the format Technetium
+records. A clip's picture is its waveform, it is tagged `sound`, not
+`animated`, and no tagger is asked about it, since a tagger shown a waveform
+would only invent tags.
 
 **Deleted posts are hidden at query level, not at render level.** Upstream
 returns and counts them and declines to draw them, which is why a stock Danbooru
