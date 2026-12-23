@@ -16,6 +16,12 @@
 // And every Log out brings the door back (#2594): after the first, tcprobe
 // signs in again at that door with no reload, logs out again, and the door
 // must stand closed with its sign-in panel up both times.
+//
+// Exit 0 PASS, 1 FAIL (a page fault), 2 usage, 3 UNMEASURED: the second
+// sign-in's login page ran in the browser (it posted "login" to the top page)
+// while Playwright's own handle on the frame went stale. That is HARNESS LOST
+// THE FRAME, Playwright's Firefox losing a cross-origin frame (board #3119,
+// #3120): never a pass and never a page failure.
 import { createRequire } from 'node:module'
 import { signInFramed, signOut } from './tcprobe.mjs'
 
@@ -33,6 +39,7 @@ const browser = await pw[engine].launch(launch)
 console.log(`engine: ${engine} ${browser.version()}${engine === 'firefox' ? ' cookieBehavior=5' : ''}`)
 const page = await (await browser.newContext()).newPage()
 const fails = []
+const unmeasured = []
 // A wait that never answers is a FAIL that says which stage it was, never a
 // probe that hangs until something outside kills it: page.evaluate has no
 // deadline of its own, and a page whose main thread is wedged never answers.
@@ -106,6 +113,21 @@ async function frameSaysNow() {
   }))).catch((err) => ({ error: String(err?.message ?? err).split('\n')[0].slice(0, 80) }))
   return 'the frame is at ' + path + ' ' + JSON.stringify(said) + nav
 }
+// HARNESS LOST THE FRAME: the login page posted its name since the reload, so
+// its document ran in the browser, while the harness's handle on the door frame
+// gives no answer or stands on another path than the one the frame last loaded.
+// Returns the witness line, or null when the harness still holds the frame.
+async function harnessLostFrame() {
+  const names = await within(3000, 'the page', page.evaluate((n) => (window.__tcMasPages ?? []).slice(n).map((m) => m.page), namesBefore)).catch(() => [])
+  if (!Array.isArray(names) || !names.includes('login')) return null
+  const lastOk = [...frameNav].reverse().find((x) => /^2\d\d /.test(x))?.replace(/^\d+ /, '') ?? null
+  const el = await within(3000, 'the frame element', page.$('iframe.tc-door-frame')).catch(() => null)
+  const f = el && await within(3000, 'the frame document', el.contentFrame()).catch(() => null)
+  const held = f ? pathOf(f.url()) : null
+  const answers = !!f && await within(5000, 'the frame document', f.evaluate(() => 1)).then(() => true, () => false)
+  if (answers && (!lastOk || held === lastOk)) return null
+  return 'login posted since the reload; the frame last loaded ' + lastOk + '; the harness holds ' + (held ?? 'no frame') + (answers ? '' : ', which gives no answer')
+}
 // The door is back, closed, its sign-in panel up: not the bare backdrop.
 async function doorBack(n) {
   const there = await page.locator('.tc-door').waitFor({ state: 'attached', timeout: 10000 }).then(() => true, () => false)
@@ -146,11 +168,22 @@ if (await doorBack('first')) {
     console.log('signed in again at the same door, no reload: yes')
     if (!again.doorGone) fails.push('the door is still mounted after the second sign-in')
   } catch (e) {
-    fails.push('second sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200) + ' -- ' + await pageAnswers() + ' -- ' + await frameSays())
+    const lost = await harnessLostFrame().catch(() => null)
+    const why = String(e?.message ?? e).split('\n')[0].slice(0, 200) + ' -- ' + await pageAnswers() + ' -- ' + await frameSays()
+    if (lost) unmeasured.push('HARNESS LOST THE FRAME at the second sign-in: ' + lost + ' -- ' + why)
+    else fails.push('second sign-in: ' + why)
   }
-  try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
-  await doorBack('second')
+  if (unmeasured.length) {
+    // Nothing after a lost frame measures the page: tcprobe never signed in the
+    // second time. The sign-out still runs, so nothing is left live, and says how
+    // it went; the door's second return is not judged.
+    try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { console.log('note (unmeasured run): sign-out:', String(e?.message ?? e).split('\n')[0]) }
+  } else {
+    try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+    await doorBack('second')
+  }
 }
 await within(15000, 'closing the browser', browser.close()).catch((e) => console.log('note:', e.message))
-if (fails.length) { for (const f of fails) console.log('FAIL', f); process.exit(1) }
+if (fails.length) { for (const f of [...fails, ...unmeasured]) console.log('FAIL', f); process.exit(1) }
+if (unmeasured.length) { for (const u of unmeasured) console.log('UNMEASURED', u); process.exit(3) }
 console.log('PASS')
