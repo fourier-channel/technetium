@@ -33,9 +33,30 @@ const browser = await pw[engine].launch(launch)
 console.log(`engine: ${engine} ${browser.version()}${engine === 'firefox' ? ' cookieBehavior=5' : ''}`)
 const page = await (await browser.newContext()).newPage()
 const fails = []
+// A wait that never answers is a FAIL that says which stage it was, never a
+// probe that hangs until something outside kills it: page.evaluate has no
+// deadline of its own, and a page whose main thread is wedged never answers.
+const within = (ms, what, p) => Promise.race([p, new Promise((_, no) => { setTimeout(() => no(new Error(`${what} gave no answer in ${ms / 1000} s`)), ms).unref() })])
+const dialogs = []
+// The door frame's own navigations, path and outcome only (never a query, which
+// carries the authorize state, and never a host): a hung frame then says
+// whether its document was asked for, answered, or never left.
+const frameNav = []
+let namesBefore = 0
+const isDoorFrame = (fr) => fr && fr.parentFrame() === page.mainFrame()
+const pathOf = (u) => { try { return new URL(u).pathname } catch { return '(no url)' } }
+page.on('request', (r) => { if (r.isNavigationRequest() && isDoorFrame(r.frame())) frameNav.push(r.method() + ' ' + pathOf(r.url())) })
+page.on('response', (r) => { const q = r.request(); if (q.isNavigationRequest() && isDoorFrame(q.frame())) frameNav.push(r.status() + ' ' + pathOf(r.url())) })
+page.on('requestfailed', (r) => { if (r.isNavigationRequest() && isDoorFrame(r.frame())) frameNav.push('failed ' + pathOf(r.url()) + ' ' + (r.failure()?.errorText ?? '')) })
+page.on('framenavigated', (fr) => { if (isDoorFrame(fr)) frameNav.push('navigated ' + pathOf(fr.url())) })
+page.on('dialog', (d) => { dialogs.push(d.type()); d.dismiss().catch(() => {}) })
+async function pageAnswers() {
+  const ok = await within(5000, 'the page', page.evaluate(() => 1)).then(() => true, () => false)
+  return (ok ? 'the page answers' : 'the page does not answer (its main thread is busy)') + (dialogs.length ? '; dialogs: ' + dialogs.join(',') : '')
+}
 let seen = null
 try {
-  seen = await signInFramed(page, base, 3000, 9000)
+  seen = await within(150000, 'the first sign-in', signInFramed(page, base, 3000, 9000))
   console.log('signed in through the panel: yes')
   if (seen.topLeft.length) fails.push('the top page left the origin for ' + [...new Set(seen.topLeft)].join(', '))
   else console.log('top page stayed on the origin: yes')
@@ -60,6 +81,31 @@ try {
 } catch (e) {
   fails.push('sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200))
 }
+// What the door's frame shows when a wait in it times out: its path (never
+// the query, which carries the authorize state) and its first heading and
+// form fields, so a FAIL names the page it stopped on.
+function frameSays() {
+  return within(15000, 'the frame', frameSaysNow()).catch((e) => e.message)
+}
+async function frameSaysNow() {
+  // Two witnesses that do not go through the harness's frame tracking: the page
+  // names the sign-in page posted to the top page since the reload (it posts on
+  // load, so a name here means its document ran in the browser), and the frames
+  // the harness believes the page holds.
+  const names = await within(3000, 'the page', page.evaluate((n) => (window.__tcMasPages ?? []).slice(n).map((m) => m.page), namesBefore)).catch((e) => e.message)
+  const frames = page.frames().filter((fr) => fr !== page.mainFrame()).map((fr) => pathOf(fr.url()) + (fr.isDetached() ? ' (detached)' : ''))
+  const nav = ' -- frame navigations since the reload: ' + JSON.stringify(frameNav.slice(-12)) + ' -- page names posted since the reload: ' + JSON.stringify(names) + ' -- frames the harness sees: ' + JSON.stringify(frames)
+  const el = await within(3000, 'the frame element', page.$('iframe.tc-door-frame')).catch(() => null)
+  const f = el && await within(3000, 'the frame document', el.contentFrame()).catch(() => null)
+  if (!f) return (el ? 'the frame element gives no document' : 'no frame on the page') + nav
+  const path = pathOf(f.url())
+  const said = await within(5000, 'the frame document', f.evaluate(() => ({
+    h: (document.querySelector('h1, h2')?.textContent ?? '').trim().slice(0, 80),
+    inputs: [...document.querySelectorAll('input:not([type=hidden])')].map((i) => i.name || i.type).slice(0, 6),
+    buttons: [...document.querySelectorAll('button')].map((b) => b.textContent.trim().slice(0, 30)).slice(0, 4),
+  }))).catch((err) => ({ error: String(err?.message ?? err).split('\n')[0].slice(0, 80) }))
+  return 'the frame is at ' + path + ' ' + JSON.stringify(said) + nav
+}
 // The door is back, closed, its sign-in panel up: not the bare backdrop.
 async function doorBack(n) {
   const there = await page.locator('.tc-door').waitFor({ state: 'attached', timeout: 10000 }).then(() => true, () => false)
@@ -75,23 +121,36 @@ async function doorBack(n) {
   if (!(st.closing === 'false' && st.panels > 0.99 && st.frame)) { fails.push(`after the ${n} Log out the door is not standing closed with its sign-in up`); return false }
   return true
 }
-try { console.log('signed out', JSON.stringify(await signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
 if (await doorBack('first')) {
   try {
     // The door's frame asked MAS while tcprobe's MAS browser session was
     // still live, and signOut then ended that session from another tab: the
     // frame shows a page that is no longer true. Reload the frame alone; the
     // page, and the door state #2594 is about, stay as they are.
-    await page.evaluate(() => { const f = document.querySelector('iframe.tc-door-frame'); f.src = f.src })
-    const again = await signInFramed(page, base, 3000, 0, { fresh: false })
+    const again = await within(120000, 'the second sign-in', (async () => {
+      frameNav.length = 0
+      namesBefore = await page.evaluate(() => (window.__tcMasPages ?? []).length)
+      // Through about:blank, and only once the harness has seen the frame
+      // arrive there: a src set in place on a frame standing on the sign-in
+      // server's consent page loses the frame in Playwright's Firefox about
+      // half the time (2026-12-23: the login page loads and posts its page name
+      // to the top page, while the harness keeps a dead handle on /consent and
+      // never sees the new document -- the probe's fault, not the page's).
+      const src = await page.evaluate(() => { const f = document.querySelector('iframe.tc-door-frame'); const s = f.src; f.src = 'about:blank'; return s })
+      await page.waitForFunction(() => document.querySelector('iframe.tc-door-frame')?.contentWindow?.location?.href === 'about:blank', null, { timeout: 10000 }).catch(() => {})
+      await page.waitForTimeout(300)
+      await page.evaluate((s) => { document.querySelector('iframe.tc-door-frame').src = s }, src)
+      return signInFramed(page, base, 3000, 0, { fresh: false })
+    })())
     console.log('signed in again at the same door, no reload: yes')
     if (!again.doorGone) fails.push('the door is still mounted after the second sign-in')
   } catch (e) {
-    fails.push('second sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200))
+    fails.push('second sign-in: ' + String(e?.message ?? e).split('\n')[0].slice(0, 200) + ' -- ' + await pageAnswers() + ' -- ' + await frameSays())
   }
-  try { console.log('signed out', JSON.stringify(await signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+  try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
   await doorBack('second')
 }
-await browser.close().catch(() => {})
+await within(15000, 'closing the browser', browser.close()).catch((e) => console.log('note:', e.message))
 if (fails.length) { for (const f of fails) console.log('FAIL', f); process.exit(1) }
 console.log('PASS')
