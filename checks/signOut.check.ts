@@ -23,6 +23,7 @@ import {
   type FetchAnswer,
   type SignOutCredentials,
   type SignOutDeps,
+  type SignOutStepResult,
 } from '../src/client/signOut.ts'
 import { SESSION_END_REASONS, planSessionEnd } from '../src/client/sessionEnd.ts'
 
@@ -269,6 +270,70 @@ for (const [name, viewer] of [
   const { f } = fakeFetch((u) => (u === GQL ? { ok: false, status: 401 } : metaAnswer(u) ?? ok()))
   const r = await signOutServerSide(CREDS, { fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b', renew: async () => { renews++ } })
   check('a second 401 is final: one renew, a failure, never a loop', renews === 1 && !r[0].ok && /refused the token/.test(r[0].detail), { renews, r0: r[0] })
+}
+
+console.log('== no step waits without end (#3691)')
+{
+  // A server that takes the request and never answers. The fake ignores its
+  // abort signal on purpose: the limit must hold even for a request that
+  // cannot be called off.
+  const never = () => new Promise<FetchAnswer>(() => {})
+  const LIMIT = 60
+  const SLACK = 1500
+  const timed = async (fetchImpl: (u: string, i: RequestInit) => Promise<FetchAnswer>, extra: Partial<SignOutDeps> = {}) => {
+    const t0 = performance.now()
+    // A guard of our own, so a limit that does not hold fails this check
+    // instead of hanging the suite.
+    let guard: ReturnType<typeof setTimeout> | undefined
+    const r = await Promise.race([
+      signOutServerSide(CREDS, { fetch: fetchImpl, csrfToken: async () => 't', booruOrigin: 'https://b', limitMs: LIMIT, ...extra }),
+      new Promise<SignOutStepResult[]>((resolve) => { guard = setTimeout(() => resolve([]), 3000) }),
+    ]).finally(() => clearTimeout(guard))
+    return { r, ms: performance.now() - t0 }
+  }
+  const signals: (AbortSignal | null | undefined)[] = []
+  const revoked: string[] = []
+  const hangGql = await timed(async (u, i) => {
+    if (u === GQL) { signals.push(i.signal); return never() }
+    if (u === META.revocation_endpoint) revoked.push(new URLSearchParams(String(i.body)).get('token_type_hint') ?? '?')
+    return metaAnswer(u) ?? ok()
+  })
+  const b = hangGql.r.find((x) => x.step === 'browser')
+  check('the sign-in server never answering the browser step ends it at the limit, as unanswered',
+    b?.ok === false && b.detail === `no answer in ${LIMIT} ms` && hangGql.ms < LIMIT + SLACK, { b, ms: hangGql.ms })
+  check('and the revocation still goes out after it, both tokens', JSON.stringify(revoked) === JSON.stringify(['refresh_token', 'access_token']), revoked)
+  check('the hung request is called off at the limit, not left open', signals.length === 1 && signals[0]?.aborted === true, signals.map((s) => s?.aborted))
+  const fl = signOutFailures(hangGql.r, 'https://b', ISSUER)
+  check('the screen says the browser may still be signed in, and how to finish it',
+    fl.length === 1 && fl[0].step === 'browser' && /did not confirm it signed this browser out \(no answer in 60 ms\)/.test(fl[0].text) &&
+    /next person here could continue as you/.test(fl[0].text) && fl[0].href === 'https://auth.example/account/?action=org.matrix.sessions_list', fl)
+
+  // A 401, and the refresh that should make the token live again never ends.
+  const hangRenew = await timed(async (u) => (u === GQL ? { ok: false, status: 401 } : metaAnswer(u) ?? ok()), { renew: () => new Promise<void>(() => {}) })
+  check('a refresh that never ends holds the browser step only to the limit',
+    hangRenew.r[0]?.ok === false && /no answer in/.test(hangRenew.r[0].detail) && hangRenew.r[3]?.ok === true && hangRenew.ms < LIMIT + SLACK, { r: hangRenew.r, ms: hangRenew.ms })
+
+  const hangRevoke = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : u === META.revocation_endpoint ? never() : metaAnswer(u) ?? ok()))
+  const t = hangRevoke.r.find((x) => x.step === 'tokens')
+  const tf = signOutFailures(hangRevoke.r, 'https://b', ISSUER)
+  check('a revocation never answered is reported unanswered, with the session list to finish it',
+    t?.ok === false && /no answer in/.test(t.detail) && tf.length === 1 && tf[0].step === 'tokens' && /End it from the session list/.test(tf[0].text) && hangRevoke.ms < LIMIT + SLACK, { t, tf, ms: hangRevoke.ms })
+
+  const hangGate = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : u.endsWith('/fourier/logout') ? never() : metaAnswer(u) ?? ok()))
+  const booru = hangGate.r.find((x) => x.step === 'booru')
+  const gate = hangGate.r.find((x) => x.step === 'gate')
+  check('the booru pair keeps the half that answered and marks only the silent one',
+    booru?.ok === true && gate?.ok === false && /no answer in/.test(gate.detail) && hangGate.r.length === 4, hangGate.r)
+
+  const hangCsrf = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : metaAnswer(u) ?? ok()), { csrfToken: () => new Promise<string | null>(() => {}) })
+  check('a form-token read that never ends fails both booru steps at the limit',
+    hangCsrf.r.length === 4 && hangCsrf.r.filter((x) => x.step === 'booru' || x.step === 'gate').every((x) => !x.ok && /no answer in/.test(x.detail)) && hangCsrf.ms < LIMIT + SLACK, hangCsrf.r)
+
+  const hangAll = await timed(() => never(), { renew: () => new Promise<void>(() => {}) })
+  check('everything silent: all four reported, within two limits (browser, then revocation)',
+    hangAll.r.length === 4 && hangAll.r.every((x) => !x.ok) && hangAll.ms < 2 * LIMIT + SLACK, { r: hangAll.r, ms: hangAll.ms })
+  check('a working server is not cut short: the limit is the ten seconds the module declares',
+    /export const SIGN_OUT_STEP_LIMIT_MS = 10_000/.test(read('src/client/signOut.ts')) && !/limitMs/.test(read('src/client/ClientContext.tsx')))
 }
 
 console.log('== all of it, and what the screen says')

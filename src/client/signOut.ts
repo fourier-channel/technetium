@@ -45,7 +45,8 @@ import { gql, type TokenSource } from './masSessions'
 // booru and gate answers are their own words about their own sessions.
 //
 // Every step runs whatever the others did (the browser step only delays the
-// revocation, never stops it), and every failure comes back as a
+// revocation, never stops it, and for SIGN_OUT_STEP_LIMIT_MS at most), no
+// step waits longer than that limit, and every failure comes back as a
 // sentence that says what did not happen and how to finish it by hand (G-tc05;
 // memory errors-must-carry-their-own-remedy). The local sign-out never waits
 // on any of it: ClientContext has already forgotten the session before this
@@ -130,6 +131,47 @@ export interface SignOutDeps {
   // access tokens live five minutes and the stopped client refreshes only
   // when asked. Absent, a 401 is final.
   renew?: () => Promise<void>
+  // How long each of the three server-side parts may take before it is
+  // reported as unanswered (SIGN_OUT_STEP_LIMIT_MS when absent). Handed in
+  // only by the checks, which cannot wait ten seconds per case.
+  limitMs?: number
+}
+
+// No step waits without end (#3691). Until 2026-12-24 none of these requests
+// had a limit, so a sign-in server or booru that took the request and never
+// answered left the landing saying "Signing you out..." for as long as the
+// tab stayed open: the person was out of Technetium, and nothing said that
+// the next person at the browser could still continue as them. Each part --
+// the browser step, the booru pair, the revocation -- gets this long, then
+// its requests are aborted and it is reported as "no answer in N s", which
+// signOutFailures turns into the same remedy any other failure gets. The
+// browser step's limit also bounds how long it can hold the revocation back.
+// Ten seconds: every step answers in well under one on a working server
+// (logout-live, 2026-12-24), and the person reads the landing while it runs.
+export const SIGN_OUT_STEP_LIMIT_MS = 10_000
+
+const inWords = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`)
+
+// `work` given a fetch whose requests are aborted at the deadline; if it has
+// not finished by then, `late` answers for it instead. Promise.race as well as
+// the abort, because an abort reaches only the fetches: a renew or a form-token
+// read in progress is not a fetch this module sends, and a fetch that ignores
+// its signal must not hold the screen either.
+async function withinLimit<T>(ms: number, send: SignOutFetch, work: (send: SignOutFetch) => Promise<T>, late: (detail: string) => T): Promise<T> {
+  const stop = new AbortController()
+  const bounded: SignOutFetch = (url, init) => send(url, { ...init, signal: stop.signal })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      stop.abort()
+      resolve(late(`no answer in ${inWords(ms)}`))
+    }, ms)
+  })
+  try {
+    return await Promise.race([work(bounded), deadline])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 const status = (r: FetchAnswer) => (r.type === 'opaqueredirect' ? 'a redirect' : `HTTP ${r.status}`)
@@ -146,7 +188,9 @@ function booruAccepted(r: FetchAnswer): boolean {
 // words ride along.
 const noAnswer = (err: unknown) => `no answer: ${err instanceof Error ? err.message : String(err)}`
 
-export async function signOutOfBooru(deps: SignOutDeps): Promise<SignOutStepResult[]> {
+// `out` collects each result as it lands, so a caller whose time limit runs
+// out mid-way still has the half that answered.
+export async function signOutOfBooru(deps: SignOutDeps, out: SignOutStepResult[] = []): Promise<SignOutStepResult[]> {
   // DETACHED, never called as a method of deps (tc.158). The app hands in
   // the browser's own fetch, and called as `deps.fetch` it runs with `this`
   // set to deps, which every engine refuses before sending anything (Firefox:
@@ -155,7 +199,6 @@ export async function signOutOfBooru(deps: SignOutDeps): Promise<SignOutStepResu
   // browser, reported as "no answer", while the bare call in revokeTokens
   // worked. Held by checks/signOut.check.ts with a fetch that refuses a `this`.
   const send = deps.fetch
-  const out: SignOutStepResult[] = []
   let token: string | null
   try {
     token = await deps.csrfToken()
@@ -294,12 +337,22 @@ export async function signOutServerSide(creds: SignOutCredentials | (() => SignO
   const read = typeof creds === 'function' ? creds : () => creds
   const send = deps.fetch
   const renew = deps.renew
+  const limit = deps.limitMs ?? SIGN_OUT_STEP_LIMIT_MS
   const source: TokenSource = { get: () => read().accessToken, refresh: async () => { if (renew) await renew() } }
   const chain = async (): Promise<SignOutStepResult[]> => {
-    const browser = await endThisBrowserSession(read().issuer, source, send)
-    return [browser, await revokeTokens(read(), send)]
+    const browser = await withinLimit(limit, send, (f) => endThisBrowserSession(read().issuer, source, f),
+      (detail): SignOutStepResult => ({ step: 'browser', ok: false, detail }))
+    const tokens = await withinLimit(limit, send, (f) => revokeTokens(read(), f),
+      (detail): SignOutStepResult => ({ step: 'tokens', ok: false, detail }))
+    return [browser, tokens]
   }
-  const [booru, [browser, tokens]] = await Promise.all([signOutOfBooru(deps), chain()])
+  const booruSeen: SignOutStepResult[] = []
+  const booruPair = withinLimit(limit, send, (f) => signOutOfBooru({ ...deps, fetch: f }, booruSeen), (detail): SignOutStepResult[] => {
+    const answered = [...booruSeen]
+    const missing = (['booru', 'gate'] as const).filter((step) => !answered.some((r) => r.step === step))
+    return [...answered, ...missing.map((step): SignOutStepResult => ({ step, ok: false, detail }))]
+  })
+  const [booru, [browser, tokens]] = await Promise.all([booruPair, chain()])
   return [browser, ...booru, tokens]
 }
 
