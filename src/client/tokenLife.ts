@@ -140,8 +140,14 @@ function notSignedIn(account: NonNullable<BooruStatus['booru']>['account'], boor
 }
 
 export function booruLines(read: BooruRead | null, now: number, booruOrigin: string): LifeLine[] {
+  // While reading, the two rows a signed-in answer usually has, so the answer
+  // lands in room already kept for it and moves nothing below (board post
+  // 3703; memory no-forced-reflow-law).
   if (read === null || read.state === 'reading') {
-    return [{ label: 'Booru', tone: 'unknown', text: "Reading the booru's session..." }]
+    return [
+      { label: 'Booru account', tone: 'unknown', text: "Reading the booru's session..." },
+      { label: 'Booru picture pass', tone: 'unknown', text: 'Reading...' },
+    ]
   }
   if (read.state === 'failed') {
     return [{

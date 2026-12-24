@@ -113,6 +113,12 @@ console.log('== the booru, as session_status says it')
   const failed = booruLines({ state: 'failed', why: 'HTTP 403' }, T, 'https://b')
   check('a failed read names its reason and the remedy', failed.length === 1 && failed[0].tone === 'bad' && /HTTP 403/.test(failed[0].text) && /Read it again/.test(failed[0].text), failed)
   check('reading is said as reading, never as a state', booruLines({ state: 'reading' }, T, 'https://b')[0].tone === 'unknown' && booruLines(null, T, 'https://b')[0].tone === 'unknown')
+  // Board post 3703: the reading state keeps the room of the usual answer, so
+  // its landing moves nothing below it.
+  const readingRows = booruLines({ state: 'reading' }, T, 'https://b')
+  check('reading holds the rows of the usual signed-in answer, label for label',
+    JSON.stringify(readingRows.map((l) => l.label)) === JSON.stringify(lines.map((l) => l.label)) &&
+    readingRows.every((l) => l.tone === 'unknown' && /Reading/.test(l.text)), readingRows)
 }
 
 console.log('== the read itself')
@@ -209,6 +215,33 @@ console.log('== where it is, and what moved into it')
   const css = read('src/index.css')
   const pop = css.slice(css.indexOf('.tc-anchored-pop.tc-manage-session {'), css.indexOf('}', css.indexOf('.tc-anchored-pop.tc-manage-session {')))
   check('one fixed width that fits the window, so a phone gets all of it', /width: min\(\d+rem, calc\(100vw - 16px\)\);/.test(pop), pop)
+
+  // Board posts 3691 and 3703: placed once, at its final size. The popup is
+  // placed by its own height, so the body keeps one height from the first
+  // frame and scrolls inside; Done and Log out are pinned to its two ends.
+  const rule = (sel: string) => {
+    const at = css.indexOf(sel + ' {')
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  const body = rule('.tc-manage-session-body')
+  const fit = /height: min\(\d+rem, calc\(100dvh - (\d+)px\)\);/.exec(body)
+  const base = rule('.tc-anchored-pop')
+  const border = Number(/border: (\d+)px solid/.exec(base)?.[1] ?? NaN)
+  const POPUP_MARGIN = Number(/export const POPUP_MARGIN = (\d+)/.exec(read('src/ui/popupPlacement.ts'))?.[1] ?? NaN)
+  check('the body is one fixed height, the window less the popup margin and border each side (D-tc01)',
+    !!fit && Number(fit[1]) === 2 * POPUP_MARGIN + 2 * border, { body, border, POPUP_MARGIN })
+  check('and it scrolls inside, so what lands later never resizes the popup',
+    /overflow-y: auto;/.test(body) && /flex-direction: column;/.test(body))
+  const head = rule('.tc-manage-session-head')
+  const foot = rule('.tc-manage-session-foot')
+  check('Done is pinned to the top and Log out to the bottom',
+    /position: sticky;\s*top: 0;/.test(head) && /position: sticky;\s*bottom: 0;/.test(foot) && /margin: auto -14px 0;/.test(foot), { head, foot })
+  const footJsx = ui.slice(ui.indexOf('<div className="tc-manage-session-foot">'))
+  check('Log out is in the foot, shown from the first frame, never withheld',
+    /^<div className="tc-manage-session-foot">\s*<button type="button" className="tc-pill" onClick=\{logout\}>Log out<\/button>/.test(footJsx) &&
+    !/visibility|logOutShown|onBooruRead|onRead=/.test(ui))
+  check('the booru rows keep two lines of room each while they read',
+    /\.tc-token-life-row\[data-booru\] \{ min-height: 2lh; \}/.test(css) && /data-booru=\{l\.label\.startsWith\('Booru'\) \|\| undefined\}/.test(ui))
 }
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }

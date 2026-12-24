@@ -12,7 +12,6 @@ import {
 } from '../client/tokenLife'
 import { AnchoredPopup } from './AnchoredPopup'
 import { EncryptionOptions } from './EncryptionOptions'
-import { LOG_OUT_WAIT_CAP_MS, logOutShown } from './logOutSettle'
 import { useNowEverySecond } from './useNow'
 
 // ---------------------------------------------------------------------------
@@ -31,6 +30,16 @@ import { useNowEverySecond } from './useNow'
 // unfurling from the button, so opening it pushes nothing in the room list out
 // of place (memory no-forced-reflow-law) and no panel's overflow clips it.
 // The button keeps its place whether it is open or shut.
+//
+// PLACED ONCE, AT ITS FINAL SIZE (board posts 3691 and 3703). Its box is a
+// fixed height from the first frame (index.css, .tc-manage-session-body) and
+// scrolls inside, so nothing that finishes reading after it opens can resize
+// it and slide it up the screen. Done is pinned to its head and Log out to its
+// foot, so neither moves however tall the sections between them turn out; the
+// booru rows hold the room of their usual answer while they read
+// (tokenLife.booruLines). Before this, Log out moved 66 px and then 339 px in
+// its first 0.43 s on screen, and a click aimed at it landed on what slid
+// under it.
 //
 // What is remembered: nothing. Open or shut is a per-visit gesture, like any
 // popup here -- deliberately not persisted, since a panel that reopened
@@ -64,37 +73,18 @@ export function ManageSession() {
 
 function ManageSessionBody({ onClose }: { onClose: () => void }) {
   const { logout } = useClient()
-  // Log out is withheld until the sections above it have their final size,
-  // and appears once, where it stays (ui/logOutSettle.ts, board post 3691).
-  const [booruRead, setBooruRead] = useState(false)
-  const [encryptionRead, setEncryptionRead] = useState(false)
-  const [capped, setCapped] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setCapped(true), LOG_OUT_WAIT_CAP_MS)
-    return () => clearTimeout(t)
-  }, [])
-  const shown = logOutShown({ booruRead, encryptionRead, capped })
   return (
     <div className="tc-manage-session-body">
       <div className="tc-manage-session-head">
         <strong>Manage session</strong>
         <button type="button" className="tc-pill" onClick={onClose}>Done</button>
       </div>
-      <TokenLives onBooruRead={setBooruRead} />
-      <EncryptionOptions onRead={setEncryptionRead} />
+      <TokenLives />
+      <EncryptionOptions />
       {/* Log out lives here (Developer 2026-12-13, board post 1374): it is the
           end of this session, so it sits with the session's other facts. */}
       <div className="tc-manage-session-foot">
-        <button
-          type="button"
-          className="tc-pill"
-          onClick={logout}
-          disabled={!shown}
-          aria-hidden={!shown}
-          style={shown ? undefined : { visibility: 'hidden' }}
-        >
-          Log out
-        </button>
+        <button type="button" className="tc-pill" onClick={logout}>Log out</button>
       </div>
     </div>
   )
@@ -103,9 +93,7 @@ function ManageSessionBody({ onClose }: { onClose: () => void }) {
 // The countdowns, on their own: this re-renders every second while the
 // dropdown is open, and the encryption section beside it must not re-render
 // with it.
-// onBooruRead is a state setter, so it is stable and the read runs on open
-// and on "Read again" only.
-function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
+function TokenLives() {
   const { client } = useClient()
   const now = useNowEverySecond()
   // The record, live: a refresh rewrites it while this is open, and the
@@ -126,11 +114,10 @@ function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
       void readBooruStatus(fetch, BOORU_ORIGIN, Date.now).then((r) => {
         if (cancelled) return
         setBooru(r)
-        onBooruRead(true)
       })
     })
     return () => { cancelled = true }
-  }, [asked, onBooruRead])
+  }, [asked])
 
   const lines: LifeLine[] = session
     ? [
@@ -141,7 +128,7 @@ function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
     : [{ label: 'This sign-in', tone: 'bad', text: 'No session is stored in this browser any more. Log out and sign in again.' }]
 
   return (
-    <>
+    <div className="tc-token-lives">
       <h3 className="tc-settings-head">This sign-in</h3>
       <p className="tc-settings-note">
         {client?.getUserId() ?? session?.userId ?? 'Unknown account'}, device{' '}
@@ -149,7 +136,7 @@ function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
       </p>
       <dl className="tc-token-life">
         {lines.map((l) => (
-          <div key={l.label} className="tc-token-life-row" data-tone={l.tone}>
+          <div key={l.label} className="tc-token-life-row" data-tone={l.tone} data-booru={l.label.startsWith('Booru') || undefined}>
             <dt>{l.label}</dt>
             <dd>
               {l.text}
@@ -166,6 +153,6 @@ function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
       >
         {booru?.state === 'reading' ? 'Reading...' : "Read the booru's session again"}
       </button>
-    </>
+    </div>
   )
 }

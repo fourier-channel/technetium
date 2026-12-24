@@ -4269,7 +4269,6 @@ fourier-dock:not(:defined) { display: none; }
    sideways; the encryption section inside uses the Settings classes it always
    used (EncryptionOptions.tsx). */
 .tc-manage-session-btn { width: 100%; }
-.tc-manage-session-foot { display: flex; justify-content: flex-end; padding: 8px 12px 12px; }
 /* Options -> Layout (board #1374): the way into the layout editor. */
 .tc-settings-layout { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 /* The avatar panel is a button now (board #1374). */
@@ -4286,10 +4285,39 @@ fourier-dock:not(:defined) { display: none; }
   color: var(--mod-ink);
   font-size: 13px;
   line-height: 1.45;
+}
+/* PLACED ONCE, AT ITS FINAL SIZE (board post 3703; no-forced-reflow-law). The
+   body is a fixed height from the first frame and scrolls inside, so the
+   popup's own height -- what AnchoredPopup places by -- never changes as the
+   sections finish reading, and the popup never slides. 18px = the popup's 8px
+   margin each side plus its 1px border each side (popupPlacement POPUP_MARGIN).
+   The head is pinned to the top and the foot to the bottom, so Done and
+   Log out hold still however tall the sections between them turn out. */
+.tc-manage-session-body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: min(40rem, calc(100dvh - 18px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px;
   scrollbar-width: thin;
   scrollbar-color: var(--mod-ink-faint) transparent;
 }
-.tc-manage-session-body { padding: 0 14px 14px; }
+.tc-manage-session-body > * { flex-shrink: 0; }
+.tc-manage-session-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: auto -14px 0;
+  padding: 8px 14px 12px;
+  border-top: 1px solid var(--mod-line);
+  background: var(--mod-surface);
+}
+.tc-token-lives { display: flex; flex-direction: column; align-items: flex-start; }
+.tc-token-lives > .tc-token-life { align-self: stretch; }
 .tc-manage-session-head {
   position: sticky;
   top: 0;
@@ -4312,6 +4340,10 @@ fourier-dock:not(:defined) { display: none; }
   border-top: 1px solid var(--mod-line);
 }
 .tc-token-life-row:first-child { border-top: none; }
+/* The booru rows hold two lines each, the length their usual answer runs to,
+   from the first frame: "Reading..." lands in room already kept for the
+   answer (tokenLife.booruLines). */
+.tc-token-life-row[data-booru] { min-height: 2lh; }
 .tc-token-life-row dt { font-weight: 700; color: var(--mod-ink); }
 .tc-token-life-row dd { margin: 0; color: var(--mod-ink-dim); font-variant-numeric: tabular-nums; }
 .tc-token-life-row[data-tone='ok'] dt { color: var(--mod-ok-fg); }
@@ -4319,6 +4351,7 @@ fourier-dock:not(:defined) { display: none; }
 .tc-token-life-row[data-tone='bad'] dt { color: var(--mod-alarm-ink); }
 @media (max-width: 420px) {
   .tc-token-life-row { grid-template-columns: 1fr; }
+  .tc-token-life-row[data-booru] { min-height: calc(3lh + 2px); }
 }
 
 /* The server-side half of a sign-out, on the signed-out screen
