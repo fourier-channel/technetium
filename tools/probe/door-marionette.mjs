@@ -245,6 +245,11 @@ async function appLogOut(s) {
       return m && await s.displayed(m) ? m : null
     })
   }
+  // DOOR_DOCK=<corner> puts the site dock there first, so Log out is pressed
+  // with the dock where it covered the button before (board #3605: bottom-left
+  // at 1366x682 hid Log out in run 5 of the first batch).
+  const dockAt = process.env.DOOR_DOCK
+  if (dockAt) { await s.js('var d = document.querySelector("fourier-dock"); if (d) d.place(arguments[0])', dockAt); await sleep(300) }
   if ((await s.attr(manage, 'aria-expanded')) !== 'true') await s.click(manage)
   const logout = await s.until(10000, 'Log out', async () => {
     for (const b of await s.find('.tc-manage-session-foot button.tc-pill')) {
@@ -252,6 +257,7 @@ async function appLogOut(s) {
     }
     return null
   })
+  const where = dockAt ? ' (dock ' + dockAt + ' at ' + await s.js("var d = document.querySelector('fourier-dock'), r = d && d.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : 'none'") + ', popup at ' + await s.js("var p = document.querySelector('.tc-anchored-pop.tc-manage-session'), r = p && p.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : 'none'") + ')' : ''
   try {
     await s.click(logout)
   } catch (e) {
@@ -270,7 +276,7 @@ async function appLogOut(s) {
   await s.until(15000, 'the door to stand closed with its sign-in up', async () => (await s.js(state)) === 'false/1')
     .catch(async () => { throw new Error('after Log out the door did not show its sign-in; closing/panel opacity: ' + await s.js(state).catch(() => '?')) })
   await sleep(400)
-  return 'logged out, door back'
+  return 'logged out, door back' + where
 }
 
 /** The sign-in server's side, from a second tab: the browser session removed
