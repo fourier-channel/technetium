@@ -166,7 +166,12 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
   // Fourier speaks ONCE, here, and follows the page MAS says it is showing
   // (#2447); MAS's own bubbles stand down inside the frame.
   const [speech, setSpeech] = useState<Speech>(INTRO)
+  // The page MAS shows also shapes the column: consent asks for the room its
+  // Continue needs, and the keys card, which has nothing to say until the
+  // sign-in is given, stands aside for it (#3240; door.css).
+  const [masPage, setMasPage] = useState<MasPage | null>(null)
   const onPage = (page: MasPage, step: string | null) => {
+    setMasPage(page)
     const key = fourierKeyFor(page, step, FOURIER_LINES)
     if (key) setSpeech((cur) => (cur.key === key ? cur : { key, lines: FOURIER_LINES[key] }))
   }
@@ -207,7 +212,7 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
         <path d="M20 0 C 34 25, 34 75, 20 100 S 6 175, 20 200 S 34 275, 20 300 S 6 375, 20 400" />
         <path d="M20 0 C 28 50, 28 150, 20 200 S 12 350, 20 400" />
       </svg>
-      <main className="tc-door-panels" aria-hidden={motion !== 'closed'}>
+      <main className="tc-door-panels" aria-hidden={motion !== 'closed'} data-page={masPage ?? undefined}>
         <div className="tc-door-fourier">
           <FourierSay key={speech.key} lines={speech.lines} />
         </div>

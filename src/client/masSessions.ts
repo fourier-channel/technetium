@@ -52,12 +52,20 @@ interface GqlResponse<T> { data?: T; errors?: { message: string }[] }
 
 export type GqlResult<T> = { data: T } | 'unauthorized' | 'failed'
 
-// Exported for masAdmin.ts, the administrator calls on the same endpoint.
-export async function gql<T>(issuer: string, source: TokenSource, query: string, variables: Record<string, unknown>): Promise<GqlResult<T>> {
+// The fetch gql sends with. The browser's own by default; signOut.ts hands in
+// the one its checks drive. Called bare, never as a method (tc.158).
+export type GqlFetch = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>
+
+// Exported for masAdmin.ts, the administrator calls on the same endpoint, and
+// signOut.ts, which ends this browser's session at sign-out.
+export async function gql<T>(
+  issuer: string, source: TokenSource, query: string, variables: Record<string, unknown>,
+  fetchImpl: GqlFetch = (url, init) => fetch(url, init),
+): Promise<GqlResult<T>> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = source.get()
     if (!token) return 'unauthorized'
-    const res = await fetch(new URL(MAS_GRAPHQL_PATH, issuer).toString(), {
+    const res = await fetchImpl(new URL(MAS_GRAPHQL_PATH, issuer).toString(), {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ query, variables }),
@@ -66,7 +74,7 @@ export async function gql<T>(issuer: string, source: TokenSource, query: string,
       if (attempt === 0) { await source.refresh(); continue }
       return 'unauthorized'
     }
-    if (!res.ok) return 'failed'
+    if (!res.ok || !res.json) return 'failed'
     const body = (await res.json()) as GqlResponse<T>
     if (body.errors?.length || !body.data) {
       console.warn('[mas] graphql errors', body.errors)

@@ -1,3 +1,5 @@
+import { gql, type TokenSource } from './masSessions'
+
 // ---------------------------------------------------------------------------
 // Signing out on the servers' side: what a logout does beyond this browser.
 //
@@ -6,8 +8,22 @@
 // cache and nothing else: the booru stayed signed in, the picture gate kept its
 // session, the sign-in's leftovers sat in session storage, and the tokens stayed
 // live on the sign-in server until someone ended them by hand (PIP2 claims
-// sweep, 2026-10-04). This module is the rest of it, as three steps:
+// sweep, 2026-10-04). This module is the rest of it, as four steps:
 //
+//   browser -- this browser's session at the sign-in server (MAS), the one the
+//              login came through. Until 2026-12-24 nothing ended it: the
+//              tokens died, but the browser stayed signed in there, so the
+//              next person at the same browser met the consent page and was
+//              in as the last person with one click. Ended through MAS's own
+//              GraphQL mutation (endBrowserSession), FIRST, while the access
+//              token still works: GraphQL takes a live bearer token with the
+//              graphql scope, and the revocation below kills it. The session
+//              is the one MAS names for THIS sign-in (viewerSession ->
+//              Oauth2Session.browserSession), never one picked from a list by
+//              user agent or recency, so other browsers and devices stay
+//              signed in. A sign-in with no browser session, or one already
+//              ended, has nothing to end: said as that, neither a failure nor
+//              "ended". Field names introspected on the running MAS 1.31.
 //   booru   -- the booru account's own sign-out, the call its Purge makes
 //              (chanbooru modulation_site_reset.js: DELETE /session). Sent as
 //              a POST carrying `_method=delete`, which Rails reads as DELETE:
@@ -28,7 +44,8 @@
 // can ask afterwards: the revoked token is the only credential it had. The
 // booru and gate answers are their own words about their own sessions.
 //
-// Every step runs whatever the others did, and every failure comes back as a
+// Every step runs whatever the others did (the browser step only delays the
+// revocation, never stops it), and every failure comes back as a
 // sentence that says what did not happen and how to finish it by hand (G-tc05;
 // memory errors-must-carry-their-own-remedy). The local sign-out never waits
 // on any of it: ClientContext has already forgotten the session before this
@@ -82,7 +99,7 @@ export interface SignOutCredentials {
   clientId: string | null
 }
 
-export type SignOutStep = 'booru' | 'gate' | 'tokens'
+export type SignOutStep = 'browser' | 'booru' | 'gate' | 'tokens'
 
 export interface SignOutStepResult {
   step: SignOutStep
@@ -90,6 +107,9 @@ export interface SignOutStepResult {
   // What happened, in a few words: an HTTP status, "no answer", or why the
   // step could not be attempted at all.
   detail: string
+  // The browser step only: whether a session was ended, or there was none to
+  // end (ok either way), or the token could not ask (a failure of its own).
+  outcome?: 'ended' | 'nothing' | 'no-scope'
 }
 
 export interface FetchAnswer {
@@ -106,6 +126,10 @@ export interface SignOutDeps {
   // session no longer validates.
   csrfToken: () => Promise<string | null>
   booruOrigin: string
+  // Make the access token live again after a 401 (TokenSource.refresh): MAS
+  // access tokens live five minutes and the stopped client refreshes only
+  // when asked. Absent, a 401 is final.
+  renew?: () => Promise<void>
 }
 
 const status = (r: FetchAnswer) => (r.type === 'opaqueredirect' ? 'a redirect' : `HTTP ${r.status}`)
@@ -216,12 +240,67 @@ export async function revokeTokens(creds: SignOutCredentials, fetchImpl: SignOut
     : { step: 'tokens', ok: false, detail: refused.join('; ') }
 }
 
-// All three, concurrently: the booru pair and the revocation do not depend on
-// each other, and a user watching the landing should wait for the slower one
-// only.
-export async function signOutServerSide(creds: SignOutCredentials, deps: SignOutDeps): Promise<SignOutStepResult[]> {
-  const [booru, tokens] = await Promise.all([signOutOfBooru(deps), revokeTokens(creds, deps.fetch)])
-  return [...booru, tokens]
+const VIEWER_SESSION = `query { viewerSession { __typename ... on Oauth2Session { state browserSession { id finishedAt } } } }`
+const END_BROWSER = `mutation($id: ID!) { endBrowserSession(input: { browserSessionId: $id }) { status } }`
+const AFTER_END = `query { viewerSession { __typename ... on Oauth2Session { state } } }`
+
+interface ViewerSessionAnswer {
+  viewerSession: { __typename: string; state?: string; browserSession?: { id: string; finishedAt: string | null } | null }
+}
+
+// This sign-in's browser session at MAS, ended. The access token names the
+// session (viewerSession); nothing else is consulted.
+export async function endThisBrowserSession(issuer: string | null, source: TokenSource, fetchImpl: SignOutFetch): Promise<SignOutStepResult> {
+  const fail = (detail: string): SignOutStepResult => ({ step: 'browser', ok: false, detail })
+  if (!source.get()) return fail('no token was held to ask with')
+  if (!issuer) return fail('the sign-in server this session came from is not on record')
+  try {
+    const who = await gql<ViewerSessionAnswer>(issuer, source, VIEWER_SESSION, {}, fetchImpl)
+    if (who === 'unauthorized') return fail('the sign-in server refused the token')
+    if (who === 'failed') return fail('the sign-in server did not answer the question')
+    const v = who.data.viewerSession
+    // A token without the graphql scope (a sign-in from before Technetium
+    // asked for it) is answered as no one at all.
+    if (v.__typename === 'Anonymous') return { step: 'browser', ok: false, detail: 'this sign-in may not ask', outcome: 'no-scope' }
+    if (v.__typename !== 'Oauth2Session') return fail(`an answer of the wrong kind (${v.__typename})`)
+    const b = v.browserSession
+    if (!b) return { step: 'browser', ok: true, detail: 'this sign-in did not come through a browser session', outcome: 'nothing' }
+    if (b.finishedAt) return { step: 'browser', ok: true, detail: 'its browser session had already ended', outcome: 'nothing' }
+    const end = await gql<{ endBrowserSession: { status: string } }>(issuer, source, END_BROWSER, { id: b.id }, fetchImpl)
+    if (end === 'unauthorized') return fail('the sign-in server refused the token')
+    if (end === 'failed') return fail('the sign-in server did not answer the request')
+    if (end.data.endBrowserSession.status !== 'ENDED') return fail(`the sign-in server answered ${end.data.endBrowserSession.status}`)
+    // Measured, not assumed: did ending the browser session finish the
+    // sign-in it started? Asked once, with no refresh (a refresh of a dead
+    // sign-in would only fail), and said in the console for the record.
+    const after = await gql<ViewerSessionAnswer>(issuer, { get: source.get, refresh: async () => {} }, AFTER_END, {}, fetchImpl)
+    const cascade = after === 'failed' ? 'not measured'
+      : after === 'unauthorized' || after.data.viewerSession.__typename !== 'Oauth2Session' || after.data.viewerSession.state === 'FINISHED'
+        ? 'this sign-in ended with it' : 'this sign-in outlived it'
+    return { step: 'browser', ok: true, detail: `ended; ${cascade}`, outcome: 'ended' }
+  } catch (err) {
+    return fail(noAnswer(err))
+  }
+}
+
+// The browser step first, then the revocation it must not outlive: GraphQL
+// needs the live token the revocation kills. The booru pair runs alongside,
+// and a user watching the landing waits for the slower chain only.
+//
+// `creds` may be a function, read when each step starts: a 401 in the
+// browser step refreshes the token, and MAS may hand back a new refresh token
+// with it, which is then the one to revoke.
+export async function signOutServerSide(creds: SignOutCredentials | (() => SignOutCredentials), deps: SignOutDeps): Promise<SignOutStepResult[]> {
+  const read = typeof creds === 'function' ? creds : () => creds
+  const send = deps.fetch
+  const renew = deps.renew
+  const source: TokenSource = { get: () => read().accessToken, refresh: async () => { if (renew) await renew() } }
+  const chain = async (): Promise<SignOutStepResult[]> => {
+    const browser = await endThisBrowserSession(read().issuer, source, send)
+    return [browser, await revokeTokens(read(), send)]
+  }
+  const [booru, [browser, tokens]] = await Promise.all([signOutOfBooru(deps), chain()])
+  return [browser, ...booru, tokens]
 }
 
 export interface SignOutFailure {
@@ -253,6 +332,18 @@ export function signOutFailures(results: readonly SignOutStepResult[], booruOrig
           text: `The booru's picture gate did not confirm it ended your session there (${r.detail}). If you had one, it ends by itself within a day; Purge on the booru ends it now.`,
           href: booruOrigin,
         }
+      case 'browser':
+        return r.outcome === 'no-scope'
+          ? {
+              step: r.step,
+              text: 'This browser is still signed in at the sign-in server: this sign-in began before Technetium asked for permission to end it there, so the next person here could continue as you. Open your account page and sign out the browser session marked as this one.',
+              href: issuer ? `${issuer}account/?action=org.matrix.sessions_list` : null,
+            }
+          : {
+              step: r.step,
+              text: `The sign-in server did not confirm it signed this browser out (${r.detail}), so the next person here could continue as you. Open your account page and sign out the browser session marked as this one.`,
+              href: issuer ? `${issuer}account/?action=org.matrix.sessions_list` : null,
+            }
       case 'tokens':
         return {
           step: r.step,
@@ -266,8 +357,18 @@ export function signOutFailures(results: readonly SignOutStepResult[], booruOrig
 // What the signed-out screen says while this runs and once it has.
 export type SignOutProgress =
   | { phase: 'running' }
-  | { phase: 'done'; failures: SignOutFailure[] }
+  | { phase: 'done'; failures: SignOutFailure[]; done: string }
 
-export const SIGN_OUT_RUNNING = 'Signing you out of the booru and ending this sign-in on the server...'
-export const SIGN_OUT_DONE =
-  'Signed out of Technetium and the booru, and the sign-in server accepted the end of this sign-in. Your settings and encryption keys stay in this browser; Purge removes the settings too.'
+export const SIGN_OUT_RUNNING = 'Signing you out of the booru and the sign-in server...'
+const DONE_HEAD = 'Signed out of Technetium and the booru, and the sign-in server accepted the end of this sign-in.'
+const DONE_TAIL = 'Your settings and encryption keys stay in this browser; Purge removes the settings too.'
+export const SIGN_OUT_BROWSER_ENDED = 'This browser is signed out of the sign-in server too: whoever signs in here next starts from the sign-in form.'
+export const SIGN_OUT_BROWSER_NOTHING = 'This browser had no open session at the sign-in server to end.'
+
+// What the screen says when nothing failed. Ending this browser's session and
+// finding none to end are different facts, and each is said as itself.
+export function signOutDoneText(results: readonly SignOutStepResult[]): string {
+  const b = results.find((r) => r.step === 'browser')
+  const mid = b?.outcome === 'ended' ? SIGN_OUT_BROWSER_ENDED : b?.outcome === 'nothing' ? SIGN_OUT_BROWSER_NOTHING : null
+  return [DONE_HEAD, mid, DONE_TAIL].filter(Boolean).join(' ')
+}

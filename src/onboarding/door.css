@@ -150,7 +150,8 @@
 }
 .tc-door-panels > * { flex: none; }
 /* Her area holds one height whatever she is saying, so the panels below
- * never move when the page changes (no-forced-reflow-law). It never scrolls:
+ * never move when the page changes (no-forced-reflow-law); consent, which
+ * the person's own click brings, is the one exception (below). It never scrolls:
  * the newest line sits at the bottom and older ones leave over a faded top
  * edge. */
 .tc-door-fourier {
@@ -190,8 +191,9 @@
   color: var(--cpd-color-text-primary, #e9eaeb);
 }
 .tc-door-panel[data-panel='signin'] {
-  /* Sized by the screen, never by MAS's pages (#2447): it takes the height
-   * the column has left, from a floor to a ceiling. */
+  /* Sized by the screen (#2447): it takes the height the column has left,
+   * from a floor to a ceiling. The one page that changes this is consent,
+   * below (#3240). */
   flex: 1 1 auto;
   min-height: 300px; /* the column fits a 1280x720 screen with the keys box up (#2960, measured) */
   max-height: 760px;
@@ -199,6 +201,37 @@
   flex-direction: column;
 }
 .tc-door-panel[data-panel='keys'] { padding: 10px 14px; }
+/* Consent is the one MAS page that sizes the column (#3240). The person's own
+ * click brought it, and its Continue must be on screen without scrolling the
+ * frame (panels-never-scroll-prefer-paging). The keys card has nothing to say
+ * until the sign-in is given, so it stands aside; the frame holds a floor
+ * that keeps Continue in view, and Fourier's area gives up what the floor
+ * needs, down to one line, instead of holding its height. The ceiling lifts
+ * so a tall screen never clips the page.
+ *
+ * The floors are measured, not derived: MAS's consent puts Continue 415px
+ * down its page at the desktop frame's width (it does not reflow wider) and
+ * 523px down at a 390px phone's (tools/probe/logout-live.mjs checks both, in
+ * Chromium and Firefox, 2026-12-24). If MAS's consent template grows, the
+ * probe's "consent does not fit" is the signal to raise them. A phone under
+ * about 700px tall cannot show it whole; its column scrolls, as a phone's
+ * always may. */
+.tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='keys'] { display: none; }
+.tc-door-panels[data-page='consent'] .tc-door-fourier {
+  flex: 0 1 auto;
+  min-height: 48px;
+}
+.tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='signin'] {
+  flex: 1 0 auto;
+  max-height: none;
+}
+.tc-door-panels[data-page='consent'] .tc-door-frame {
+  flex: 1 0 auto;
+  min-height: 432px;
+}
+@media (max-width: 760px) {
+  .tc-door-panels[data-page='consent'] .tc-door-frame { min-height: 548px; }
+}
 .tc-door-heading {
   margin: 0 0 10px;
   color: inherit;
