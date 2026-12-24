@@ -187,14 +187,14 @@ console.log('== where it is, and what moved into it')
     /const now = useNowEverySecond\(\)/.test(ui) && !/Date\.now\(\)/.test(ui))
   check('it watches the record, so a refresh while open moves the countdown',
     /useSyncExternalStore\(subscribeSession, storedSessionRaw, storedSessionRaw\)/.test(ui))
-  check('and the encryption options are inside it', /<EncryptionOptions \/>/.test(ui))
+  check('and the encryption options are inside it', /<EncryptionOptions\b[^>]*\/>/.test(ui))
   // The clock re-renders what reads it every second; the encryption section
   // must not be one of those (no compiler memoises it here).
   const lives = ui.slice(ui.indexOf('function TokenLives('))
   check('the per-second clock is read in the countdown alone, a sibling of the encryption section',
     /useNowEverySecond\(\)/.test(lives) && !/<EncryptionOptions/.test(lives) &&
     !/useNowEverySecond\(\)/.test(ui.slice(0, ui.indexOf('function TokenLives('))))
-  const mounts = walk('src').filter((f) => /<EncryptionOptions \/>/.test(read(f)))
+  const mounts = walk('src').filter((f) => /<EncryptionOptions\b[^>]*\/>/.test(read(f)))
   check('mounted there and nowhere else', mounts.length === 1 && mounts[0] === 'src/ui/ManageSession.tsx', mounts)
   const settings = read('src/ui/SettingsDialog.tsx')
   const gone = ['e2eeOptIn', 'restoreFromRecoveryKey', 'performReset', 'startDeviceVerification', 'listSessions', 'createRecovery', "tab === 'encryption'"]

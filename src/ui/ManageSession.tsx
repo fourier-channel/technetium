@@ -12,6 +12,7 @@ import {
 } from '../client/tokenLife'
 import { AnchoredPopup } from './AnchoredPopup'
 import { EncryptionOptions } from './EncryptionOptions'
+import { LOG_OUT_WAIT_CAP_MS, logOutShown } from './logOutSettle'
 import { useNowEverySecond } from './useNow'
 
 // ---------------------------------------------------------------------------
@@ -63,18 +64,37 @@ export function ManageSession() {
 
 function ManageSessionBody({ onClose }: { onClose: () => void }) {
   const { logout } = useClient()
+  // Log out is withheld until the sections above it have their final size,
+  // and appears once, where it stays (ui/logOutSettle.ts, board post 3691).
+  const [booruRead, setBooruRead] = useState(false)
+  const [encryptionRead, setEncryptionRead] = useState(false)
+  const [capped, setCapped] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setCapped(true), LOG_OUT_WAIT_CAP_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const shown = logOutShown({ booruRead, encryptionRead, capped })
   return (
     <div className="tc-manage-session-body">
       <div className="tc-manage-session-head">
         <strong>Manage session</strong>
         <button type="button" className="tc-pill" onClick={onClose}>Done</button>
       </div>
-      <TokenLives />
-      <EncryptionOptions />
+      <TokenLives onBooruRead={setBooruRead} />
+      <EncryptionOptions onRead={setEncryptionRead} />
       {/* Log out lives here (Developer 2026-12-13, board post 1374): it is the
           end of this session, so it sits with the session's other facts. */}
       <div className="tc-manage-session-foot">
-        <button type="button" className="tc-pill" onClick={logout}>Log out</button>
+        <button
+          type="button"
+          className="tc-pill"
+          onClick={logout}
+          disabled={!shown}
+          aria-hidden={!shown}
+          style={shown ? undefined : { visibility: 'hidden' }}
+        >
+          Log out
+        </button>
       </div>
     </div>
   )
@@ -83,7 +103,9 @@ function ManageSessionBody({ onClose }: { onClose: () => void }) {
 // The countdowns, on their own: this re-renders every second while the
 // dropdown is open, and the encryption section beside it must not re-render
 // with it.
-function TokenLives() {
+// onBooruRead is a state setter, so it is stable and the read runs on open
+// and on "Read again" only.
+function TokenLives({ onBooruRead }: { onBooruRead: (read: true) => void }) {
   const { client } = useClient()
   const now = useNowEverySecond()
   // The record, live: a refresh rewrites it while this is open, and the
@@ -102,11 +124,13 @@ function TokenLives() {
       if (cancelled) return
       setBooru({ state: 'reading' })
       void readBooruStatus(fetch, BOORU_ORIGIN, Date.now).then((r) => {
-        if (!cancelled) setBooru(r)
+        if (cancelled) return
+        setBooru(r)
+        onBooruRead(true)
       })
     })
     return () => { cancelled = true }
-  }, [asked])
+  }, [asked, onBooruRead])
 
   const lines: LifeLine[] = session
     ? [

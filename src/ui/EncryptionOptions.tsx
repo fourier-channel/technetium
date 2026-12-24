@@ -66,7 +66,10 @@ const RESTORE_TONE: Record<RestoreOutcome, 'ok' | 'warn' | 'bad'> = {
   'storage-broken': 'bad',
   failed: 'bad',
 }
-export function EncryptionOptions() {
+// onRead: told once this account's state has been read, so the dropdown can
+// hold back what sits below this section until it has its final size
+// (ui/logOutSettle.ts, board post 3691).
+export function EncryptionOptions({ onRead }: { onRead?: (read: true) => void } = {}) {
   const { client } = useClient()
   const [identity, setIdentity] = useState<CryptoIdentityFacts | null>(null)
   const [backup, setBackup] = useState<KeyBackupFacts | null>(null)
@@ -134,6 +137,11 @@ export function EncryptionOptions() {
     })
     return () => { cancelled = true }
   }, [client, reload])
+
+  // G-tc01: the parent's setState runs from a microtask, never the effect body.
+  useEffect(() => {
+    if (read && onRead) queueMicrotask(() => onRead(true))
+  }, [read, onRead])
 
   // ONE definition of "this device is verified". The headline and the device
   // row both read crossSigningVerified from the SDK, but at different moments

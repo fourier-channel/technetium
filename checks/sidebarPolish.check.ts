@@ -32,7 +32,7 @@ check('the avatar card opens the profile; right click still previews you',
 check('exactly two buttons: Manage session, then Options',
   /<ManageSession \/>[\s\S]*?>\s*Options\s*<\/button>/.test(me) && (me.match(/className="tc-pill"/g) ?? []).length === 1 && !/Log out|'Layout'|>\s*Profile\s*</.test(me.replace(/\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, '')))
 const ms = readFileSync(new URL('../src/ui/ManageSession.tsx', import.meta.url), 'utf8')
-check('Log out lives inside Manage session', /onClick=\{logout\}>Log out</.test(ms))
+check('Log out lives inside Manage session', /onClick=\{logout\}[^>]*>\s*Log out\s*</.test(ms))
 const sd = readFileSync(new URL('../src/ui/SettingsDialog.tsx', import.meta.url), 'utf8')
 check('Options carries the Layout tab, which enters the layout editor', /setTab\('layout'\)/.test(sd) && /onClick=\{onEditLayout\}/.test(sd))
 check('the card and the avatar each have a border', /\.tc-me-card \{[^}]*border: 1px solid/.test(css) && /\.tc-me-av \{[^}]*border: 1px solid/.test(css))
