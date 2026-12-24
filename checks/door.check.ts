@@ -197,6 +197,32 @@ console.log('== every sign-out brings the door back (#2594)')
 console.log('== the stylesheet and the wiring')
 {
   const css = read('onboarding/door.css')
+  // #3613: the login form fits and nothing pressable sits under the dock.
+  // The live half is tools/probe/door-fit.mjs (frame and dock rectangles per
+  // size and corner); this pins the rules that half measured.
+  {
+    const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const panels = bare.match(/(?:^|\n)\.tc-door-panels \{([^}]*)\}/)?.[1] ?? ''
+    check('the door column is centred by arithmetic, never a transform (a transform makes it the fixed dock\'s containing block)',
+      panels !== '' && !/\btransform\s*:/.test(panels) && /left:\s*calc\([^;]*--tc-door-column/.test(panels), panels)
+    check('no bare left: 50% centring left anywhere in the door',
+      !/left:\s*50%\s*;/.test(bare))
+    for (const corner of ['bottom', 'top']) {
+      const rule = bare.match(new RegExp(`html\\[data-fourier-dock-corner\\^='${corner}'\\] \\.tc-door-panels \\{([^}]*)\\}`))?.[1] ?? ''
+      check(`a dock in a ${corner} corner pulls the column's ${corner} edge clear of it`,
+        new RegExp(`${corner}:\\s*calc\\(var\\(--fourier-dock-h`).test(rule), rule)
+    }
+    const frameMin = [...bare.matchAll(/data-page='login'\][^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
+    const pendingMin = [...bare.matchAll(/:not\(\[data-page\]\)[^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
+    // MAS draws Continue's bottom edge at 375px inside the frame (door-fit,
+    // 2026-12-24, desktop and phone); the floor carries a margin past it.
+    check('on the login page the frame floor holds Continue (bottom 375) with room to spare',
+      frameMin.length > 0 && frameMin.every((v) => v >= 390), frameMin)
+    check('before the frame reports its page, the door assumes login and holds the same floor',
+      pendingMin.length > 0 && pendingMin.every((v) => v >= 390), pendingMin)
+    check('the encryption box gives way to the login form, not the form to it',
+      /data-page='login'\][^{]*data-panel='keys'\][^{]*\{[^}]*display:\s*none/.test(bare))
+  }
   // Every rule that sets an animation is an opening or closing rule, or the
   // reduced-motion rule that sets none: nothing moves at idle.
   const animRules = [...css.matchAll(/([^{}]+)\{[^{}]*\banimation\s*:([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), val: m[2].trim() }))

@@ -136,9 +136,12 @@
   z-index: 3;
   top: 0;
   bottom: 0;
-  left: var(--tc-door-seam, 50%);
+  /* Centred on the seam by arithmetic, never by a transform: a transform
+   * makes this column the containing block of every position: fixed thing
+   * inside it, and the site dock lives in the foot (SiteReset), so it sat in
+   * the column, over the column's own links, and scrolled with it (#3613). */
+  left: calc(var(--tc-door-seam, 50%) - var(--tc-door-column) / 2);
   width: var(--tc-door-column);
-  transform: translateX(-50%);
   overflow: auto;
   box-sizing: border-box;
   padding: 14px 2px;
@@ -149,6 +152,18 @@
   transition: opacity 200ms linear;
 }
 .tc-door-panels > * { flex: none; }
+/* The dock's corner is off limits to the column (#3613): the dock publishes
+ * its corner and height on the root (formant-dock.js), and the column ends
+ * short of the edge it sits on, so nothing on the door -- scrolled or not --
+ * passes under it. Reserved whatever the width: on a phone the folded dock
+ * is over the column, and the reserve is one dock high. The 8px is the dock's
+ * own inset from the edge, the 4px a gap. */
+html[data-fourier-dock-corner^='bottom'] .tc-door-panels {
+  bottom: calc(var(--fourier-dock-h, 28px) + 12px + env(safe-area-inset-bottom, 0px));
+}
+html[data-fourier-dock-corner^='top'] .tc-door-panels {
+  top: calc(var(--fourier-dock-h, 28px) + 12px + env(safe-area-inset-top, 0px));
+}
 /* Her area holds one height whatever she is saying, so the panels below
  * never move when the page changes (no-forced-reflow-law); consent, which
  * the person's own click brings, is the one exception (below). It never scrolls:
@@ -245,6 +260,50 @@
   .tc-door-panels[data-page='consent'] .tc-door-heading { display: none; }
   .tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='signin'] { padding: 8px; }
   .tc-door-panels[data-page='consent'] .tc-door-where { margin-bottom: 6px; }
+}
+/* The login form is the door's first page and it fits unscrolled (#3613):
+ * username, password and Continue in sight at 1920x950, 1440x789, 1366x768
+ * and 390x844. MAS's login puts Continue's bottom 375px down its page, at
+ * the desktop frame's width and at a 390px phone's alike (measured with
+ * tools/probe/door-fit.mjs, Firefox and Chromium, 2026-12-24), so the frame
+ * holds a 392px floor. Until the frame reports its page the door assumes the
+ * login form, which is what it asked for, so nothing jumps when it reports.
+ * Nothing on the door moved to take this away: the panel's 300px floor (above)
+ * was set for 1280x720 with the keys box up and was never measured against
+ * the form inside it; it left the frame about 200px. What gives way is ours,
+ * never the form: the keys card stands aside as on consent (it has nothing to
+ * say before a sign-in), and Fourier's area shrinks to one line. */
+.tc-door-panels:not([data-page]) .tc-door-panel[data-panel='keys'],
+.tc-door-panels[data-page='login'] .tc-door-panel[data-panel='keys'] { display: none; }
+.tc-door-panels:not([data-page]) .tc-door-fourier,
+.tc-door-panels[data-page='login'] .tc-door-fourier {
+  flex: 0 1 auto;
+  min-height: 48px;
+}
+.tc-door-panels:not([data-page]) .tc-door-panel[data-panel='signin'],
+.tc-door-panels[data-page='login'] .tc-door-panel[data-panel='signin'] {
+  flex: 1 0 auto;
+  max-height: none;
+}
+.tc-door-panels:not([data-page]) .tc-door-frame,
+.tc-door-panels[data-page='login'] .tc-door-frame {
+  flex: 1 0 auto;
+  min-height: 392px;
+}
+/* Shorter than that fits (1366x650 among them), Fourier's area and our
+ * heading stand aside and the paddings tighten, as on consent; the line
+ * naming where you are signing in stays. */
+@media (max-width: 760px) and (max-height: 780px), (min-width: 761px) and (max-height: 720px) {
+  .tc-door-panels:not([data-page]),
+  .tc-door-panels[data-page='login'] { padding-top: 6px; }
+  .tc-door-panels:not([data-page]) .tc-door-fourier,
+  .tc-door-panels[data-page='login'] .tc-door-fourier,
+  .tc-door-panels:not([data-page]) .tc-door-heading,
+  .tc-door-panels[data-page='login'] .tc-door-heading { display: none; }
+  .tc-door-panels:not([data-page]) .tc-door-panel[data-panel='signin'],
+  .tc-door-panels[data-page='login'] .tc-door-panel[data-panel='signin'] { padding: 8px; }
+  .tc-door-panels:not([data-page]) .tc-door-where,
+  .tc-door-panels[data-page='login'] .tc-door-where { margin-bottom: 6px; }
 }
 .tc-door-heading {
   margin: 0 0 10px;
@@ -418,7 +477,7 @@
    * screen, and the wings stand still. */
   .tc-door-wing[data-wing] { --tc-door-wing-left: 0%; --tc-door-wing-right: 0%; }
   .tc-door-wave { left: calc(50% - 20px); }
-  .tc-door-panels { left: 50%; justify-content: flex-start; }
+  .tc-door-panels { left: calc(50% - var(--tc-door-column) / 2); justify-content: flex-start; }
   .tc-door-medallion { display: none; }
 }
 
