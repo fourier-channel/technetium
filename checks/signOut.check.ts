@@ -390,5 +390,13 @@ console.log('== the teardown, read from source')
   check('and says it out of flow, so the doors do not move when it lands', /position: fixed;/.test(rule) && /box-sizing: border-box;/.test(rule) && /100vw/.test(rule), rule)
 }
 
+{
+  // Board post 3794: what happened and what is still in this browser, in two
+  // sentences, whichever way the browser's session went.
+  const texts = (['ended', 'nothing', null] as const).map((o) => signOutDoneText(o ? [{ step: 'browser', ok: true, outcome: o, detail: '' } as never] : []))
+  check('the done text is two sentences in every case, and the three cases differ',
+    texts.every((t) => (t.match(/[.!?](\s|$)/g) ?? []).length === 2) && new Set(texts).size === 3, texts)
+}
+
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\nsign-out: all checks passed')

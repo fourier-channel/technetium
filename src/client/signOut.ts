@@ -413,15 +413,17 @@ export type SignOutProgress =
   | { phase: 'done'; failures: SignOutFailure[]; done: string }
 
 export const SIGN_OUT_RUNNING = 'Signing you out of the booru and the sign-in server...'
-const DONE_HEAD = 'Signed out of Technetium and the booru, and the sign-in server accepted the end of this sign-in.'
-const DONE_TAIL = 'Your settings and encryption keys stay in this browser; Purge removes the settings too.'
-export const SIGN_OUT_BROWSER_ENDED = 'This browser is signed out of the sign-in server too: whoever signs in here next starts from the sign-in form.'
-export const SIGN_OUT_BROWSER_NOTHING = 'This browser had no open session at the sign-in server to end.'
+// Two sentences (board post 3794): what happened, then what is still in this
+// browser. The three heads are each a different fact and none contains another.
+const DONE_HEAD = 'Signed out of Technetium and the booru, and the sign-in server ended this sign-in.'
+const DONE_TAIL = 'Your settings and encryption keys stay in this browser.'
+export const SIGN_OUT_BROWSER_ENDED = 'Signed out of Technetium, the booru and the sign-in server.'
+export const SIGN_OUT_BROWSER_NOTHING = 'Signed out of Technetium, the booru and the sign-in server, which had no session open in this browser.'
 
 // What the screen says when nothing failed. Ending this browser's session and
 // finding none to end are different facts, and each is said as itself.
 export function signOutDoneText(results: readonly SignOutStepResult[]): string {
   const b = results.find((r) => r.step === 'browser')
-  const mid = b?.outcome === 'ended' ? SIGN_OUT_BROWSER_ENDED : b?.outcome === 'nothing' ? SIGN_OUT_BROWSER_NOTHING : null
-  return [DONE_HEAD, mid, DONE_TAIL].filter(Boolean).join(' ')
+  const head = b?.outcome === 'ended' ? SIGN_OUT_BROWSER_ENDED : b?.outcome === 'nothing' ? SIGN_OUT_BROWSER_NOTHING : DONE_HEAD
+  return `${head} ${DONE_TAIL}`
 }

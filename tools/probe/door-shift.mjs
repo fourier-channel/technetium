@@ -33,6 +33,17 @@
 // still, 1 something changed (each change named with its frame time), 2 usage,
 // 3 not measured. Geometry and page names only: no text, address or token.
 //
+// Two more verdicts (board post 3794):
+//   empty   while Fourier's area is shown on a painted door, the time with no
+//           line of hers both drawn and at an opacity above 0 (a line still
+//           waiting is visible at opacity 0, so visibility alone cannot see an
+//           empty panel). No stretch may be longer than her first-bubble delay
+//           (FIRST_BUBBLE_MS, read from the source) plus EMPTY_SLACK_MS.
+//   notice  the signed-out notice after a Log out may cover no control of the
+//           column and no part of the dock, and must lie wholly inside the
+//           window, in every record that shows it. The column not moving for
+//           it is the main verdict above.
+//
 // usage: PLAYWRIGHT_CORE=<dir> node tools/probe/door-shift.mjs <origin/> firefox|chromium WxH
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -56,6 +67,9 @@ const quiet = { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false }
 const launch = engine === 'firefox' ? { headless: true, firefoxUserPrefs: { 'network.cookie.cookieBehavior': 5 }, ...quiet } : { headless: true, ...quiet }
 const context = { viewport, isMobile: phone && engine === 'chromium', hasTouch: phone && engine === 'chromium' }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' }
+const FIRST_BUBBLE_MS = +(/export const FIRST_BUBBLE_MS = (\d+)/.exec(readFileSync(new URL('../../src/onboarding/fourierRun.ts', import.meta.url), 'utf8'))?.[1] ?? NaN)
+if (!Number.isFinite(FIRST_BUBBLE_MS)) { console.error('FIRST_BUBBLE_MS not found in src/onboarding/fourierRun.ts'); process.exit(2) }
+const EMPTY_SLACK_MS = 200 // two frames' sampling and the timer's own lateness
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 240)
 
 const browser = await pw[engine].launch(launch)
@@ -83,7 +97,7 @@ let backShot = null
 await page.exposeBinding('__doorShift', (_src, rec) => {
   if (phase === 'none') return
   samples.push({ phase, ...rec })
-  if (trace) console.log(`trace ${phase} t=${rec.t} page=${rec.s.page} painted=${rec.s.painted} op=${rec.s.op} signin=${JSON.stringify(rec.s.signin)} lines=${rec.s.lines}`)
+  if (trace) console.log(`trace ${phase} t=${rec.t} page=${rec.s.page} painted=${rec.s.painted} op=${rec.s.op} lit=${rec.s.lit} notice=${JSON.stringify(rec.s.notice)} signin=${JSON.stringify(rec.s.signin)} lines=${rec.s.lines}`)
   lastAt = Date.now()
   // A second after the door back from Log out is first PAINTED: an unpainted
   // record (the face hold) or the signed-in page would picture nothing.
@@ -140,6 +154,31 @@ await page.addInitScript(() => {
       s.inner = f ? [Math.round(f.left), Math.round(f.top), Math.round(f.width), Math.round(f.height)] : null
       const lines = [...document.querySelectorAll('.tc-door-fourier .fc-line')]
       s.lines = lines.map((l) => (getComputedStyle(l).visibility === 'visible' && getComputedStyle(l.closest('.tc-door-fourier')).display !== 'none' ? 'd' : '-')).join('')
+      // How many of her lines can be SEEN: drawn, not cut, and with the line
+      // and its bubble at an opacity above 0 (board post 3794). Not judged as a
+      // change: the empty verdict reads it.
+      const op = (el) => (el ? +getComputedStyle(el).opacity : 1)
+      s.lit = lines.filter((l) => !l.hasAttribute('data-fc-cut') && getComputedStyle(l).visibility === 'visible' && op(l) * op(l.querySelector('.fc-bubble')) > 0).length
+      // The signed-out notice: its box, the column controls and the dock it
+      // overlaps (named by tag and class, never by text), and whether any of it
+      // is outside the window. Not judged as a change: it is meant to arrive.
+      const n = document.querySelector('.tc-signout-status')
+      const nr = n?.getBoundingClientRect()
+      if (n && nr.width > 0 && nr.height > 0 && getComputedStyle(n).visibility === 'visible') {
+        const over = (r) => r.width > 0 && r.height > 0 && r.left < nr.right && r.right > nr.left && r.top < nr.bottom && r.bottom > nr.top
+        const name = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : ''}`
+        const cover = []
+        for (const el of col.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]:not([tabindex="-1"])')) {
+          if (n.contains(el) || el.closest('[aria-hidden="true"]')) continue
+          if (getComputedStyle(el).visibility !== 'visible') continue
+          if (over(el.getBoundingClientRect())) cover.push(name(el))
+        }
+        const dock = document.querySelector('fourier-dock')
+        const dockBoxes = dock ? [dock, ...(dock.shadowRoot?.querySelectorAll('.panel, .corners, .volume') ?? [])] : []
+        if (dockBoxes.some((el) => over(el.getBoundingClientRect()))) cover.push('the dock')
+        const out = nr.left < 0 || nr.top < 0 || nr.right > innerWidth || nr.bottom > innerHeight
+        s.notice = { box: [Math.round(nr.left), Math.round(nr.top), Math.round(nr.width), Math.round(nr.height)], cover, out }
+      } else s.notice = null
       // The dock's published height, not judged: it explains a column change.
       s.dockH = getComputedStyle(document.documentElement).getPropertyValue('--fourier-dock-h').trim() || null
       // The column's opacity, for the trace only: painted above judges it.
@@ -166,6 +205,9 @@ function judge(name) {
   const changes = []
   const held = []
   let settled = null
+  const empties = []
+  const notices = []
+  let noticeSeen = false
   for (const d of docs) {
     const all = mine.filter((x) => x.doc === d)
     const from = all.findIndex((x) => x.s.painted)
@@ -175,17 +217,32 @@ function judge(name) {
     const first = seq[0].s
     for (const x of seq.slice(1)) {
       for (const k of Object.keys(first)) {
-        if (k === 'page' || k === 'inner' || k === 'dockH' || k === 'op') continue
+        if (k === 'page' || k === 'inner' || k === 'dockH' || k === 'op' || k === 'lit' || k === 'notice') continue
         if (JSON.stringify(x.s[k]) !== JSON.stringify(first[k])) changes.push({ doc: docs.indexOf(d), t: x.t - seq[0].t, part: k, from: first[k], to: x.s[k], page: x.s.page })
       }
     }
     settled = seq[seq.length - 1].s
+    // The longest stretch her area is shown with nothing of hers to see. A
+    // stretch still open when the door settled runs to the last record and is
+    // marked open: an area left empty is a failure however short the run.
+    let since = null
+    for (const x of seq) {
+      const empty = Array.isArray(x.s.fourier) && x.s.lit === 0
+      if (empty && since === null) since = x
+      if (!empty && since !== null) { empties.push({ doc: docs.indexOf(d), at: since.t - seq[0].t, ms: x.t - since.t, page: since.s.page, open: false }); since = null }
+    }
+    if (since !== null) empties.push({ doc: docs.indexOf(d), at: since.t - seq[0].t, ms: seq[seq.length - 1].t - since.t, page: since.s.page, open: true })
+    for (const x of seq) if (x.s.notice && (x.s.notice.cover.length || x.s.notice.out)) notices.push({ doc: docs.indexOf(d), t: x.t - seq[0].t, ...x.s.notice, page: x.s.page })
+    if (seq.some((x) => x.s.notice)) noticeSeen = true
   }
   // One entry per part and change, not per frame.
   const seen = new Set()
   const distinct = changes.filter((c) => { const k = `${c.doc}|${c.part}|${JSON.stringify(c.to)}`; if (seen.has(k)) return false; seen.add(k); return true })
   const pages = [...new Set(mine.map((x) => x.s.page))]
-  return { phase: name, documents: docs.length, records: mine.length, pages, held, changes: distinct, settled }
+  const longestEmpty = empties.reduce((m, e) => (e.ms > (m?.ms ?? -1) ? e : m), null)
+  const seenNotice = new Set()
+  const noticeBad = notices.filter((c) => { const k = `${c.doc}|${JSON.stringify(c.box)}|${c.cover.join()}|${c.out}`; if (seenNotice.has(k)) return false; seenNotice.add(k); return true })
+  return { phase: name, documents: docs.length, records: mine.length, pages, held, changes: distinct, longestEmpty, empties: empties.filter((e) => e.open || e.ms > FIRST_BUBBLE_MS + EMPTY_SLACK_MS), noticeSeen, noticeBad, settled }
 }
 
 let report = []
@@ -225,18 +282,22 @@ if (unmeasured) { console.log(`UNMEASURED: ${unmeasured}`); process.exit(3) }
 const [fresh, out] = report
 const failures = []
 for (const r of report) for (const c of r.changes) failures.push(`${r.phase} doc ${c.doc} +${c.t} ms: ${c.part} ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)} (page ${c.page})`)
+for (const r of report) for (const e of r.empties) failures.push(`${r.phase} doc ${e.doc} +${e.at} ms: Fourier's area shown with no line to see for ${e.ms} ms${e.open ? ' and still empty when settled' : ''} (limit ${FIRST_BUBBLE_MS + EMPTY_SLACK_MS} ms; page ${e.page})`)
+for (const r of report) for (const c of r.noticeBad) failures.push(`${r.phase} doc ${c.doc} +${c.t} ms: the signed-out notice ${JSON.stringify(c.box)}${c.cover.length ? ` covers ${c.cover.join(', ')}` : ''}${c.out ? ' runs outside the window' : ''} (page ${c.page})`)
+if (!out.noticeSeen) failures.push('logout: the signed-out notice was never seen on the door')
 if (!out.pages.includes('login')) failures.push(`logout: the frame never reported the login page (pages ${out.pages.join(',')})`)
 for (const r of report) if (JSON.stringify(r.settled.inner) !== JSON.stringify(r.settled.frame)) failures.push(`${r.phase}: settled, the frame ${JSON.stringify(r.settled.inner)} does not fill its box ${JSON.stringify(r.settled.frame)}`)
 // A fresh load and a Log out must show the same parts and the same whole
 // lines, with the frame the same size (board post 3712, item 3). Where they
 // sit may differ: after a Log out the keys box truly reads Ready, its copy one
 // line shorter, and the centred column follows it. That is said as a note.
-const shows = (s) => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'page').map(([k, v]) => [k, Array.isArray(v) ? (k === 'frame' || k === 'inner' ? v.slice(2) : 'shown') : v])))
-const shape = (s) => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'page')))
+const NOT_LAYOUT = new Set(['page', 'lit', 'notice'])
+const shows = (s) => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => !NOT_LAYOUT.has(k)).map(([k, v]) => [k, Array.isArray(v) ? (k === 'frame' || k === 'inner' ? v.slice(2) : 'shown') : v])))
+const shape = (s) => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => !NOT_LAYOUT.has(k))))
 if (shows(fresh.settled) !== shows(out.settled)) failures.push(`settled, a fresh load and a Log out show different things: fresh ${shows(fresh.settled)} vs logout ${shows(out.settled)}`)
 else if (shape(fresh.settled) !== shape(out.settled)) {
-  const moved = Object.keys(fresh.settled).filter((k) => k !== 'page' && JSON.stringify(fresh.settled[k]) !== JSON.stringify(out.settled[k]))
+  const moved = Object.keys(fresh.settled).filter((k) => !NOT_LAYOUT.has(k) && JSON.stringify(fresh.settled[k]) !== JSON.stringify(out.settled[k]))
   console.log(`NOTE: same parts shown; settled positions differ between a fresh load and a Log out in ${moved.join(',')}: keys fresh ${JSON.stringify(fresh.settled.keys)} vs logout ${JSON.stringify(out.settled.keys)}`)
 }
 if (failures.length) { console.log('FAIL\n  ' + failures.join('\n  ')); process.exit(1) }
-console.log(`PASS: nothing on the door appeared, vanished or moved (fresh ${fresh.records} records, logout ${out.records} records over pages ${out.pages.join(',')})`)
+console.log(`PASS: nothing on the door appeared, vanished or moved; her area never empty past ${FIRST_BUBBLE_MS + EMPTY_SLACK_MS} ms (longest fresh ${fresh.longestEmpty?.ms ?? 0}, logout ${out.longestEmpty?.ms ?? 0}); the notice covered nothing (fresh ${fresh.records} records, logout ${out.records} records over pages ${out.pages.join(',')})`)

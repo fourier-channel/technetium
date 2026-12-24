@@ -49,18 +49,35 @@ export function KeysArrivalCard({ state, onDismiss, label, compact = false }: {
   // happening yet, so the bar is empty and STILL -- a moving stripe there
   // would claim work that is not running, and loop at idle (door.mjs).
   const idle = state.phase === 'idle'
+  // A box that MOUNTS with the module already in place (the door after a Log
+  // out, board post 3794) is not watching it load: it says so, and the title
+  // stays the whole sentence -- the broken title belongs to the moment of
+  // loading. Read once, at mount, so a box that watched the load end does not
+  // change its words under the reader.
+  const [installed] = useState(state.phase === 'ready')
+  const shown: KeysBody = installed ? 'installed' : idle ? 'idle' : 'loading'
 
   return (
       <>
-        <KeysTitle idle={idle} compact={compact} />
+        <KeysTitle idle={idle} installed={installed} compact={compact} />
 
-        <p style={compact ? bodyCompact : body}>
-          {idle
-            ? 'When you sign in, Technetium retrieves and installs the vodozemac encryption module. '
-            : 'Retrieving and installing the vodozemac encryption module. '}
-          End-to-End Encryption (E2EE) will be active in private chats by
-          default. It will be otherwise inactive in most rooms on this server.
-        </p>
+        {/* Every variant is laid out in ONE grid cell and only the current one
+            is visible, so the box has the same height in every state and at
+            every width (board post 3794): nothing below it moves when the
+            words change. */}
+        <div style={compact ? bodyCompact : body} data-keys-body={shown}>
+          {KEYS_BODIES.map((k) => (
+            <p
+              key={k}
+              data-keys-body-variant={k}
+              aria-hidden={k === shown ? undefined : true}
+              style={{ ...bodyCell, visibility: k === shown ? 'visible' : 'hidden' }}
+            >
+              {KEYS_BODY_HEAD[k]}
+              {KEYS_BODY_TAIL}
+            </p>
+          ))}
+        </div>
 
         <div
           style={track}
@@ -130,16 +147,17 @@ export function KeysArrivalCard({ state, onDismiss, label, compact = false }: {
 // out where it stands, so the survivors keep their places. Finite, opacity
 // only. A box that mounts already loading (the dialog after a full-page
 // sign-in) shows the residue settled, with no flicker to replay.
-function KeysTitle({ idle, compact }: { idle: boolean; compact: boolean }) {
+function KeysTitle({ idle, installed, compact }: { idle: boolean; installed: boolean; compact: boolean }) {
   const [sawIdle] = useState(idle)
+  const whole = idle || installed
   return (
-    <div id="keys-arrival-title" style={compact ? titleCompact : title} aria-label={idle ? KEYS_SENTENCE : KEYS_RESIDUE}>
+    <div id="keys-arrival-title" style={compact ? titleCompact : title} aria-label={whole ? KEYS_SENTENCE : KEYS_RESIDUE}>
       {keysTitle().map((c, i) => (
         <span
           key={i}
           aria-hidden
-          data-keys-gone={!idle && !c.keep ? '' : undefined}
-          data-keys-settled={!idle && !c.keep && !sawIdle ? '' : undefined}
+          data-keys-gone={!whole && !c.keep ? '' : undefined}
+          data-keys-settled={!whole && !c.keep && !sawIdle ? '' : undefined}
           style={{ '--keys-delay': `${keysFlickerDelay(i)}ms` } as CSSProperties}
         >
           {c.ch}
@@ -178,11 +196,24 @@ const title: CSSProperties = {
 }
 
 const body: CSSProperties = {
+  display: 'grid',
   margin: '0 0 1.25rem',
   fontSize: '0.9rem',
   lineHeight: 1.5,
   color: 'var(--cpd-color-text-secondary, #a9b2bc)',
 }
+
+// The body's three states (board post 3794). The tail is the same in all.
+type KeysBody = 'idle' | 'loading' | 'installed'
+const KEYS_BODIES: readonly KeysBody[] = ['idle', 'loading', 'installed']
+const KEYS_BODY_HEAD: Record<KeysBody, string> = {
+  idle: 'When you sign in, Technetium retrieves and installs the vodozemac encryption module. ',
+  loading: 'Retrieving and installing the vodozemac encryption module. ',
+  installed: 'Technetium already has the vodozemac encryption module installed. ',
+}
+const KEYS_BODY_TAIL =
+  'End-to-End Encryption (E2EE) will be active in private chats by default. It will be otherwise inactive in most rooms on this server.'
+const bodyCell: CSSProperties = { gridArea: '1 / 1', margin: 0 }
 
 const titleCompact: CSSProperties = { ...title, fontSize: 'min(0.95rem, 3.4vw)', marginBottom: '0.4rem' }
 const bodyCompact: CSSProperties = { ...body, margin: '0 0 0.6rem', fontSize: '0.78rem', lineHeight: 1.4 }

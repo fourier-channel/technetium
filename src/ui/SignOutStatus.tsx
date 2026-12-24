@@ -6,7 +6,8 @@ import { SIGN_OUT_RUNNING } from '../client/signOut'
 // is running, then that it finished -- or what did not happen and how to
 // finish it by hand (client/signOut.ts).
 //
-// OUT OF FLOW, fixed to the bottom of the window: it arrives after the screen
+// OUT OF FLOW, fixed to the window (on the door, beside the column or over
+// its top, covering no control: door.css, board post 3794): it arrives after the screen
 // has drawn and changes length when it lands, and the landing's column is
 // centred, so anything in flow would move the doors (memory
 // no-forced-reflow-law). It stays until dismissed or until the next sign-in:

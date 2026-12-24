@@ -35,6 +35,11 @@ export function FourierSay({ lines }: { lines: readonly string[] }) {
   const lastTop = useRef<number | null>(null)
   const [portraitFailed, setPortraitFailed] = useState(false)
   const sayRef = useRef<HTMLElement>(null)
+  // The first line that is drawn, as the layout effect below last found it.
+  // Her run starts there (board post 3794): a line too tall for the area is
+  // never drawn, and saying it anyway left the panel empty while she "spoke"
+  // the lines nobody could see.
+  const firstDrawn = useRef(0)
 
   // Whole bubbles only (board post 3712): the lines sit at the bottom of the
   // area that holds them, and a line whose top would pass above that area's
@@ -68,6 +73,7 @@ export function FourierSay({ lines }: { lines: readonly string[] }) {
         if (!cut) shown += 1
         edge -= gap
       }
+      firstDrawn.current = lines.length - shown
       if (shown === 0) say.setAttribute('data-fc-empty', '')
       else say.removeAttribute('data-fc-empty')
     }
@@ -81,7 +87,13 @@ export function FourierSay({ lines }: { lines: readonly string[] }) {
   useEffect(() => {
     if (said >= lines.length) return
     const wait = said === 0 ? FIRST_BUBBLE_MS : bubbleWait(lines[said - 1])
-    const t = window.setTimeout(() => setSaid((n) => n + 1), wait)
+    // Her first bubble is the first one drawn: the lines above it are cut,
+    // so she has said them at once and nobody waits through them. Read when
+    // the timer fires, so it is the layout as it stands then.
+    const t = window.setTimeout(
+      () => setSaid((n) => (n === 0 ? Math.min(lines.length, firstDrawn.current + 1) : n + 1)),
+      wait,
+    )
     return () => window.clearTimeout(t)
   }, [said, lines])
 

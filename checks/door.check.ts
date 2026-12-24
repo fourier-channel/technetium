@@ -152,6 +152,19 @@ console.log('== when the door is up')
   check('the residue is taken word by word: Argh from Alright, the from then',
     title.slice(0, 7).filter((c) => c.keep).map((c) => c.ch).join('') === 'Argh' && title.slice(8, 12).filter((c) => c.keep).map((c) => c.ch).join('') === 'the')
   check('the comma and the full stop go', title.filter((c) => /[,.]/.test(c.ch)).every((c) => !c.keep))
+  {
+    // Board post 3794: a box that mounts with the module in place says it is
+    // installed under the whole sentence, and every state has one height.
+    const ka = read('onboarding/KeysArrival.tsx')
+    check('a keys box that mounts ready keeps the whole title and says the module is installed',
+      /const \[installed\] = useState\(state\.phase === 'ready'\)/.test(ka)
+        && /const whole = idle \|\| installed/.test(ka)
+        && /data-keys-gone=\{!whole && !c\.keep/.test(ka)
+        && /installed: '[^']*already has the vodozemac encryption module installed/.test(ka))
+    check('the keys body lays every state in one grid cell, only the current one visible',
+      /KEYS_BODIES\.map\(/.test(ka) && /gridArea: '1 \/ 1'/.test(ka) && /display: 'grid',\s*margin: '0 0 1\.25rem'/.test(ka)
+        && /visibility: k === shown \? 'visible' : 'hidden'/.test(ka))
+  }
   const rects = backdropRects()
   check('the dim shell is the shipped layout\'s open panes (anchors.ts, stated once)',
     rects.length === 3 && rects[0] === ANCHOR_RECTS.left && rects[1] === ANCHOR_RECTS.chat && rects[2] === ANCHOR_RECTS.right)
@@ -285,6 +298,10 @@ console.log('== the stylesheet and the wiring')
     /overflow: hidden;/.test(fourier) && !/overflow-y: auto/.test(fourier) && /justify-content: flex-end;/.test(fourier)
       && /\.fc-line\[data-fc-cut\] \{ visibility: hidden; \}/.test(read('onboarding/fourierSay.css'))
       && /setAttribute\('data-fc-cut', ''\)/.test(read('onboarding/FourierSay.tsx')), fourier)
+  const say = read('onboarding/FourierSay.tsx')
+  check('her run starts at the first line drawn, never through lines nobody can see (board post 3794)',
+    /firstDrawn\.current = lines\.length - shown/.test(say)
+      && /setSaid\(\(n\) => \(n === 0 \? Math\.min\(lines\.length, firstDrawn\.current \+ 1\) : n \+ 1\)\)/.test(say))
   check('each centre leaf carries a medallion recess, off on a phone (#2960)',
     /className="tc-door-medallion"/.test(read('onboarding/Door.tsx'))
       && /\[data-leaf='centre-left'\] \.tc-door-medallion \{/.test(css) && /\[data-leaf='centre-right'\] \.tc-door-medallion \{/.test(css)

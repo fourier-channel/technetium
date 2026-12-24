@@ -201,6 +201,41 @@ html[data-fourier-dock-corner^='top'] .tc-door-panels {
   font-size: 0.85rem;
 }
 .tc-door-foot .tc-site-reset { width: 128px; }
+/* The sign-out's own word on the door (SignOutStatus.tsx) covers no control
+ * of the column and none of the dock, at any size, and is out of flow so the
+ * column never moves for it (board post 3794). The landing's bottom-centre
+ * placement (index.css) sat over the foot's policy link and the bottom of the
+ * sign-in panel, and its Dismiss under the dock. Wide, it stands in the empty
+ * door beside the column, on the side away from the dock, at the bottom.
+ * Narrow, where no door is left beside the column, it lies over the top of
+ * the column: Fourier's area and the sign-in heading, which hold no control.
+ * tools/probe/door-shift.mjs measures it against both after a Log out. */
+.tc-door .tc-signout-status {
+  transform: none;
+  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: calc(var(--tc-door-seam, 50%) + var(--tc-door-column) / 2 + 24px);
+  width: min(26rem, calc(100% - var(--tc-door-seam, 50%) - var(--tc-door-column) / 2 - 48px));
+}
+html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
+  left: auto;
+  right: calc(100% - var(--tc-door-seam, 50%) + var(--tc-door-column) / 2 + 24px);
+  width: min(26rem, calc(var(--tc-door-seam, 50%) - var(--tc-door-column) / 2 - 48px));
+}
+@media (max-width: 1039px) {
+  .tc-door .tc-signout-status,
+  html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
+    top: 14px;
+    bottom: auto;
+    right: auto;
+    left: calc(var(--tc-door-seam, 50%) - var(--tc-door-column) / 2 + 2px);
+    width: calc(var(--tc-door-column) - 4px);
+    max-height: none;
+  }
+  html[data-fourier-dock-corner^='top'] .tc-door .tc-signout-status {
+    top: calc(max(var(--fourier-dock-h, 28px), 28px) + 26px + env(safe-area-inset-top, 0px));
+  }
+}
 
 .tc-door-panel {
   box-sizing: border-box;
