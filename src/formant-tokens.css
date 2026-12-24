@@ -470,7 +470,21 @@
   /* --- measure ---------------------------------------------------------- */
   --mod-gap:            1rem;
   --mod-col:            1080px;
-  --mod-page:           1180px;
+  /* Page caps: the widest a page's content may grow, a maximum and never a
+   * fixed width. In rem so they follow the reader's text size (73.75rem is
+   * 1180px at a 16px root); a surface whose root is not 16px moves with it.
+   * --mod-page is for pages that are text: reading pages, forms, settings,
+   * where line length matters, and pages whose pictures already fit in it
+   * (the booru's post view: its widest image is 850px, never upscaled).
+   * --mod-page-wide is for pages that are a grid of pictures: the booru's
+   * gallery. Text inside a wide page still keeps a readable line of its
+   * own. 120rem (1920px): at a 1920 window the gallery reaches 180px cards,
+   * the stored card thumbnail's native size; the cap engages only above
+   * 1920, where the grid is bound by the viewport's height instead
+   * (chanbooru renders, board #3342 and #3355).
+   * Users: the booru's Modulation interface and coherence's board. */
+  --mod-page:           73.75rem;
+  --mod-page-wide:      120rem;
 
   /* --- type ------------------------------------------------------------- */
   /* A system stack on purpose: these render at 11-13px in dense grids, and a
