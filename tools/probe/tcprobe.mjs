@@ -372,7 +372,36 @@ async function appLogOut(page) {
   if ((await manage.getAttribute('aria-expanded')) !== 'true') await manage.click()
   const logout = page.locator('.tc-manage-session-foot button.tc-pill', { hasText: /^Log out$/ })
   await logout.waitFor({ state: 'visible', timeout: 10000 })
+  // Where Log out sits from the moment it shows (#3691): run 15 of the loop
+  // stalled with the session still stored, so the click never reached the
+  // sign-out, and the booru's status line grows from one row to several when
+  // its read lands. TCPROBE_SHIFT_SAMPLE=1 samples the button's top for 2 s
+  // before clicking and prints the series.
+  if (process.env.TCPROBE_SHIFT_SAMPLE === '1') {
+    const t0 = Date.now(); const ys = []
+    while (Date.now() - t0 < 2000) {
+      const b = await logout.boundingBox().catch(() => null)
+      const y = b ? Math.round(b.y) : null
+      if (!ys.length || ys[ys.length - 1].y !== y) ys.push({ t: Date.now() - t0, y })
+      await page.waitForTimeout(25)
+    }
+    console.log('logout-shift: ' + JSON.stringify(ys))
+  }
   let revoked = 0
+  // Every request the server-side sign-out makes, by path and how it ended
+  // (#3691: one Log out in ten stalled, and "no revoke" did not say which
+  // step it stalled behind). Paths only: no host, no query, no body.
+  const SIGN_OUT_PATH = /\/modulation\/session_status$|\/graphql$|\/\.well-known\/openid-configuration$|\/oauth2\/revoke$|\/session$|\/fourier\/logout$|\/whoami$|\/oauth2\/token$/
+  const trace = []
+  const at = Date.now()
+  const pathOf = (u) => { try { return new URL(u).pathname } catch { return '?' } }
+  const onRequest = (q) => { const p = pathOf(q.url()); if (SIGN_OUT_PATH.test(p)) trace.push({ q, path: p, t: Date.now() - at, end: 'pending' }) }
+  const settle = (q, end) => { const e = trace.find((x) => x.q === q); if (e) e.end = `${end} @${Date.now() - at}ms` }
+  const onFinished = async (q) => { const r = await q.response().catch(() => null); settle(q, r ? `HTTP ${r.status()}` : 'no response') }
+  const onFailed = (q) => settle(q, `failed: ${q.failure()?.errorText ?? '?'}`)
+  const lines = []
+  const onConsole = (m) => { if (/^\[sign-out\]|^\[mas\]/.test(m.text())) lines.push(m.text().replace(/https?:\/\/[^ )"]+/g, '<url>').slice(0, 200)) }
+  page.on('request', onRequest); page.on('requestfinished', onFinished); page.on('requestfailed', onFailed); page.on('console', onConsole)
   const done = new Promise((resolve) => {
     const onResponse = (r) => {
       if (/\/oauth2\/revoke\b/.test(r.url()) && r.status() === 200 && ++revoked === 2) {
@@ -384,6 +413,19 @@ async function appLogOut(page) {
   })
   await logout.click()
   await done
+  if (revoked < 2) {
+    // What the page held when the revocation had not come: whether the click
+    // reached the app at all (the local sign-out clears the record at once),
+    // and which request the server-side half was waiting on.
+    const state = await page.evaluate(() => ({
+      sessionStored: localStorage.getItem('matrix-client:session') !== null,
+      landing: !!document.querySelector('.tc-door') || [...document.querySelectorAll('button')].some((b) => /log in/i.test(b.textContent ?? '')),
+      running: /Signing you out of the booru/.test(document.body.innerText),
+      manageOpen: document.querySelector('button.tc-manage-session-btn')?.getAttribute('aria-expanded') ?? 'absent',
+    })).catch((e) => ({ unreadable: firstLine(e) }))
+    console.log('logout-trace:', JSON.stringify({ revoked, ...state, requests: trace.map(({ path, t, end }) => ({ path, t, end })), lines }))
+  }
+  page.off('request', onRequest); page.off('requestfinished', onFinished); page.off('requestfailed', onFailed); page.off('console', onConsole)
   // Signed out again: today's landing has a Log in button; the closed door
   // (a browser that opted in) has its sign-in panel instead.
   // Named, so a failure says which step stalled (#3613 run 6 read only
