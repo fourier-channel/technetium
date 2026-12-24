@@ -265,8 +265,11 @@ html[data-fourier-dock-corner^='top'] .tc-door-panels {
  * username, password and Continue in sight at 1920x950, 1440x789, 1366x768
  * and 390x844. MAS's login puts Continue's bottom 375px down its page, at
  * the desktop frame's width and at a 390px phone's alike (measured with
- * tools/probe/door-fit.mjs, Firefox and Chromium, 2026-12-24), so the frame
- * holds a 392px floor. Until the frame reports its page the door assumes the
+ * tools/probe/door-fit.mjs, Firefox and Chromium, 2026-12-24). A failed try
+ * puts "Invalid credentials" above the fields and moves Continue's bottom to
+ * 415px (one failed sign-in, Firefox, 1366x768 and 390x844, #3655), the same
+ * as consent, so the frame holds consent's 432px floor and the form stays
+ * whole after a mistake. Until the frame reports its page the door assumes the
  * login form, which is what it asked for, so nothing jumps when it reports.
  * Nothing on the door moved to take this away: the panel's 300px floor (above)
  * was set for 1280x720 with the keys box up and was never measured against
@@ -288,12 +291,22 @@ html[data-fourier-dock-corner^='top'] .tc-door-panels {
 .tc-door-panels:not([data-page]) .tc-door-frame,
 .tc-door-panels[data-page='login'] .tc-door-frame {
   flex: 1 0 auto;
-  min-height: 392px;
+  min-height: 432px;
+}
+/* On a phone MAS wraps "Don't have an account yet? Create Account" onto two
+ * lines, and at 432px the second line was cut by the frame's bottom (390x801,
+ * seen #3655), so a phone's frame holds 456px. */
+@media (max-width: 760px) {
+  .tc-door-panels:not([data-page]) .tc-door-frame,
+  .tc-door-panels[data-page='login'] .tc-door-frame { min-height: 456px; }
 }
 /* Shorter than that fits (1366x650 among them), Fourier's area and our
  * heading stand aside and the paddings tighten, as on consent; the line
- * naming where you are signing in stays. */
-@media (max-width: 760px) and (max-height: 780px), (min-width: 761px) and (max-height: 720px) {
+ * naming where you are signing in stays. The heights follow the floors
+ * (432px, a phone's 456px): above them her area still holds a bubble whose
+ * words are whole (1366x751, 390x825); further below, it held a cut sliver of
+ * one (1366x721, seen #3655), so she stands aside instead. */
+@media (max-width: 760px) and (max-height: 824px), (min-width: 761px) and (max-height: 750px) {
   .tc-door-panels:not([data-page]),
   .tc-door-panels[data-page='login'] { padding-top: 6px; }
   .tc-door-panels:not([data-page]) .tc-door-fourier,

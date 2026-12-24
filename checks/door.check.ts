@@ -215,11 +215,12 @@ console.log('== the stylesheet and the wiring')
     const frameMin = [...bare.matchAll(/data-page='login'\][^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
     const pendingMin = [...bare.matchAll(/:not\(\[data-page\]\)[^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
     // MAS draws Continue's bottom edge at 375px inside the frame (door-fit,
-    // 2026-12-24, desktop and phone); the floor carries a margin past it.
-    check('on the login page the frame floor holds Continue (bottom 375) with room to spare',
-      frameMin.length > 0 && frameMin.every((v) => v >= 390), frameMin)
+    // 2026-12-24, desktop and phone), and at 415px once a failed try puts its
+    // error line above the fields (#3655); the floor carries a margin past it.
+    check('on the login page the frame floor holds Continue after a failed try (bottom 415) with room to spare',
+      frameMin.length > 0 && frameMin.every((v) => v >= 424), frameMin)
     check('before the frame reports its page, the door assumes login and holds the same floor',
-      pendingMin.length > 0 && pendingMin.every((v) => v >= 390), pendingMin)
+      pendingMin.length > 0 && pendingMin.every((v) => v >= 424), pendingMin)
     check('the encryption box gives way to the login form, not the form to it',
       /data-page='login'\][^{]*data-panel='keys'\][^{]*\{[^}]*display:\s*none/.test(bare))
   }

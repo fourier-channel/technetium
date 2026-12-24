@@ -54,6 +54,7 @@ if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine)) {
 const sizes = sizeArg.split(',').map((s) => { const m = /^(\d+)x(\d+)$/.exec(s.trim()); if (!m) { console.error(`bad size ${s}`); process.exit(2) } return [+m[1], +m[2]] })
 const passwordOnly = new Set((process.env.DOOR_FIT_PASSWORD_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean))
 const CORNERS = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+const FAILED_TRY_DROP = 40 // px; Continue's bottom 375 -> 415 after one failed sign-in (#3655)
 
 const launch = engine === 'firefox'
   ? { headless: true, firefoxUserPrefs: { 'network.cookie.cookieBehavior': 5 } }
@@ -122,9 +123,16 @@ for (const [w, h] of sizes) {
     const inSight = (v) => v !== null && v <= fit.height && fit.scrolled === 0
     const whole = ['username', 'password', 'continue'].filter((k) => inSight(fit[k]))
     const need = passwordOnly.has(size) ? ['password'] : ['username', 'password', 'continue']
-    const ok = need.every((k) => whole.includes(k))
+    // A failed try adds MAS's error line above the fields and moves Continue
+    // down by its height (#3655: one failed sign-in measured Continue's bottom
+    // 40px lower, at desktop and phone widths alike). Judged from this frame
+    // without spending a try on the test account, so the probe never trips
+    // a rate limit.
+    const afterFail = fit.continue === null ? null : fit.continue + FAILED_TRY_DROP
+    const okAfterFail = passwordOnly.has(size) || inSight(afterFail)
+    const ok = need.every((k) => whole.includes(k)) && okAfterFail
     if (!ok) fail = true
-    console.log(`${size} page=${page_} frame=${fit.height} scrolled=${fit.scrolled} username=${fit.username} password=${fit.password} continue=${fit.continue}: ${ok ? 'FITS' : 'CUT'} (in sight: ${whole.join(', ') || 'none'}${passwordOnly.has(size) ? '; password needed here' : ''})`)
+    console.log(`${size} page=${page_} frame=${fit.height} scrolled=${fit.scrolled} username=${fit.username} password=${fit.password} continue=${fit.continue}: ${ok ? 'FITS' : 'CUT'} (in sight: ${whole.join(', ') || 'none'}${passwordOnly.has(size) ? '; password needed here' : ''}; after a failed try Continue ends at ${afterFail}: ${inSight(afterFail) ? 'in sight' : 'CUT'})`)
 
     // The dock is moved by its own place(), the path a person's choice takes,
     // so the root's data-fourier-dock-corner (what the door reserves by)
