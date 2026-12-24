@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react'
-import { placeUnfurl, POPUP_MARGIN } from './popupPlacement'
+import { placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect } from './popupPlacement'
 
 // ---------------------------------------------------------------------------
 // A menu or card opened AT a point, over everything (L23 review).
@@ -51,6 +51,22 @@ export function usePopupAt(ref: RefObject<HTMLElement | null>, x: number, y: num
   useLayoutEffect(() => {
     if (ref.current) placeAt(ref.current, x, y)
   }, [ref, x, y])
+}
+
+// A panel opened from a dock control: beside the control and never over it
+// (placeClear, board #1488). The dock is drawn above everything on the page,
+// so a panel slid over it has its own buttons under the dock, where a press
+// lands on the dock instead (the Zero leave question's Discard, 2026-12-24).
+export function usePopupClear(ref: RefObject<HTMLElement | null>, anchor: AnchorRect): void {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const p = placeClear(anchor, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight })
+    el.style.left = `${p.x}px`
+    el.style.top = `${p.y}px`
+    el.style.maxHeight = `${p.maxH}px`
+  }, [ref, anchor])
 }
 
 export function usePopupFocus(ref: RefObject<HTMLElement | null>): void {

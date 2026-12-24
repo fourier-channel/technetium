@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BlocklistRefused,
@@ -8,8 +8,8 @@ import {
 } from '../client/booruBlocklist'
 import { editBlocklist } from '../client/useMediaTags'
 import { BOORU_ORIGIN } from '../client/booruUrl'
-import { usePopupFocus } from './popupFocus'
-import { placeClear, type AnchorRect } from './popupPlacement'
+import { usePopupClear, usePopupFocus } from './popupFocus'
+import type { AnchorRect } from './popupPlacement'
 
 // ---------------------------------------------------------------------------
 // The person's booru blocklist, edited from Technetium (operator, approved
@@ -62,15 +62,7 @@ export function BlocklistPanel({
   // Never `disabled` while sending: disabling the focused input drops focus
   // to the page, which reads as focus leaving the panel and closes it.
   const [busy, setBusy] = useState(false)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const p = placeClear(anchor, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight })
-    el.style.left = `${p.x}px`
-    el.style.top = `${p.y}px`
-    el.style.maxHeight = `${p.maxH}px`
-  }, [anchor])
+  usePopupClear(ref, anchor)
   usePopupFocus(ref)
   useEffect(() => input.current?.focus(), [])
 

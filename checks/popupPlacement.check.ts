@@ -104,8 +104,15 @@ console.log('\n-- placeClear: beside its control, never over it (the dock, board
   check('a dock in the bottom-left corner opens it above, whole', docked.y + 140 <= 764 && docked.y >= POPUP_MARGIN && docked.x === 8, docked)
   const top = placeClear({ left: 929, top: 8, right: 1043, bottom: 36 }, { w: 422, h: 140 }, { w: 1280, h: 800 })
   check('a dock in the top-right corner opens it below, slid left to stay whole', top.y >= 36 && top.x + 422 <= 1280 - POPUP_MARGIN, top)
-  const panel = readFileSync('src/ui/BlocklistControl.tsx', 'utf8')
-  check('the blocklist panel is placed by placeClear', /placeClear\(anchor,/.test(panel) && !/usePopupAt\(/.test(panel))
+  // Every panel the dock opens is placed by the one placeClear hook. The Zero
+  // leave question was not, and the dock (drawn above the page) covered its
+  // Discard button in Firefox at 1280x682 (2026-12-24).
+  const hook = readFileSync('src/ui/popupFocus.ts', 'utf8')
+  check('usePopupClear places by placeClear', /export function usePopupClear\([^)]*\)[^{]*\{[\s\S]*?placeClear\(anchor,/.test(hook))
+  for (const f of ['src/ui/BlocklistControl.tsx', 'src/ui/ZeroButton.tsx']) {
+    const src = readFileSync(f, 'utf8')
+    check(`${f} is placed by usePopupClear, never usePopupAt`, /usePopupClear\(ref, anchor\)/.test(src) && !/usePopupAt\(/.test(src))
+  }
 }
 
 if (failures > 0) {

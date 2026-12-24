@@ -6,7 +6,7 @@ import {
   useZero, useZeroPrefs, ZERO_TITLE, ZERO_EXPLAINER, ZERO_LEAVE_DISCARD, ZERO_LEAVE_KEEP, ZERO_LEAVE_ROOM_KEYS,
   ZERO_LEAVE_ROOM_KEYS_NO_BACKUP, ZERO_END_SESSION_LABEL, ZERO_END_SESSION_NOTE, onZeroAskLeave,
 } from '../client/zeroState'
-import { usePopupAt, usePopupFocus } from './popupFocus'
+import { usePopupClear, usePopupFocus } from './popupFocus'
 
 // ---------------------------------------------------------------------------
 // Zero's 0, in the dock beside Hard refresh (Developer, 2026-12-08:
@@ -18,7 +18,7 @@ import { usePopupAt, usePopupFocus } from './popupFocus'
 // client/zero.ts, the flows ClientContext's enterZero / leaveZero.
 // ---------------------------------------------------------------------------
 
-type Ask = { kind: 'explain' | 'leave' | 'settings' | 'progress'; x: number; y: number }
+type Ask = { kind: 'explain' | 'leave' | 'settings' | 'progress'; anchor: AnchorRect }
 
 export type ZeroApi = { press: (at: AnchorRect | null) => void; on: boolean }
 
@@ -36,7 +36,7 @@ export function ZeroControl({ apiRef, dockBox }: { apiRef: RefObject<ZeroApi | n
   const busy = zero.phase === 'entering' || zero.phase === 'leaving'
 
   const at = (kind: Ask['kind'], r: AnchorRect | null = dockBox()) => {
-    setAsk(r ? { kind, x: Math.max(8, r.right - 300), y: r.bottom + 6 } : { kind, x: 8, y: 8 })
+    setAsk({ kind, anchor: r ?? { left: 8, top: 8, right: 8, bottom: 8 } })
   }
   useEffect(() => onZeroAskLeave(() => at('leave')))
 
@@ -62,7 +62,7 @@ export function ZeroControl({ apiRef, dockBox }: { apiRef: RefObject<ZeroApi | n
   return (
     <>
       {ask && (
-        <ZeroPopup x={ask.x} y={ask.y} onClose={() => setAsk(null)} label={ZERO_TITLE}>
+        <ZeroPopup anchor={ask.anchor} onClose={() => setAsk(null)} label={ZERO_TITLE}>
           {ask.kind === 'explain' && (
             <>
               {ZERO_EXPLAINER.map((p, i) => <p key={i} className={i ? 'tc-site-reset-what' : undefined}>{p}</p>)}
@@ -125,9 +125,9 @@ export function ZeroControl({ apiRef, dockBox }: { apiRef: RefObject<ZeroApi | n
   )
 }
 
-function ZeroPopup({ x, y, label, onClose, children }: { x: number; y: number; label: string; onClose: () => void; children: React.ReactNode }) {
+function ZeroPopup({ anchor, label, onClose, children }: { anchor: AnchorRect; label: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  usePopupAt(ref, x, y)
+  usePopupClear(ref, anchor)
   usePopupFocus(ref)
   return createPortal(
     <div
@@ -136,7 +136,7 @@ function ZeroPopup({ x, y, label, onClose, children }: { x: number; y: number; l
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      style={{ position: 'fixed', left: x, top: y }}
+      style={{ position: 'fixed', left: anchor.left, top: anchor.bottom }}
       onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
     >
       {children}
