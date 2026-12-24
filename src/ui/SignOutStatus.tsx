@@ -1,17 +1,21 @@
 import { useClient } from '../client/clientContextValue'
-import { SIGN_OUT_RUNNING } from '../client/signOut'
+import { SIGN_OUT_RUNNING, SIGN_OUT_TEXTS } from '../client/signOut'
 
 // ---------------------------------------------------------------------------
 // The server-side half of a sign-out, said on the signed-out screen: that it
 // is running, then that it finished -- or what did not happen and how to
 // finish it by hand (client/signOut.ts).
 //
-// OUT OF FLOW, fixed to the window (on the door, beside the column or over
-// its top, covering no control: door.css, board post 3794): it arrives after the screen
-// has drawn and changes length when it lands, and the landing's column is
-// centred, so anything in flow would move the doors (memory
-// no-forced-reflow-law). It stays until dismissed or until the next sign-in:
-// a failure that faded on a timer would be a failure nobody read.
+// Where it stands is door.css's (board posts 3794 and 3815): out of flow
+// beside the column, or over the top of it where Fourier's area holds no
+// control, and in flow at the top of the column on a window too short for
+// either. Its box is as tall as the longest thing it can say from its first
+// frame -- every text stacked in one cell, the one being said shown, Dismiss
+// held in its place while it runs -- so running turning to done moves nothing
+// in any of the three (memory no-forced-reflow-law). Only a failure list,
+// which it cannot know ahead, may make it taller. It stays until dismissed or
+// until the next sign-in: a failure that faded on a timer would be a failure
+// nobody read; a Dismiss that moves the column is the person's own ask.
 // ---------------------------------------------------------------------------
 
 export function SignOutStatus() {
@@ -21,10 +25,13 @@ export function SignOutStatus() {
   const tone = signOut.phase === 'running' ? 'active' : failures.length > 0 ? 'warn' : 'ok'
   return (
     <div className="tc-signout-status" role="status" aria-live="polite" data-tone={tone}>
-      {signOut.phase === 'running' ? (
-        <p>{SIGN_OUT_RUNNING}</p>
-      ) : failures.length === 0 ? (
-        <p>{signOut.done}</p>
+      {failures.length === 0 ? (
+        <div className="tc-signout-say">
+          <p>{signOut.phase === 'running' ? SIGN_OUT_RUNNING : signOut.done}</p>
+          {SIGN_OUT_TEXTS.map((t) => (
+            <p key={t} className="tc-signout-sizer" aria-hidden="true">{t}</p>
+          ))}
+        </div>
       ) : (
         <>
           <p>You are signed out of Technetium. Not everything else confirmed it:</p>
@@ -43,9 +50,15 @@ export function SignOutStatus() {
           </ul>
         </>
       )}
-      {signOut.phase === 'done' && (
-        <button type="button" className="tc-pill" onClick={dismissSignOut}>Dismiss</button>
-      )}
+      <button
+        type="button"
+        className="tc-pill"
+        onClick={dismissSignOut}
+        disabled={signOut.phase !== 'done'}
+        data-held={signOut.phase !== 'done' || undefined}
+      >
+        Dismiss
+      </button>
     </div>
   )
 }

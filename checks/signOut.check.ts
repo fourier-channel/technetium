@@ -13,6 +13,8 @@ import {
   OIDC_STATE_PREFIX,
   SIGN_OUT_BROWSER_ENDED,
   SIGN_OUT_BROWSER_NOTHING,
+  SIGN_OUT_RUNNING,
+  SIGN_OUT_TEXTS,
   clearOidcState,
   endThisBrowserSession,
   revokeTokens,
@@ -375,7 +377,7 @@ console.log('== the teardown, read from source')
     body.indexOf("setStatus('awaiting_login')") < body.indexOf('signOutServerSide(creds'))
   check('the credentials are a getter, read when each step starts (a renew may rotate them)', /const creds = \(\) => \(\{/.test(body))
   check('a 401 renews through the client\'s own refresher', /renew = c \? clientTokenSource\(c\)\.refresh/.test(body) && /booruOrigin: BOORU_ORIGIN, renew \}/.test(body))
-  check('the done screen says what happened to this browser\'s session', /done: signOutDoneText\(results\)/.test(body) && /<p>\{signOut\.done\}<\/p>/.test(read('src/ui/SignOutStatus.tsx')))
+  check('the done screen says what happened to this browser\'s session', /done: signOutDoneText\(results\)/.test(body) && /<p>\{signOut\.phase === 'running' \? SIGN_OUT_RUNNING : signOut\.done\}<\/p>/.test(read('src/ui/SignOutStatus.tsx')))
   check('the server half runs only when the plan says so', /if \(!plan\.signOutServerSide\) return Promise\.resolve\(\[\]\)/.test(body))
   check('mx_oidc_ state is cleared from session storage when the plan says so', /if \(plan\.clearOidcState\)[\s\S]*clearOidcState\(window\.sessionStorage\)/.test(body))
   check('the booru memos are dropped after it, whatever happened', /resetBooruSession\(\)\s*\n\s*resetBooruRecovery\(\)\s*\n\s*resetBooruCsrf\(\)/.test(body))
@@ -396,6 +398,39 @@ console.log('== the teardown, read from source')
   const texts = (['ended', 'nothing', null] as const).map((o) => signOutDoneText(o ? [{ step: 'browser', ok: true, outcome: o, detail: '' } as never] : []))
   check('the done text is two sentences in every case, and the three cases differ',
     texts.every((t) => (t.match(/[.!?](\s|$)/g) ?? []).length === 2) && new Set(texts).size === 3, texts)
+}
+
+console.log('== the notice moves nothing when it changes (board post 3815)')
+{
+  // The box holds every text it can say in one grid cell, so running turning
+  // to done, whichever done, keeps its height: the list must be exactly the
+  // texts the screen can show when nothing failed.
+  const texts = (['ended', 'nothing', null] as const).map((o) => signOutDoneText(o ? [{ step: 'browser', ok: true, outcome: o, detail: '' } as never] : []))
+  check('the sizer texts are the running text and every done text, nothing else',
+    SIGN_OUT_TEXTS.length === 4 && SIGN_OUT_TEXTS[0] === SIGN_OUT_RUNNING && texts.every((t) => SIGN_OUT_TEXTS.includes(t)), SIGN_OUT_TEXTS)
+  const ui = read('src/ui/SignOutStatus.tsx')
+  check('the notice draws them all, hidden from screen readers, beside the one it says',
+    /SIGN_OUT_TEXTS\.map\(\(t\) => \(\s*<p key=\{t\} className="tc-signout-sizer" aria-hidden="true">/.test(ui))
+  check('and Dismiss keeps its place while running, unclickable and unseen',
+    /disabled=\{signOut\.phase !== 'done'\}/.test(ui) && /data-held=\{signOut\.phase !== 'done' \|\| undefined\}/.test(ui))
+  const css = read('src/index.css')
+  check('the stylesheet stacks them in one cell and hides all but the said one',
+    /\.tc-signout-say \{ display: grid; \}/.test(css) && /\.tc-signout-say > p \{ grid-area: 1 \/ 1; \}/.test(css)
+      && /\.tc-signout-say > \.tc-signout-sizer \{ visibility: hidden; \}/.test(css) && /\.tc-signout-status \.tc-pill\[data-held\] \{ visibility: hidden; \}/.test(css))
+  const doorCss = read('src/onboarding/door.css')
+  // The short-window query, as the rule that hides Fourier's area but only up to
+  // the width where the notice would lie over the column (wider, it is beside it).
+  const q = '@media (max-width: 760px) and (max-height: 841px), (min-width: 761px) and (max-width: 1039px) and (max-height: 772px) {'
+  const at = doorCss.indexOf(q)
+  const block = at < 0 ? '' : doorCss.slice(at, doorCss.indexOf('\n}', at))
+  check('on a short window the door stands it in flow, at every dock corner',
+    /position: static;/.test(block) && /html\[data-fourier-dock-corner\$='right'\] \.tc-door \.tc-signout-status/.test(block)
+      && /html\[data-fourier-dock-corner\^='top'\] \.tc-door \.tc-signout-status/.test(block), block)
+  const door = read('src/onboarding/Door.tsx')
+  const main = door.slice(door.indexOf('className="tc-door-panels"'), door.indexOf('<div className="tc-door-fourier">'))
+  check('as the column\'s first child, before Fourier', /\{!preview && <SignOutStatus \/>\}/.test(main), main.slice(-300))
+  check('on a phone the line naming where you sign in keeps one shape while it loads',
+    /@media \(max-width: 760px\) \{\s*\.tc-door-where > span \{ flex: 1 0 calc\(100% - 14px - 8px\); \}/.test(doorCss))
 }
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }

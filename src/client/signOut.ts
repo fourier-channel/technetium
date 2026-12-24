@@ -427,3 +427,11 @@ export function signOutDoneText(results: readonly SignOutStepResult[]): string {
   const head = b?.outcome === 'ended' ? SIGN_OUT_BROWSER_ENDED : b?.outcome === 'nothing' ? SIGN_OUT_BROWSER_NOTHING : DONE_HEAD
   return `${head} ${DONE_TAIL}`
 }
+
+// Every text the screen can say when nothing failed, the running one first:
+// the notice's box is as tall as the longest of them from its first frame, so
+// running turning to done moves nothing (board post 3815).
+export const SIGN_OUT_TEXTS: readonly string[] = [
+  SIGN_OUT_RUNNING,
+  ...[DONE_HEAD, SIGN_OUT_BROWSER_ENDED, SIGN_OUT_BROWSER_NOTHING].map((h) => `${h} ${DONE_TAIL}`),
+]

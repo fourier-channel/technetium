@@ -268,6 +268,10 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
         data-page={masPage ?? undefined}
         data-face={faceReady ? undefined : 'loading'}
       >
+        {/* The sign-out's own progress: first in the column so that, where
+            the window is too short to lay it beside or over the column, it
+            stands in flow at the top (door.css, board post 3815). */}
+        {!preview && <SignOutStatus />}
         <div className="tc-door-fourier">
           <FourierSay key={speech.key} lines={speech.lines} />
         </div>
@@ -278,13 +282,12 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
           <KeysArrivalCard state={cryptoLoad} label={keysLabel(cryptoLoad)} compact />
         </section>
         {/* What the landing carries, the door carries: the one policy page
-            (PIP2) before you give anything, the one purge-and-refresh control
-            signed out as well as in, and the sign-out's own progress. */}
+            (PIP2) before you give anything, and the one purge-and-refresh
+            control signed out as well as in. */}
         <footer className="tc-door-foot">
           <Pip2Link full />
           {/* A preview runs over a live session: no purge from it. */}
           {!preview && <SiteReset />}
-          {!preview && <SignOutStatus />}
         </footer>
       </main>
     </div>

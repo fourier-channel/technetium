@@ -40,11 +40,13 @@ console.log('== mounted signed in AND signed out')
 {
   check('the signed-out screen is the landing', /if \(status === 'awaiting_login'\) \{[\s\S]{0,600}return <AuthLanding /.test(app))
   // Or the closed door (held, client/doorMode.ts), which carries the same
-  // control on its own footer, above the sign-out strip too.
+  // control on its own footer. The sign-out's notice is the column's first
+  // child instead, so a short window can stand it in flow (board post 3815).
   const door = read('src/onboarding/Door.tsx')
-  check('the closed door, when it is the signed-out screen, mounts it above the sign-out strip',
+  const foot = door.slice(door.indexOf('<footer className="tc-door-foot">'), door.indexOf('</footer>'))
+  check('the closed door, when it is the signed-out screen, mounts it on its footer',
     /if \(doorOn\) return <DoorBackdrop \/>/.test(app) && /import \{ SiteReset \} from '\.\.\/ui\/SiteReset'/.test(door)
-      && door.indexOf('<SiteReset />') > 0 && door.indexOf('<SiteReset />') < door.indexOf('<SignOutStatus />'))
+      && /<SiteReset \/>/.test(foot) && !/<SignOutStatus \/>/.test(foot), foot.slice(0, 300))
   check('the landing imports the one component', /import \{ SiteReset \} from '\.\.\/ui\/SiteReset'/.test(landing))
   check('and mounts it', /<SiteReset \/>/.test(landing))
   check('above the sign-out strip, inside the column (in flow, always there)',

@@ -236,6 +236,27 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
     top: calc(max(var(--fourier-dock-h, 28px), 28px) + 26px + env(safe-area-inset-top, 0px));
   }
 }
+/* Where the window is too short for Fourier's area (the rule below), the top
+ * of the column is the line naming where you sign in, its link and the frame,
+ * so nothing may lie over it (board post 3815: 390x664, 375x553 and 360x640,
+ * a phone with its address bar showing). There the notice is the column's
+ * first child, in flow: it is there from the door's first frame after a Log
+ * out and its box does not change height when the sign-out lands
+ * (index.css), so it moves nothing; Dismiss moves the column up because the
+ * person asked. Continue stays reachable by scrolling the column, as a
+ * phone's always may. tools/probe/door-shift.mjs checks it at those sizes. */
+@media (max-width: 760px) and (max-height: 841px), (min-width: 761px) and (max-width: 1039px) and (max-height: 772px) {
+  .tc-door .tc-signout-status,
+  html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status,
+  html[data-fourier-dock-corner^='top'] .tc-door .tc-signout-status {
+    position: static;
+    flex: none;
+    align-self: stretch;
+    width: auto;
+    max-height: none;
+    box-shadow: none;
+  }
+}
 
 .tc-door-panel {
   box-sizing: border-box;
@@ -363,6 +384,13 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
   margin-bottom: 10px;
   font-size: 0.85rem;
   color: var(--cpd-color-text-secondary, #a9b2bc);
+}
+/* On a phone the line says "Finding the sign-in page..." on one row and then,
+ * about a second later, the host with the link wrapped to a second row, which
+ * moved the frame down a row (Firefox, 390x664, board post 3815). Its text
+ * always fills the first row there, so the link is on the second in both. */
+@media (max-width: 760px) {
+  .tc-door-where > span { flex: 1 0 calc(100% - 14px - 8px); }
 }
 .tc-door-lock {
   width: 14px;

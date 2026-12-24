@@ -4388,6 +4388,13 @@ fourier-dock:not(:defined) { display: none; }
 .tc-signout-status p { margin: 0 0 6px; }
 .tc-signout-status ul { margin: 0 0 8px; padding-left: 18px; }
 .tc-signout-status a { color: var(--mod-accent); }
+/* Every text it can say in one cell, the one being said shown, and Dismiss
+   held in its place while it runs: the box is as tall from its first frame as
+   it will be when done (board post 3815; SignOutStatus.tsx). */
+.tc-signout-say { display: grid; }
+.tc-signout-say > p { grid-area: 1 / 1; }
+.tc-signout-say > .tc-signout-sizer { visibility: hidden; }
+.tc-signout-status .tc-pill[data-held] { visibility: hidden; }
 
 /* Another tab has this device (DeviceElsewhere.tsx): the whole window, one
    box, one action. */
