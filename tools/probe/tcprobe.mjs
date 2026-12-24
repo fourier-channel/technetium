@@ -255,6 +255,7 @@ export async function signOut(page) {
  *  the sign-in server's browser session to have ended with the app's. */
 export async function witnessAfterLogOut(page, issuer) {
   let next = 'none'
+  let passed = null
   const door = await page.locator('iframe.tc-door-frame').waitFor({ timeout: 15000 }).then(() => true, () => false)
   if (door) {
     // The door's frame posts the page it shows; the newest name is the answer.
@@ -266,6 +267,19 @@ export async function witnessAfterLogOut(page, issuer) {
       return a.length > m ? a[m].page : null
     }, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => null)
     next = named ?? 'no page name'
+    // The session-ended page (#3397) shows first and then clears itself: it
+    // sends its own Sign out and reloads to the login form. Its first name
+    // is a passage, not the answer, so give it time to settle on the login
+    // form, and report every page it passed through.
+    if (named && named !== 'login') {
+      await page.waitForFunction(() => {
+        const a = window.__tcMasPages ?? []
+        return a.slice(window.__tcLogOutMark ?? 0).some((x) => x.page === 'login')
+      }, null, { timeout: 20000 }).catch(() => {})
+      const seen = await page.evaluate(() => (window.__tcMasPages ?? []).slice(window.__tcLogOutMark ?? 0).map((x) => x.page))
+      passed = seen
+      if (seen.includes('login')) next = 'login'
+    }
   } else {
     const login = page.getByRole('button', { name: /log in/i }).first()
     if (await login.isVisible().catch(() => false)) {
@@ -274,7 +288,7 @@ export async function witnessAfterLogOut(page, issuer) {
       next = form ? 'login' : /\/consent\b/.test(new URL(page.url()).pathname) ? 'consent' : 'other'
     }
   }
-  return { door, next, account: await accountState(page, issuer) }
+  return { door, next, ...(passed ? { passed } : {}), account: await accountState(page, issuer) }
 }
 
 /** 'asks-sign-in' when the sign-in server's account page, opened in a new
@@ -287,18 +301,22 @@ export async function witnessAfterLogOut(page, issuer) {
  *  ended while this browser still holds its cookie: the session is over, but
  *  the next person meets that page and a Sign out button, not the login
  *  form; #3396), else 'open'. */
-async function readAccountPage(m, timeout = 15000) {
+async function readAccountPage(m, timeout = 15000, settle = 0) {
   const form = m.locator('input[name="username"]')
   const ended = m.getByText(/session (has been )?terminated/i).first()
-  return await form.or(ended).first().waitFor({ timeout }).then(
+  const first = await form.or(ended).first().waitFor({ timeout }).then(
     async () => (await form.count()) ? 'asks-sign-in' : 'terminated', () => 'open')
+  // 'cleared': the session-ended page showed, then cleared itself to the
+  // login form within `settle` ms, as eda76df's page does (#3397).
+  if (first !== 'terminated' || !settle) return first
+  return await form.waitFor({ timeout: settle }).then(() => 'cleared', () => 'terminated')
 }
 
 export async function accountState(page, issuer) {
   const m = await page.context().newPage()
   try {
     await m.goto(issuer + 'account/')
-    return await readAccountPage(m)
+    return await readAccountPage(m, 15000, 20000)
   } finally {
     await m.close()
   }
@@ -312,8 +330,10 @@ export function judgeLogOut(out) {
   const a = out?.afterLogOut
   if (!a) return { fails: ['Log out never reached the witness, so what the next person meets is unmeasured'], notes }
   if (a.next !== 'login') fails.push(`after Log out the sign-in opens on "${a.next}", not the login form`)
+  else if (a.passed && a.passed[0] !== 'login') notes.push(`after Log out the door passed through ${JSON.stringify(a.passed)} before settling on the login form`)
   if (out.accountBefore === 'open') {
     if (a.account === 'terminated') fails.push('after Log out the account page shows the sign-in server\'s "Session terminated" page: the session ended, but the page has not cleared itself to the login form')
+    else if (a.account === 'cleared') notes.push('after Log out the account page showed "Session terminated" for a moment, then cleared itself to the login form')
     else if (a.account !== 'asks-sign-in') fails.push('after Log out the account page still opens signed in')
   } else {
     notes.push(`the account page read "${out.accountBefore}" before Log out, so it does not discriminate here (a partitioned frame keeps its own cookie); the door's next page is the witness`)

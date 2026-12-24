@@ -257,7 +257,7 @@ async function appLogOut(s) {
   } catch (e) {
     // Where the button stood: its box, the viewport, and the nearest ancestor
     // that clips (class name and box only).
-    const geo = await s.js(`var b = arguments[0], r = b.getBoundingClientRect(), box = (q) => [q.left, q.top, q.width, q.height].map(Math.round).join(','); var a = b.parentElement, clip = 'none'; while (a) { var cs = getComputedStyle(a); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') { clip = String(a.className).split(' ')[0] + '@' + box(a.getBoundingClientRect()) + ':' + cs.overflowY; break } a = a.parentElement } return 'btn=' + box(r) + ' vp=' + innerWidth + 'x' + innerHeight + ' clip=' + clip`, { [ELEM]: logout }).catch((x) => '?' + firstLine(x))
+    const geo = await s.js(`var b = arguments[0], r = b.getBoundingClientRect(), box = (q) => [q.left, q.top, q.width, q.height].map(Math.round).join(','); var a = b.parentElement, clip = 'none'; while (a) { var cs = getComputedStyle(a); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') { clip = String(a.className).split(' ')[0] + '@' + box(a.getBoundingClientRect()) + ':' + cs.overflowY; break } a = a.parentElement } var o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), over = o ? o.tagName.toLowerCase() + '.' + String(o.className).split(' ')[0] + '@' + box(o.getBoundingClientRect()) : 'none'; return 'over=' + over + ' btn=' + box(r) + ' vp=' + innerWidth + 'x' + innerHeight + ' clip=' + clip`, { [ELEM]: logout }).catch((x) => '?' + firstLine(x))
     throw new Error(`${firstLine(e)} [${geo}]`)
   }
   await s.until(30000, 'the stored session to go', () => s.js("return localStorage.getItem('matrix-client:session') === null"))
@@ -285,15 +285,19 @@ async function endServerSide(s, issuer, devices) {
     await s.go(issuer + 'account/sessions/browsers')
     let browser = 'already-gone'
     const ended = []
-    if (!(await asksSignIn())) {
+    // Log out now ends this browser's session, so the account page may open on
+    // the session-ended page, which signs itself out and reloads to the sign-in
+    // form (synapse-deploy eda76df). Read the page only once it has settled on
+    // one of the two shapes; reading it at once took that passage for "signed in".
+    const current = "(//*[self::section or self::li or self::article][contains(., 'Current')]//button[normalize-space()='Remove device'])[last()]"
+    const settled = await s.until(30000, 'the account page to settle (sign-in form or the Current browser card)', async () =>
+      (await asksSignIn()) ? 'asks' : ((await s.xfind(current)).length ? 'open' : null))
+    if (settled === 'open') {
       for (const d of devices) {
         try { ended.push(await endDevice(s, issuer, d)) } catch (e) { problems.push('device: ' + firstLine(e)) }
       }
       await s.go(issuer + 'account/sessions/browsers')
-      const btn = await s.until(15000, 'the Current browser card', async () => {
-        const b = await s.xfind("(//*[self::section or self::li or self::article][contains(., 'Current')]//button[normalize-space()='Remove device'])[last()]")
-        return b[0] ?? null
-      })
+      const btn = await s.until(15000, 'the Current browser card', async () => (await s.xfind(current))[0] ?? null)
       await s.click(btn)
       const confirm = await s.until(10000, 'the Remove device confirmation', async () =>
         (await s.xfind("//*[@role='dialog']//button[normalize-space()='Remove device']"))[0] ?? null)
@@ -416,8 +420,14 @@ try {
       // left that session live and this probe removed it on the account page
       // first. Nothing here touches the door's frame.
       r.steps.push(await appLogOut(s))
-      r.afterLogOut = await s.until(30000, 'the page the door shows after Log out', async () => s.js('const a = window.__tcMasPages; return a.length > arguments[0] ? a[arguments[0]].page : null', before)).catch(() => 'no page name')
-      if (r.afterLogOut !== 'login') throw new Error(`after Log out the door opens on "${r.afterLogOut}", not the login form (#3240)`)
+      // The frame may pass through the session-ended page, which signs itself
+      // out and reloads to the login form (synapse-deploy eda76df). The pass
+      // is reaching the login form (#3555); what it passed through is kept.
+      await s.until(30000, 'the login form in the door after Log out', async () => s.js('return window.__tcMasPages.slice(arguments[0]).includes("login") || null', before)).catch(() => null)
+      const passedNames = await s.js('return window.__tcMasPages.slice(arguments[0])', before)
+      r.afterLogOut = passedNames.includes('login') ? 'login' : (passedNames[passedNames.length - 1] ?? 'no page name')
+      if (passedNames.length && passedNames[0] !== 'login') r.passedThrough = passedNames.slice(0, passedNames.indexOf('login') < 0 ? undefined : passedNames.indexOf('login'))
+      if (r.afterLogOut !== 'login') throw new Error(`after Log out the door opens on "${r.afterLogOut}", not the login form (#3240); names seen: ${JSON.stringify(passedNames)}`)
       r.steps.push('door opened on the login form')
       const shot = join(shots, `run-${n}-second-login.png`)
       devices.push(await signInAtDoor(s, 'second sign-in', shot)); r.steps.push('second login form shown (screenshot), signed in again')
