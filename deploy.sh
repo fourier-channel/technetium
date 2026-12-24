@@ -41,6 +41,17 @@
 # /srv/tc/history. Pruning keeps the newest KEEP releases plus whatever current,
 # previous and preview point at, so a rollback target is never pruned.
 #
+# A PAGE ALREADY OPEN KEEPS WORKING ACROSS A FLIP (board post 3703). The site
+# serves only the release a link points at, and a missing /assets/ file gets
+# index.html back with a 200, so a page loaded before a flip could no longer
+# load its lazy chunks (QuickQueue, the sound picker, rust-crypto): every
+# chunk's hash changes when the entry's does. So each release lists its own
+# assets in assets.own, and before a new release is linked, the own assets of
+# every release still on disk are hard-linked into its assets/ (never over a
+# file it has). A page stays whole for as long as its release is kept, i.e.
+# through at least KEEP-1 later publishes; a page older than every kept
+# release can still fail a lazy load.
+#
 # A promote is verified against the SERVED site, not the link: the asset name
 # tc.41chan.net's index.html references must be the one in the promoted release,
 # and its /release.json must carry the new version.
@@ -88,6 +99,32 @@ case "$action" in
     [ -d "releases/$arg" ] || { echo "no release $arg" >&2; exit 1; }
     printf '{"release":"%s","commit":"%s","version":"%s"}\n' "$arg" "$commit" "$version" > "releases/$arg/.release.json.tmp"
     mv -T "releases/$arg/.release.json.tmp" "releases/$arg/release.json"
+    exit 0 ;;
+  carry)
+    # Hard-link the own assets of every other kept release into release $arg,
+    # then prove each one is there. A release from before assets.own existed
+    # carried nothing, so all of its assets are its own.
+    [ -d "releases/$arg/assets" ] || { echo "no release $arg with assets/" >&2; exit 1; }
+    n=0; from=0
+    for d in releases/*/; do
+      r="$(basename "$d")"
+      [ "$r" != "$arg" ] && [ -d "releases/$r/assets" ] || continue
+      if [ -f "releases/$r/assets.own" ]; then list="$(cat -- "releases/$r/assets.own")"
+      else list="$(ls -1 -- "releases/$r/assets")"; fi
+      from=$((from + 1))
+      while IFS= read -r f; do
+        case "$f" in ''|*/*|.*) continue ;; esac
+        [ -e "releases/$r/assets/$f" ] || continue
+        [ -e "releases/$arg/assets/$f" ] && continue
+        cp -l -- "releases/$r/assets/$f" "releases/$arg/assets/$f"
+        n=$((n + 1))
+      done <<< "$list"
+      while IFS= read -r f; do
+        case "$f" in ''|*/*|.*) continue ;; esac
+        [ ! -e "releases/$r/assets/$f" ] || [ -e "releases/$arg/assets/$f" ] || { echo "carry: $f of $r is not in $arg" >&2; exit 1; }
+      done <<< "$list"
+    done
+    echo "carried $n files from $from kept releases"
     exit 0 ;;
   preview)
     [ -d "releases/$arg" ] || { echo "no release $arg" >&2; exit 1; }
@@ -203,11 +240,14 @@ case "${1:-}" in
     echo ">> building (vite production)"
     npm run build
     printf '{"release":"%s","commit":"%s","version":null}\n' "$RELEASE" "$HASH" > dist/release.json
+    (cd dist/assets && ls -1) > dist/assets.own
 
     echo ">> shipping dist/ -> ${REMOTE}:${REMOTE_BASE}/releases/${RELEASE}"
     ssh "$REMOTE" mkdir -p -- "${REMOTE_BASE}/releases/${RELEASE}"
     scp -q -r dist/. "${REMOTE}:${REMOTE_BASE}/releases/${RELEASE}/"
 
+    carried="$(remote carry "$REMOTE_BASE" "$RELEASE")" || die "could not carry the kept releases' assets into $RELEASE, so a page already open would break on its next lazy load; nothing was flipped. Read the line above, fix it, run ./deploy.sh again."
+    echo ">> keeping pages already open whole: $carried"
     echo ">> preview -> ${RELEASE}"
     remote preview "$REMOTE_BASE" "$RELEASE"
     remote prune "$REMOTE_BASE" "$KEEP" > /dev/null
