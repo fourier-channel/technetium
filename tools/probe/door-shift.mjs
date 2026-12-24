@@ -49,6 +49,7 @@ if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine) ||
 }
 const dist = process.env.DOOR_SHIFT_DIST || null
 const shots = process.env.DOOR_SHIFT_SHOTS || null
+const trace = process.env.DOOR_SHIFT_TRACE === '1' // print every record, for a diagnosis
 const viewport = { width: +dims[1], height: +dims[2] }
 const phone = viewport.width <= 760
 const quiet = { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false }
@@ -78,13 +79,17 @@ let phase = 'none'
 const samples = [] // { phase, doc, t, s }
 let lastAt = 0
 let shotArmed = false
+let backShot = null
 await page.exposeBinding('__doorShift', (_src, rec) => {
   if (phase === 'none') return
   samples.push({ phase, ...rec })
+  if (trace) console.log(`trace ${phase} t=${rec.t} page=${rec.s.page} painted=${rec.s.painted} op=${rec.s.op} signin=${JSON.stringify(rec.s.signin)} lines=${rec.s.lines}`)
   lastAt = Date.now()
-  if (shots && phase === 'logout' && !shotArmed) {
+  // A second after the door back from Log out is first PAINTED: an unpainted
+  // record (the face hold) or the signed-in page would picture nothing.
+  if (shots && phase === 'logout' && !shotArmed && rec.s?.painted) {
     shotArmed = true
-    setTimeout(() => { page.screenshot({ path: join(shots, `door-${engine}-${size}-logout-1s.png`) }).catch(() => {}) }, 1000)
+    backShot = new Promise((done) => setTimeout(() => { page.screenshot({ path: join(shots, `door-${engine}-${size}-logout-1s.png`) }).catch(() => {}).then(done) }, 1000))
   }
 })
 await page.addInitScript(() => {
@@ -116,10 +121,13 @@ await page.addInitScript(() => {
   after.port1.onmessage = () => {
     const col = document.querySelector(PARTS.column)
     if (col) {
-      // Whether the column is drawn at all: the door holds it unpainted until
-      // the house face has loaded (board post 3712). Frames before the first
-      // painted one are not judged; after it, going unpainted is a change.
-      const s = { page: col.getAttribute('data-page') ?? '(none)', painted: getComputedStyle(col).visibility === 'visible' }
+      // Whether the column is shown at all: the door holds it unpainted until
+      // the house face has loaded (board post 3712), and at opacity 0 while its
+      // leaves swing shut after a Log out (door.css, data-closing), then fades
+      // it in whole. Frames before the first fully shown one are not judged;
+      // after it, going unshown (hidden or faded at all) is a change.
+      const cs = getComputedStyle(col)
+      const s = { page: col.getAttribute('data-page') ?? '(none)', painted: cs.visibility === 'visible' && cs.opacity === '1' }
       for (const [k, sel] of Object.entries(PARTS)) {
         const el = document.querySelector(sel)
         if (!el) { s[k] = null; continue }
@@ -134,6 +142,8 @@ await page.addInitScript(() => {
       s.lines = lines.map((l) => (getComputedStyle(l).visibility === 'visible' && getComputedStyle(l.closest('.tc-door-fourier')).display !== 'none' ? 'd' : '-')).join('')
       // The dock's published height, not judged: it explains a column change.
       s.dockH = getComputedStyle(document.documentElement).getPropertyValue('--fourier-dock-h').trim() || null
+      // The column's opacity, for the trace only: painted above judges it.
+      s.op = cs.opacity
       const key = JSON.stringify(s)
       if (key !== last) { last = key; window.__doorShift({ doc, t: Math.round(performance.now()), s }) }
     }
@@ -165,7 +175,7 @@ function judge(name) {
     const first = seq[0].s
     for (const x of seq.slice(1)) {
       for (const k of Object.keys(first)) {
-        if (k === 'page' || k === 'inner' || k === 'dockH') continue
+        if (k === 'page' || k === 'inner' || k === 'dockH' || k === 'op') continue
         if (JSON.stringify(x.s[k]) !== JSON.stringify(first[k])) changes.push({ doc: docs.indexOf(d), t: x.t - seq[0].t, part: k, from: first[k], to: x.s[k], page: x.s.page })
       }
     }
@@ -194,14 +204,10 @@ try {
   phase = 'signin'
   await signInFramed(page, base, 3000)
   phase = 'logout'
-  // The door back from Log out, a second after its column is drawn.
-  const backShot = shots
-    ? page.waitForSelector('.tc-door-panels', { timeout: 30000 }).then(() => page.waitForTimeout(1000)).then(() => page.screenshot({ path: join(shots, `door-${engine}-${size}-logout-1s.png`) })).catch(() => {})
-    : null
   try {
     await signOut(page)
   } catch (e) { console.log(`sign-out: ${firstLine(e)}`) }
-  await backShot
+  await backShot // the 1 s picture, if it was armed, is written before settling ends
   await page.frameLocator('iframe.tc-door-frame').locator('input[name="username"]').waitFor({ timeout: 30000 })
   await settle('logout')
   if (shots) await page.screenshot({ path: join(shots, `door-${engine}-${size}-logout-settled.png`) }).catch(() => {})
