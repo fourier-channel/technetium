@@ -4,7 +4,8 @@
 // the user list if needed -- don't constrain it to its own panel." So: the
 // popup's top-left sits on its control and it grows right and down; only the
 // WINDOW clamps it.
-import { placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect, type Placement, type Size } from '../src/ui/popupPlacement.ts'
+import { clearOf, DOCK_GAP, placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect, type Placement, type Size } from '../src/ui/popupPlacement.ts'
+import { promptPlacement } from '../src/client/dragToDm.ts'
 import { readFileSync } from 'node:fs'
 
 let failures = 0
@@ -108,11 +109,113 @@ console.log('\n-- placeClear: beside its control, never over it (the dock, board
   // leave question was not, and the dock (drawn above the page) covered its
   // Discard button in Firefox at 1280x682 (2026-12-24).
   const hook = readFileSync('src/ui/popupFocus.ts', 'utf8')
-  check('usePopupClear places by placeClear', /export function usePopupClear\([^)]*\)[^{]*\{[\s\S]*?placeClear\(anchor,/.test(hook))
+  check('usePopupClear places by placeClear', /export function usePopupClear\([^)]*\)[^{]*\{[\s\S]*?placeClear\(\s*anchor,/.test(hook))
   for (const f of ['src/ui/BlocklistControl.tsx', 'src/ui/ZeroButton.tsx']) {
     const src = readFileSync(f, 'utf8')
     check(`${f} is placed by usePopupClear, never usePopupAt`, /usePopupClear\(ref, anchor\)/.test(src) && !/usePopupAt\(/.test(src))
   }
+}
+
+console.log('\n-- never under the dock (board #3605) --')
+{
+  // The case that was hit: 1366x682, the dock in the bottom-left corner,
+  // Manage session opened from the room list header, taller than the window.
+  const v = { w: 1366, h: 682 }
+  const dock = { left: 8, top: 646, right: 579, bottom: 674 }
+  const meets = (p: Placement, size: Size, d: AnchorRect) => {
+    const h = Math.min(size.h, p.maxH)
+    return p.x < d.right && p.x + size.w > d.left && p.y < d.bottom && p.y + h > d.top
+  }
+  const tall = { w: 576, h: 856 }
+  const before = placeUnfurl(btn(8, 70), tall, v)
+  check('without the dock it ran under it (the bug, as measured)', meets(before, tall, dock), before)
+  const after = placeUnfurl(btn(8, 70), tall, v, POPUP_MARGIN, dock)
+  check('with it, the popup ends above the dock, capped, and scrolls',
+    !meets(after, tall, dock) && after.y + after.maxH <= dock.top - DOCK_GAP && after.maxH === dock.top - DOCK_GAP - POPUP_MARGIN, after)
+  check('and keeps its x, beside its control', after.x === before.x, after)
+  // Dock in the top-left corner: Done in the popup's head sat under it.
+  const top = { left: 8, top: 8, right: 579, bottom: 36 }
+  const t = placeUnfurl(btn(8, 70), tall, v, POPUP_MARGIN, top)
+  check('dock top-left: the popup starts below it', !meets(t, tall, top) && t.y >= top.bottom + DOCK_GAP, t)
+  // The dock at its home under the header, popup opened just above it.
+  const home = { left: 8, top: 110, right: 237, bottom: 137 }
+  const h = placeUnfurl(btn(8, 70), tall, v, POPUP_MARGIN, home)
+  check('dock at home: the popup goes to the roomier band, clear of it', !meets(h, tall, home) && h.y >= home.bottom + DOCK_GAP && h.y + h.maxH <= v.h - POPUP_MARGIN, h)
+  // A short popup that fits whole on both sides takes the nearer band.
+  const small = { w: 300, h: 100 }
+  const mid = { left: 0, top: 400, right: 600, bottom: 430 }
+  const n = placeUnfurl(btn(100, 380), small, v, POPUP_MARGIN, mid)
+  // Anchored at 380, it would need to rise 86 to sit above, or drop 56 to sit below.
+  check('fits either side: the nearer band, whole', !meets(n, small, mid) && n.maxH >= small.h && n.y === mid.bottom + DOCK_GAP, n)
+  // A popup clear of the dock is not moved at all.
+  const away = placeUnfurl(btn(700, 300), small, v, POPUP_MARGIN, dock)
+  const plain = placeUnfurl(btn(700, 300), small, v)
+  check('clear of the dock: placed exactly as before', JSON.stringify(away) === JSON.stringify(plain), { away, plain })
+  check('no dock: clearOf returns the placement untouched', clearOf(plain, small, v, null) === plain)
+  // placeClear (a dock control's own panel) obeys the same rule.
+  const c = placeClear(btn(30, 650, 60, 20), { w: 340, h: 300 }, v, POPUP_MARGIN, DOCK_GAP, dock)
+  check('placeClear: a dock panel sits wholly above the dock', !meets(c, { w: 340, h: 300 }, dock), c)
+  // Swept: anchors across the window, both bottom and top docks, tall and
+  // short popups, phone and laptop windows. Nothing may meet the dock.
+  let bad: unknown = null
+  let n2 = 0
+  for (const vw of [{ w: 360, h: 640 }, { w: 390, h: 844 }, v, vp]) {
+    for (const d of [
+      { left: 8, top: vw.h - 36, right: Math.min(vw.w - 8, 579), bottom: vw.h - 8 },
+      { left: 8, top: 8, right: Math.min(vw.w - 8, 579), bottom: 36 },
+      { left: Math.max(8, vw.w - 579), top: vw.h - 36, right: vw.w - 8, bottom: vw.h - 8 },
+    ]) {
+      for (const size of [{ w: 200, h: 80 }, { w: 340, h: 300 }, { w: 576, h: 856 }]) {
+        for (let ax = 0; ax < vw.w; ax += 97) {
+          for (let ay = 0; ay < vw.h; ay += 61) {
+            n2++
+            const p = placeUnfurl(btn(ax, ay), size, vw, POPUP_MARGIN, d)
+            const q = placeClear(btn(ax, ay), size, vw, POPUP_MARGIN, DOCK_GAP, d)
+            if (!bad && (meets(p, size, d) || meets(q, size, d) || p.maxH <= 0)) bad = { vw, d, size, ax, ay, p, q }
+          }
+        }
+      }
+    }
+  }
+  check(`sweep: ${n2} anchors x sizes x docks x windows, none under the dock`, bad === null, bad)
+  // The DM drop prompt skips a corner under the dock.
+  const pr = promptPlacement({ x: 100, y: 600 }, { w: 200, h: 80 }, v, undefined, undefined, dock)
+  check('DM drop prompt: a corner under the dock is passed over', !(pr.x < dock.right && pr.x + 200 > dock.left && pr.y < dock.bottom && pr.y + 80 > dock.top), pr)
+  // Every placer hands the dock in: the source says so, so a new caller that
+  // forgets it fails here rather than on a laptop.
+  const src = (f: string) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
+  check('AnchoredPopup places with dockBox() of its own document', /dockBox\(pop\.ownerDocument\)/.test(src('ui/AnchoredPopup.tsx')) && /POPUP_MARGIN,\s*dock,/.test(src('ui/AnchoredPopup.tsx')))
+  const pf = src('ui/popupFocus.ts')
+  check('placeAt and usePopupClear place with dockBox() of their own document', (pf.match(/dockBox\(el\.ownerDocument\)/g) ?? []).length === 2)
+  check('DmDropPrompt places with dockBox() of its own document', /dockBox\(el\.ownerDocument\)/.test(src('ui/DmDropPrompt.tsx')))
+}
+
+// dockBox reads the dock's own document: the host, and the menus in its open
+// shadow root that sit outside the host's box; nothing when there is no dock or
+// it is hidden. Run with no global document, as the check suite has none.
+{
+  const { JSDOM } = await import('jsdom')
+  const { dockBox } = await import('../src/ui/dockBox.ts')
+  type R = { left: number; top: number; width: number; height: number }
+  const at = (el: Element, r: R) => {
+    ;(el as unknown as { getBoundingClientRect: () => unknown }).getBoundingClientRect = () => ({ ...r, right: r.left + r.width, bottom: r.top + r.height })
+  }
+  const none = new JSDOM('<p>x</p>').window.document
+  check('dockBox: no dock is null', dockBox(none) === null)
+  const doc = new JSDOM('<fourier-dock></fourier-dock>').window.document
+  const dock = doc.querySelector('fourier-dock')!
+  const root = dock.attachShadow({ mode: 'open' })
+  root.innerHTML = '<div class="corners"></div><div class="panel"></div>'
+  at(dock, { left: 8, top: 646, width: 571, height: 28 })
+  at(root.querySelector('.corners')!, { left: 8, top: 484, width: 110, height: 157 })
+  at(root.querySelector('.panel')!, { left: 0, top: 0, width: 0, height: 0 })
+  const b = dockBox(doc)
+  check('dockBox: the host and an open menu are one box', !!b && b.left === 8 && b.top === 484 && b.right === 579 && b.bottom === 674, b)
+  at(root.querySelector('.corners')!, { left: 0, top: 0, width: 0, height: 0 })
+  const c = dockBox(doc)
+  check('dockBox: a closed menu adds nothing', !!c && c.top === 646, c)
+  at(dock, { left: 0, top: 0, width: 0, height: 0 })
+  check('dockBox: a hidden dock is null', dockBox(doc) === null)
 }
 
 if (failures > 0) {

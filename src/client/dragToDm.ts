@@ -52,6 +52,8 @@ export function promptKey(key: string): 'yes' | 'no' | null {
 
 export interface Point { x: number; y: number }
 export interface Size { w: number; h: number }
+/** A box in window coordinates: the dock's, for the prompt to keep clear of. */
+export interface Box { left: number; top: number; right: number; bottom: number }
 
 /** How far the prompt keeps from the pointer, and from the window's edges. */
 export const PROMPT_GAP = 14
@@ -67,9 +69,20 @@ export const PROMPT_MARGIN = 8
  * window barely larger than the prompt), the box is clamped into the window
  * and then moved off the pointer on whichever axis has the room.
  */
-export function promptPlacement(p: Point, box: Size, view: Size, gap = PROMPT_GAP, margin = PROMPT_MARGIN): Point {
+export function promptPlacement(
+  p: Point,
+  box: Size,
+  view: Size,
+  gap = PROMPT_GAP,
+  margin = PROMPT_MARGIN,
+  avoid: Box | null = null,
+): Point {
+  // A corner under the dock does not fit either: the dock is drawn above the
+  // prompt, so its buttons there could not be pressed (board #3605).
+  const underDock = (l: number, t: number) =>
+    !!avoid && l < avoid.right + margin && l + box.w > avoid.left - margin && t < avoid.bottom + margin && t + box.h > avoid.top - margin
   const fits = (l: number, t: number) =>
-    l >= margin && t >= margin && l + box.w <= view.w - margin && t + box.h <= view.h - margin
+    l >= margin && t >= margin && l + box.w <= view.w - margin && t + box.h <= view.h - margin && !underDock(l, t)
   const right = p.x + gap
   const left = p.x - gap - box.w
   const below = p.y + gap

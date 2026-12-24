@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { promptKey, promptPlacement } from '../client/dragToDm'
+import { dockBox } from './dockBox'
 import type { MatrixClient } from 'matrix-js-sdk'
 import { AvatarDisc } from './AvatarDisc'
 import { usePersonDrag } from './personDrag'
@@ -54,7 +55,14 @@ export function DmDropPrompt({ userId, name, avatarMxc, x, y, phase, onYes, onNo
     const el = ref.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    const at = promptPlacement({ x, y }, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight })
+    const at = promptPlacement(
+      { x, y },
+      { w: r.width, h: r.height },
+      { w: window.innerWidth, h: window.innerHeight },
+      undefined,
+      undefined,
+      dockBox(el.ownerDocument),
+    )
     el.style.left = `${at.x}px`
     el.style.top = `${at.y}px`
     el.style.visibility = 'visible'

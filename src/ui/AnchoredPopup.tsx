@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEventHandler, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { placeUnfurl } from './popupPlacement'
+import { placeUnfurl, POPUP_MARGIN } from './popupPlacement'
+import { dockBox, dockKey } from './dockBox'
 import { isTypingTarget } from './axisKeys'
 
 // ---------------------------------------------------------------------------
@@ -102,13 +103,17 @@ export function AnchoredPopup({
     const place = () => {
       if (!anchor.isConnected) return close()
       const a = anchor.getBoundingClientRect()
-      const key = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight}`
+      // The dock too: it can be moved, or unfold, while the popup is open.
+      const dock = dockBox(pop.ownerDocument)
+      const key = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
       if (key !== last) {
         last = key
         const p = placeUnfurl(
           { left: a.left - nudgeX, top: a.top - nudgeY, right: a.right, bottom: a.bottom },
           { w: pop.offsetWidth, h: pop.scrollHeight },
           { w: window.innerWidth, h: window.innerHeight },
+          POPUP_MARGIN,
+          dock,
         )
         pop.style.left = `${p.x}px`
         pop.style.top = `${p.y}px`

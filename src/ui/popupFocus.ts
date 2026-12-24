@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
-import { placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect } from './popupPlacement'
+import { DOCK_GAP, placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect } from './popupPlacement'
+import { dockBox } from './dockBox'
 
 // ---------------------------------------------------------------------------
 // A menu or card opened AT a point, over everything (L23 review).
@@ -26,7 +27,7 @@ import { placeClear, placeUnfurl, POPUP_MARGIN, type AnchorRect } from './popupP
 // measured size; capped in height so a box taller than the window scrolls.
 export function placeAt(el: HTMLElement, x: number, y: number, vp = { w: window.innerWidth, h: window.innerHeight }): void {
   const r = el.getBoundingClientRect()
-  const p = placeUnfurl({ left: x, top: y, right: x, bottom: y }, { w: r.width, h: r.height }, vp, POPUP_MARGIN)
+  const p = placeUnfurl({ left: x, top: y, right: x, bottom: y }, { w: r.width, h: r.height }, vp, POPUP_MARGIN, dockBox(el.ownerDocument))
   el.style.left = `${p.x}px`
   el.style.top = `${p.y}px`
   el.style.maxHeight = `${p.maxH}px`
@@ -62,7 +63,14 @@ export function usePopupClear(ref: RefObject<HTMLElement | null>, anchor: Anchor
     const el = ref.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    const p = placeClear(anchor, { w: r.width, h: r.height }, { w: window.innerWidth, h: window.innerHeight })
+    const p = placeClear(
+      anchor,
+      { w: r.width, h: r.height },
+      { w: window.innerWidth, h: window.innerHeight },
+      POPUP_MARGIN,
+      DOCK_GAP,
+      dockBox(el.ownerDocument),
+    )
     el.style.left = `${p.x}px`
     el.style.top = `${p.y}px`
     el.style.maxHeight = `${p.maxH}px`
