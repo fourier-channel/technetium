@@ -57,6 +57,10 @@ function measure() {
     if (cy < pr.top || cy > pr.bottom) continue
     const at = document.elementFromPoint(cx, cy)
     if (at && (at === b || b.contains(at))) { clear++; continue }
+    // Under the popup's own sticky head or foot is scrolled out of view, the
+    // same as above: the popup's chrome does not scroll, its content passes
+    // under it. Only something outside the popup covers.
+    if (at && pop.contains(at)) continue
     const inner = at?.shadowRoot?.elementFromPoint(cx, cy) ?? null
     covered.push({ button: b.textContent.trim().slice(0, 24), at: name(b), by: name(at), inner: inner ? name(inner) : null })
   }

@@ -242,7 +242,7 @@ export async function signOut(page) {
     throw new Error(`tcprobe: sign-out left something live (${problems.join('; ')}). ` +
       `Fix: sign in as tcprobe at ${issuer}account/sessions and end every session not in use, then re-run the probe.`)
   }
-  return { revoked, device: deviceEnded, browser, accountBefore, afterLogOut }
+  return { revoked, device: deviceEnded, browser, accountBefore, afterLogOut, logOutFailed }
 }
 
 /** What the next person at this browser meets after a sign-out (#3240), seen
