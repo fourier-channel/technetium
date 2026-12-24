@@ -23,7 +23,7 @@
 // THE FRAME, Playwright's Firefox losing a cross-origin frame (board #3119,
 // #3120): never a pass and never a page failure.
 import { createRequire } from 'node:module'
-import { signInFramed, signOut } from './tcprobe.mjs'
+import { signInFramed, signOut, judgeLogOut } from './tcprobe.mjs'
 
 const core = process.env.PLAYWRIGHT_CORE
 if (!core) { console.error('set PLAYWRIGHT_CORE to a playwright-core directory (see the header)'); process.exit(2) }
@@ -61,6 +61,14 @@ async function pageAnswers() {
   const ok = await within(5000, 'the page', page.evaluate(() => 1)).then(() => true, () => false)
   return (ok ? 'the page answers' : 'the page does not answer (its main thread is busy)') + (dialogs.length ? '; dialogs: ' + dialogs.join(',') : '')
 }
+// Every judged sign-out is also the #3240 proof: the next person at this
+// browser must meet the login form, not consent.
+function judged(out) {
+  console.log('signed out', JSON.stringify(out))
+  const j = judgeLogOut(out)
+  fails.push(...j.fails)
+  for (const n of j.notes) console.log('note:', n)
+}
 let seen = null
 try {
   seen = await within(150000, 'the first sign-in', signInFramed(page, base, 3000, 9000))
@@ -72,6 +80,8 @@ try {
   const names = new Set(['login', 'register', 'consent', 'error', 'other'])
   const issuer = seen.issuer ? new URL(seen.issuer).origin : '(no authorize request seen)'
   console.log('page names:', JSON.stringify(seen.masPages.map((m) => m.page)))
+  console.log('consent:', JSON.stringify(seen.consent ?? 'not shown (already given)'))
+  if (seen.consent && !seen.consent.fits) fails.push('consent does not fit: its Continue is below the frame fold or the frame scrolled')
   if (!seen.masPages.some((m) => m.page === 'login')) fails.push('no "login" page name arrived')
   const stray = seen.masPages.filter((m) => m.origin !== issuer || !names.has(m.page))
   if (stray.length) fails.push('page names outside the issuer or the closed set: ' + JSON.stringify(stray))
@@ -143,7 +153,7 @@ async function doorBack(n) {
   if (!(st.closing === 'false' && st.panels > 0.99 && st.frame)) { fails.push(`after the ${n} Log out the door is not standing closed with its sign-in up`); return false }
   return true
 }
-try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+try { judged(await within(90000, 'the sign-out', signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
 if (await doorBack('first')) {
   try {
     // The door's frame asked MAS while tcprobe's MAS browser session was
@@ -179,7 +189,7 @@ if (await doorBack('first')) {
     // it went; the door's second return is not judged.
     try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { console.log('note (unmeasured run): sign-out:', String(e?.message ?? e).split('\n')[0]) }
   } else {
-    try { console.log('signed out', JSON.stringify(await within(90000, 'the sign-out', signOut(page)))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
+    try { judged(await within(90000, 'the sign-out', signOut(page))) } catch (e) { fails.push(String(e?.message ?? e).split('\n')[0]) }
     await doorBack('second')
   }
 }

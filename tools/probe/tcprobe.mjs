@@ -91,7 +91,7 @@ export async function signIn(page, base, settleMs = 12000) {
  *  complete. signOut works on it as on signIn. `fresh: false` signs in again
  *  at the door already on screen, with no reload: the way a person signs back
  *  in after a Log out (#2594). */
-export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true } = {}) {
+export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true, consentShot = null } = {}) {
   const env = creds()
   const onRequest = (r) => {
     const u = new URL(r.url())
@@ -136,10 +136,25 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { 
   }
   await frame.locator('input[name="username"]').click(); await page.keyboard.insertText(env.TC_PROBE_USER)
   await frame.locator('input[name="password"]').click(); await page.keyboard.insertText(env.TC_PROBE_PASSWORD)
+  // Consent is known by the page name MAS posts, never by a Continue button:
+  // the login page's own submit is a Continue too.
+  const mark = await page.evaluate(() => (window.__tcMasPages ?? []).length)
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(3000)
-  const cont = frame.getByRole('button', { name: /continue/i })
-  if (await page.locator('iframe.tc-door-frame').count() && await cont.count().catch(() => 0)) await cont.first().click()
+  const next = await Promise.race([
+    page.waitForFunction((m) => (window.__tcMasPages ?? []).slice(m).some((x) => x.page === 'consent'), mark, { timeout: 30000 }).then(() => 'consent', () => 'none'),
+    page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 }).then(() => 'session', () => 'none'),
+  ])
+  let consent = null
+  if (next === 'consent') {
+    const cont = frame.getByRole('button', { name: /continue/i }).first()
+    await cont.waitFor({ state: 'visible', timeout: 15000 })
+    // The column changes shape for consent (door.css): measure once it has.
+    await page.locator(".tc-door-panels[data-page='consent']").waitFor({ state: 'attached', timeout: 3000 }).catch(() => {})
+    await page.waitForTimeout(600)
+    consent = await measureConsent(page).catch((e) => ({ error: firstLine(e) }))
+    if (consentShot) await page.screenshot({ path: consentShot }).catch(() => {})
+    await cont.click()
+  }
   await page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 })
   await rememberDevice(page)
   // The door stays closed through the first sync and slides open once the
@@ -147,7 +162,36 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { 
   const doorGone = await page.locator('.tc-door').waitFor({ state: 'detached', timeout: 60000 }).then(() => true, () => false)
   await page.waitForTimeout(settleMs)
   const { masPages, problemSeen } = await page.evaluate(() => ({ masPages: window.__tcMasPages ?? [], problemSeen: window.__tcProblemSeen ?? false }))
-  return { topLeft, doorGone, masPages, problemSeen, speakers, issuer: issuers.get(page) ?? null }
+  return { topLeft, doorGone, masPages, problemSeen, speakers, consent, issuer: issuers.get(page) ?? null }
+}
+
+/** Whether the consent page's Continue can be pressed without scrolling
+ *  anything (#3240; panels-never-scroll-prefer-paging): the viewport, the
+ *  door frame's box, the frame document's own heights and where Continue and
+ *  the last of its content end inside it, and whether the column scrolls.
+ *  `fits` is Continue inside the frame's visible height AND inside the
+ *  viewport, with the frame not scrolled. Geometry only: no text is read. */
+async function measureConsent(page) {
+  const el = page.locator('iframe.tc-door-frame')
+  const box = await el.boundingBox()
+  const fr = await (await el.elementHandle()).contentFrame()
+  const doc = await fr.evaluate(() => {
+    const se = document.scrollingElement || document.documentElement
+    const b = [...document.querySelectorAll('button, input[type=submit]')].filter((x) => /continue/i.test(x.textContent || x.value || '')).pop()
+    const r = b ? b.getBoundingClientRect() : null
+    const bottoms = [...document.body.querySelectorAll('*')].map((x) => x.getBoundingClientRect()).filter((q) => q.height > 0).map((q) => q.bottom)
+    return {
+      width: se.clientWidth, clientHeight: se.clientHeight, scrollHeight: se.scrollHeight, scrollTop: Math.round(se.scrollTop),
+      continueBottom: r ? Math.round(r.bottom + se.scrollTop) : null,
+      contentBottom: bottoms.length ? Math.round(Math.max(...bottoms) + se.scrollTop) : null,
+    }
+  })
+  const column = await page.locator('.tc-door-panels').evaluate((e) => ({ clientHeight: e.clientHeight, scrollHeight: e.scrollHeight, page: e.dataset.page ?? null }))
+  const vp = page.viewportSize()
+  const frameBox = box ? { y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } : null
+  const fits = !!frameBox && doc.continueBottom !== null && doc.scrollTop === 0 &&
+    doc.continueBottom <= doc.clientHeight && frameBox.y + doc.continueBottom <= vp.height
+  return { viewport: vp, frame: frameBox, doc, column, columnScrolls: column.scrollHeight > column.clientHeight + 1, fits }
 }
 
 // The device id only, out of the app's stored session; the tokens beside it
@@ -173,12 +217,19 @@ async function rememberDevice(page) {
  *  it failed; any failure throws at the end, naming what is left. */
 export async function signOut(page) {
   const issuer = issuers.get(page)
-  if (!issuer) return { revoked: 0, device: 'never-made', browser: true } // never reached the sign-in server
+  if (!issuer) return { revoked: 0, device: 'never-made', browser: true, accountBefore: 'unread', afterLogOut: null } // never reached the sign-in server
   const device = devices.get(page) ?? await rememberDevice(page)
   const problems = []
   let revoked = 0
   let logOutFailed = null // not a problem by itself: the device step below ends what it left
-  try { revoked = await appLogOut(page) } catch (e) { logOutFailed = 'app Log out: ' + firstLine(e) }
+  let afterLogOut = null
+  let accountBefore = 'unread'
+  try {
+    accountBefore = await accountState(page, issuer)
+    await markBeforeLogOut(page)
+    revoked = await appLogOut(page)
+    afterLogOut = await witnessAfterLogOut(page, issuer)
+  } catch (e) { logOutFailed = 'app Log out: ' + firstLine(e) }
   let deviceEnded = 'not-seen' // the sign-in never got as far as the app storing a device
   if (device) {
     try { deviceEnded = await endDevice(page, issuer, device) } catch (e) { problems.push('device: ' + firstLine(e)) }
@@ -191,7 +242,86 @@ export async function signOut(page) {
     throw new Error(`tcprobe: sign-out left something live (${problems.join('; ')}). ` +
       `Fix: sign in as tcprobe at ${issuer}account/sessions and end every session not in use, then re-run the probe.`)
   }
-  return { revoked, device: deviceEnded, browser }
+  return { revoked, device: deviceEnded, browser, accountBefore, afterLogOut }
+}
+
+/** What the next person at this browser meets after a sign-out (#3240), seen
+ *  BEFORE anything else ends a session, so the answer is the app's alone:
+ *  `next` is the sign-in server page the door's frame opens on (by the page
+ *  name it posts), or, with no door, the page the landing's Log in leads to
+ *  ('login' when its form asks for a name, 'consent' when its path is
+ *  consent's); `account` is 'asks-sign-in' when the account page, opened in a
+ *  new tab, shows its sign-in form, else 'open'. Both must be the first for
+ *  the sign-in server's browser session to have ended with the app's. */
+export async function witnessAfterLogOut(page, issuer) {
+  let next = 'none'
+  const door = await page.locator('iframe.tc-door-frame').waitFor({ timeout: 15000 }).then(() => true, () => false)
+  if (door) {
+    // The door's frame posts the page it shows; the newest name is the answer.
+    // The first name posted since the mark (a reload clears the mark and
+    // the list together, so both start again from nothing).
+    const named = await page.waitForFunction(() => {
+      const a = window.__tcMasPages ?? []
+      const m = window.__tcLogOutMark ?? 0
+      return a.length > m ? a[m].page : null
+    }, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => null)
+    next = named ?? 'no page name'
+  } else {
+    const login = page.getByRole('button', { name: /log in/i }).first()
+    if (await login.isVisible().catch(() => false)) {
+      await login.click()
+      const form = await page.locator('input[name="username"]').waitFor({ timeout: 20000 }).then(() => true, () => false)
+      next = form ? 'login' : /\/consent\b/.test(new URL(page.url()).pathname) ? 'consent' : 'other'
+    }
+  }
+  return { door, next, account: await accountState(page, issuer) }
+}
+
+/** 'asks-sign-in' when the sign-in server's account page, opened in a new
+ *  top-level tab, shows its sign-in form, else 'open'. Read before Log out as
+ *  well as after: a framed sign-in in a browser that partitions cross-site
+ *  frames keeps its cookie in the frame's partition, so the top-level page
+ *  asks for a sign-in either way and says nothing about the frame's session. */
+export async function accountState(page, issuer) {
+  const m = await page.context().newPage()
+  try {
+    await m.goto(issuer + 'account/')
+    return await m.locator('input[name="username"]').waitFor({ timeout: 15000 }).then(() => 'asks-sign-in', () => 'open')
+  } finally {
+    await m.close()
+  }
+}
+
+/** The #3240 verdict on one signOut result: `fails` (Log out left the
+ *  sign-in server's browser session live, or the witness never ran) and
+ *  `notes` (what was not discriminating, said rather than counted). */
+export function judgeLogOut(out) {
+  const fails = []; const notes = []
+  const a = out?.afterLogOut
+  if (!a) return { fails: ['Log out never reached the witness, so what the next person meets is unmeasured'], notes }
+  if (a.next !== 'login') fails.push(`after Log out the sign-in opens on "${a.next}", not the login form`)
+  if (out.accountBefore === 'open') {
+    if (a.account !== 'asks-sign-in') fails.push('after Log out the account page still opens signed in')
+  } else {
+    notes.push(`the account page read "${out.accountBefore}" before Log out, so it does not discriminate here (a partitioned frame keeps its own cookie); the door's next page is the witness`)
+  }
+  return { fails, notes }
+}
+
+/** Marks where the door's page names stand before a sign-out, so the
+ *  witness reads only names posted after it. */
+export async function markBeforeLogOut(page) {
+  await page.evaluate(() => { window.__tcLogOutMark = (window.__tcMasPages ?? []).length })
+}
+
+/** Signs tcprobe in on the sign-in server's own page `m` (the account page's
+ *  form), so what a sign-out left can be checked and ended there. */
+async function accountSignIn(m) {
+  const env = creds()
+  await m.click('input[name="username"]'); await m.keyboard.insertText(env.TC_PROBE_USER)
+  await m.click('input[name="password"]'); await m.keyboard.insertText(env.TC_PROBE_PASSWORD)
+  await m.keyboard.press('Enter')
+  await m.locator('input[name="password"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 160)
@@ -234,7 +364,13 @@ async function endDevice(page, issuer, device) {
   try {
     const listed = async () => {
       await m.goto(issuer + 'account/sessions'); await m.waitForTimeout(2000)
-      if (await m.locator('input[name="username"]').count()) throw new Error('the account page asks for a sign-in, so the device cannot be checked')
+      if (await m.locator('input[name="username"]').count()) {
+        // The sign-out ended the browser session too (#3240): sign in here to
+        // check the device; endBrowserSession then ends this sign-in.
+        await accountSignIn(m)
+        await m.goto(issuer + 'account/sessions'); await m.waitForTimeout(2000)
+        if (await m.locator('input[name="username"]').count()) throw new Error('the account page still asks for a sign-in after signing in there, so the device cannot be checked')
+      }
       return m.locator('section, li, article').filter({ hasText: device }).filter({ has: m.getByRole('button', { name: END }) }).last()
     }
     let card = await listed()

@@ -8,10 +8,11 @@
 // second sign-ins measured the harness. This drives the installed Firefox
 // through the standard WebDriver protocol with a fresh default profile (only
 // -headless on the command line, no preferences set) and takes exactly a
-// person's steps: open the page, sign in at the door, sign out (the sign-in
-// server's browser session removed on its account page, then Log out in the
-// app), and sign in again at the same door WITHOUT reloading and WITHOUT
-// touching the frame. A screenshot of the second login form is saved per run, taken before
+// person's steps: open the page, sign in at the door, Log out in the app
+// (which must end the sign-in server's browser session, so the door opens on
+// the login form, #3240), and sign in again at the same door WITHOUT
+// reloading and WITHOUT touching the frame. Where consent shows, its Continue
+// must be inside the frame without scrolling (#3240). A screenshot of the second login form is saved per run, taken before
 // anything is typed. Each run ends with the account signed out everywhere: the
 // app's Log out, then the sign-in server's browser session removed from its
 // account page, and the device checked gone.
@@ -190,9 +191,12 @@ async function signInAtDoor(s, label, shotFile) {
         if (at === 'consent' && !pressed) {
           cont = (await s.xfind("//button[contains(translate(normalize-space(.),'CONTINUE','continue'),'continue')]").catch(() => []))[0] ?? null
           if (cont) {
-            // The frame is about 200 px tall while consent shows, so Continue
-            // sits below its fold. A WebDriver click there answers OK and does
-            // not submit (measured 2026-12-24: no submit event fired), so the
+            // Consent must fit (#3240): measured where it stands, before
+            // anything scrolls. Geometry only, no text.
+            const fit = await s.js("const d = document.scrollingElement || document.documentElement; return { client: d.clientHeight, scroll: d.scrollHeight, top: d.scrollTop, cont: Math.round(arguments[0].getBoundingClientRect().bottom) }", { [ELEM]: cont }).catch(() => null)
+            if (fit) { fit.fits = fit.top === 0 && fit.cont <= fit.client; consentFits.push(fit) }
+            // A WebDriver click below a frame's fold answers OK and does not
+            // submit (measured 2026-12-24: no submit event fired), so the
             // button is scrolled into view, clicked, and pressed with Enter if
             // the form still has not gone.
             await s.js("window.__sub = 'none'; document.addEventListener('submit', function () { window.__sub = 'fired' }, true); arguments[0].scrollIntoView({ block: 'center' })", { [ELEM]: cont }).catch(() => {})
@@ -336,6 +340,7 @@ async function endDevice(s, issuer, device) {
 
 const results = []
 const trails = [] // per sign-in: the frame pages seen and how consent was pressed
+const consentFits = [] // per consent shown: the frame's own geometry before any scroll
 let harnessFail = null
 let cleanupFail = false
 // Wait for geckodriver to answer /status, with a deadline and a liveness check:
@@ -384,10 +389,15 @@ try {
     try {
       const cap = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'], prefs: {} } } } }, 120000)
       s = session(cap.sessionId)
+      // DOOR_WINDOW=WxH sizes the window (consent must fit at 1280x682, #3240).
+      const win = /^(\d+)x(\d+)$/.exec(process.env.DOOR_WINDOW ?? '')
+      if (win) await wd('POST', `/session/${cap.sessionId}/window/rect`, { width: +win[1], height: +win[2] }, 30000)
+      if (n === 1 && win) console.log('window:', JSON.stringify(await wd('GET', `/session/${cap.sessionId}/window/rect`, undefined, 30000)))
       if (n === 1) console.log('engine:', cap.capabilities.browserName, cap.capabilities.browserVersion, 'via geckodriver/Marionette, default profile, -headless')
     } catch (e) { harnessFail = 'browser would not start: ' + firstLine(e) + (gdErr ? ' -- geckodriver: ' + gdTail() : ''); break }
     const r = { run: n, ok: false, steps: [] }
     trails.length = 0
+    consentFits.length = 0
     let issuer = null, devices = []
     try {
       await s.go(base)
@@ -400,16 +410,15 @@ try {
       const urlBefore = await s.url()
       await s.js(LISTEN)
       const before = await s.js('return window.__tcMasPages.length')
-      // Signing out is two of a person's steps, sign-in server first: its
-      // browser session removed on its account page in a second tab, then
-      // Log out in the app. The app's Log out revokes its own tokens and
-      // leaves that browser session alone, so in the other order the door's
-      // new frame finds it live and opens on consent, not the login form
-      // (2026-12-24). Nothing here touches the door's frame.
-      const mid = await endServerSide(s, issuer, [])
-      if (mid.problems.length || !mid.gone) throw new Error('ending the browser session before Log out: ' + (mid.problems.join('; ') || 'the account page still opens signed in'))
-      r.steps.push('browser session removed on the account page')
+      // Signing out is one of a person's steps: Log out in the app. It ends
+      // the sign-in server's browser session too (#3240), so the door's new
+      // frame must open on the login form, not consent. Until #3240 the app
+      // left that session live and this probe removed it on the account page
+      // first. Nothing here touches the door's frame.
       r.steps.push(await appLogOut(s))
+      r.afterLogOut = await s.until(30000, 'the page the door shows after Log out', async () => s.js('const a = window.__tcMasPages; return a.length > arguments[0] ? a[arguments[0]].page : null', before)).catch(() => 'no page name')
+      if (r.afterLogOut !== 'login') throw new Error(`after Log out the door opens on "${r.afterLogOut}", not the login form (#3240)`)
+      r.steps.push('door opened on the login form')
       const shot = join(shots, `run-${n}-second-login.png`)
       devices.push(await signInAtDoor(s, 'second sign-in', shot)); r.steps.push('second login form shown (screenshot), signed in again')
       const urlAfter = await s.url()
@@ -419,8 +428,11 @@ try {
       r.names = names
       r.distinctDevices = !!devices[0] && !!devices[1] && devices[0] !== devices[1]
       r.shot = shot
-      r.ok = r.noReload
+      r.consentFits = consentFits.slice()
+      const tight = r.consentFits.filter((f) => !f.fits)
+      r.ok = r.noReload && !tight.length
       if (!r.noReload) r.why = 'the page reloaded between the sign-ins'
+      else if (tight.length) r.why = 'consent does not fit its frame: ' + JSON.stringify(tight)
     } catch (e) {
       r.why = String(e?.message ?? e).split('\n')[0].slice(0, 700)
     }
@@ -436,7 +448,7 @@ try {
     if (r.cleanup?.length) cleanupFail = true
     await s.end().catch(() => {})
     results.push(r)
-    console.log(`run ${n}: ${r.ok ? 'GOOD' : 'BAD'} ` + JSON.stringify({ steps: r.steps, names: r.names, noReload: r.noReload, newDevice: r.distinctDevices, signedOut: r.server, consent: trails.slice(), why: r.why, cleanup: r.cleanup }))
+    console.log(`run ${n}: ${r.ok ? 'GOOD' : 'BAD'} ` + JSON.stringify({ steps: r.steps, names: r.names, noReload: r.noReload, afterLogOut: r.afterLogOut, consentFits: r.consentFits, newDevice: r.distinctDevices, signedOut: r.server, consent: trails.slice(), why: r.why, cleanup: r.cleanup }))
   }
 } finally {
   gd.kill('SIGTERM')
