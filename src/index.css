@@ -4292,12 +4292,16 @@ fourier-dock:not(:defined) { display: none; }
    sections finish reading, and the popup never slides. 18px = the popup's 8px
    margin each side plus its 1px border each side (popupPlacement POPUP_MARGIN).
    The head is pinned to the top and the foot to the bottom, so Done and
-   Log out hold still however tall the sections between them turn out. */
+   Log out hold still however tall the sections between them turn out.
+   52rem fits the settled panel with no other sessions (about 47rem, measured
+   by tools/probe/manage-shift.mjs) plus about three session rows, so a tall
+   screen shows no scrollbar (panels-never-scroll); a short screen or a long
+   session list still scrolls inside. */
 .tc-manage-session-body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: min(40rem, calc(100dvh - 18px));
+  height: min(52rem, calc(100dvh - 18px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 14px;
