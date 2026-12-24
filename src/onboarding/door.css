@@ -232,6 +232,20 @@
 @media (max-width: 760px) {
   .tc-door-panels[data-page='consent'] .tc-door-frame { min-height: 548px; }
 }
+/* A short screen (#3397): at 360x640 the frame began 182px down, so Continue
+ * (546px into the frame) sat at 728, below the fold. On consent, and only
+ * where the floor above cannot fit, Fourier's area and our own heading stand
+ * aside (consent's page carries its own heading) and the paddings tighten;
+ * the line naming where you are signing in stays. The thresholds are the
+ * measured fit lines: a phone's frame fits from about 728px tall, the
+ * desktop frame (Continue 415px in, frame 159px down) from about 574px. */
+@media (max-width: 760px) and (max-height: 740px), (min-width: 761px) and (max-height: 590px) {
+  .tc-door-panels[data-page='consent'] { padding-top: 6px; }
+  .tc-door-panels[data-page='consent'] .tc-door-fourier,
+  .tc-door-panels[data-page='consent'] .tc-door-heading { display: none; }
+  .tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='signin'] { padding: 8px; }
+  .tc-door-panels[data-page='consent'] .tc-door-where { margin-bottom: 6px; }
+}
 .tc-door-heading {
   margin: 0 0 10px;
   color: inherit;
