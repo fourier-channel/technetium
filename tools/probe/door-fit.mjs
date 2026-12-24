@@ -6,7 +6,8 @@
 //     node tools/probe/door-fit.mjs <origin with trailing slash> firefox|chromium [WxH,WxH,...]
 //
 // Default sizes: 1920x1243,2560x1300,1920x1080,1920x950,1440x789,1366x768,
-// 1366x650,390x844. No sign-in: a
+// 1366x650,390x844,390x664,375x553,360x640 (the last three: a phone with its
+// address bar showing, board post 3815). No sign-in: a
 // fresh browser per size, the door opted in (doorMode.ts DOOR_OPT_IN_KEY) and
 // shown after an 8 s dwell, as a person arriving would see it.
 //
@@ -58,7 +59,7 @@ async function serveDist(ctx) {
     return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) })
   })
 }
-const [base, engine = 'firefox', sizeArg = '1920x1243,2560x1300,1920x1080,1920x950,1440x789,1366x768,1366x650,390x844'] = process.argv.slice(2)
+const [base, engine = 'firefox', sizeArg = '1920x1243,2560x1300,1920x1080,1920x950,1440x789,1366x768,1366x650,390x844,390x664,375x553,360x640'] = process.argv.slice(2)
 if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine)) {
   console.error('usage: door-fit.mjs <origin with trailing slash> firefox|chromium [WxH,...]'); process.exit(2)
 }
@@ -93,12 +94,24 @@ function dockCover() {
   const door = document.querySelector('.tc-door')
   if (!door) return { error: 'no door on the page' }
   const covered = []
+  // A thing inside the scrolling column shows, and takes a press, only where
+  // the column's own box is: past its edge it is clipped. So its box is cut
+  // to the column's before the test, and the column's box is tested on its own
+  // below. Uncut, a frame taller than a short column (375x553, board post
+  // 3815) read as under a dock that only the clipped part reached.
+  const col = door.querySelector('.tc-door-panels')
+  const cr = col?.getBoundingClientRect()
+  const cut = (el, r) => {
+    if (!cr || !col.contains(el)) return r
+    const left = Math.max(r.left, cr.left), top = Math.max(r.top, cr.top)
+    const right = Math.min(r.right, cr.right), bottom = Math.min(r.bottom, cr.bottom)
+    return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+  }
   for (const el of door.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]:not([tabindex="-1"])')) {
     if (el.closest('[aria-hidden="true"]')) continue
-    const r = el.getBoundingClientRect()
+    const r = cut(el, el.getBoundingClientRect())
     if (over(r)) covered.push(`${name(el)}@${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)}`)
   }
-  const col = door.querySelector('.tc-door-panels')
   if (col && over(col.getBoundingClientRect())) {
     const r = col.getBoundingClientRect()
     covered.push(`the scrolling column@${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)}`)

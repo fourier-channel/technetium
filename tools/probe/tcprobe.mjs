@@ -91,7 +91,7 @@ export async function signIn(page, base, settleMs = 12000) {
  *  complete. signOut works on it as on signIn. `fresh: false` signs in again
  *  at the door already on screen, with no reload: the way a person signs back
  *  in after a Log out (#2594). */
-export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true, consentShot = null } = {}) {
+export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true, consentShot = null, reach = false } = {}) {
   const env = creds()
   const onRequest = (r) => {
     const u = new URL(r.url())
@@ -153,6 +153,7 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { 
     await page.waitForTimeout(600)
     consent = await measureConsent(page).catch((e) => ({ error: firstLine(e) }))
     if (consentShot) await page.screenshot({ path: consentShot }).catch(() => {})
+    if (reach && consent && !consent.error) consent.reach = await reachConsent(page).catch((e) => ({ error: firstLine(e) }))
     await cont.click()
   }
   await page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 })
@@ -192,6 +193,125 @@ async function measureConsent(page) {
   const fits = !!frameBox && doc.continueBottom !== null && doc.scrollTop === 0 &&
     doc.continueBottom <= doc.clientHeight && frameBox.y + doc.continueBottom <= vp.height
   return { viewport: vp, frame: frameBox, doc, column, columnScrolls: column.scrollHeight > column.clientHeight + 1, fits }
+}
+
+/** On a screen too short for consent to fit (390x664, 375x553, 360x640;
+ *  board post 3816), whether a person can still get to Continue: before any
+ *  scroll the fold shows there is more below (a line of text, a button or a
+ *  box cut by it, not a clean break); then, for a gesture starting on the
+ *  frame and one starting beside it in the column, scrolling down brings
+ *  Continue whole into view, inside the frame's visible part, the column
+ *  and the viewport, and the point at its centre is Continue itself.
+ *  Chromium scrolls by TOUCH (CDP touch events, hasTouch on);
+ *  Firefox has no touch scroll in Playwright and scrolls by WHEEL, which the
+ *  result names. Geometry only: no text is read or returned. */
+async function reachConsent(page) {
+  const engine = page.context().browser().browserType().name()
+  const how = engine === 'chromium' ? 'touch' : 'wheel'
+  const el = page.locator('iframe.tc-door-frame')
+  const fr = await (await el.elementHandle()).contentFrame()
+  const cdp = engine === 'chromium' ? await page.context().newCDPSession(page) : null
+  const reset = async () => {
+    await page.locator('.tc-door-panels').evaluate((e) => { e.scrollTop = 0 })
+    await fr.evaluate(() => { (document.scrollingElement || document.documentElement).scrollTop = 0 })
+    await page.waitForTimeout(300)
+  }
+  // The visible bottom of the frame: the least of the viewport, the column's
+  // box and the frame's own box. Returned in the frame document's client
+  // coordinates, with the visible top and the left and right edges.
+  const view = async () => {
+    const box = await el.boundingBox()
+    const col = await page.locator('.tc-door-panels').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } })
+    const vp = page.viewportSize()
+    const top = Math.max(0, col.top, box.y), bottom = Math.min(vp.height, col.bottom, box.y + box.height)
+    const left = Math.max(0, col.left, box.x), right = Math.min(vp.width, col.right, box.x + box.width)
+    return { box, col, vp, top: top - box.y, bottom: bottom - box.y, left: left - box.x, right: right - box.x }
+  }
+  await reset()
+  const v0 = await view()
+  const fold = Math.round(v0.bottom)
+  const cut = await fr.evaluate((f) => {
+    const out = { text: 0, button: 0, box: 0 }
+    const straddles = (r) => r.height > 0 && r.top < f - 2 && r.bottom > f + 2
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue
+      const g = document.createRange(); g.selectNodeContents(n)
+      for (const r of g.getClientRects()) if (straddles(r)) out.text++
+    }
+    for (const x of document.body.querySelectorAll('*')) {
+      const r = x.getBoundingClientRect()
+      if (!straddles(r)) continue
+      const cs = getComputedStyle(x)
+      if (cs.visibility === 'hidden') continue
+      if (x.matches('button, input[type=submit], a')) out.button++
+      else if (parseFloat(cs.borderBottomWidth) > 0 || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent' && x !== document.body && x !== document.documentElement)) out.box++
+    }
+    return out
+  }, fold)
+  const moreBelow = cut.text + cut.button + cut.box > 0
+  const startAt = (where, v) => where === 'frame'
+    ? { x: Math.round(v.box.x + v.box.width / 2), y: Math.round(v.box.y + Math.min(v.box.height, v.bottom) * 0.6) }
+    : { x: Math.round((v.col.left + v.box.x) / 2), y: Math.round(v.box.y + Math.min(v.box.height, v.bottom) * 0.6) }
+  // A finger drag up by 160 px. Input.synthesizeScrollGesture moves nothing
+  // in headless Chromium (measured on a plain scroller); raw touch events do.
+  const drag = async (c, pg, p) => {
+    const at = (y) => [{ x: p.x, y, id: 1, radiusX: 1, radiusY: 1, force: 1 }]
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(p.y) })
+    for (let i = 1; i <= 10; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(p.y - i * 16) }); await pg.waitForTimeout(16) }
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const gesture = async (p) => {
+    if (cdp) await drag(cdp, page, p)
+    else { await page.mouse.move(p.x, p.y); await page.mouse.wheel(0, 160) }
+    await page.waitForTimeout(500)
+  }
+  // The harness first proves its own gesture scrolls a plain scroller, in a
+  // page of this same context; one that moves nothing there says nothing
+  // about the door.
+  const harness = await (async () => {
+    const pg = await page.context().newPage()
+    try {
+      await pg.setContent('<meta name=viewport content="width=device-width"><div id=s style="height:300px;overflow:auto"><div style="height:2000px"></div></div>')
+      await pg.waitForTimeout(300)
+      const p = { x: 100, y: 250 }
+      if (cdp) { const c = await page.context().newCDPSession(pg); await drag(c, pg, p); await c.detach().catch(() => {}) }
+      else { await pg.mouse.move(p.x, p.y); await pg.mouse.wheel(0, 160) }
+      await pg.waitForTimeout(500)
+      return { scrolled: await pg.evaluate(() => Math.round(document.getElementById('s').scrollTop)) }
+    } finally { await pg.close().catch(() => {}) }
+  })()
+  const cont = async () => fr.evaluate(() => {
+    const b = [...document.querySelectorAll('button, input[type=submit]')].filter((x) => /continue/i.test(x.textContent || x.value || '')).pop()
+    if (!b) return null
+    const r = b.getBoundingClientRect()
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, hitsSelf: !!at && (at === b || b.contains(at)) }
+  })
+  const tries = {}
+  for (const where of ['frame', 'beside']) {
+    await reset()
+    const v = await view()
+    const p = startAt(where, v)
+    const onWhat = await page.evaluate(({ x, y }) => { const a = document.elementFromPoint(x, y); return a ? (a.matches('iframe.tc-door-frame') ? 'frame' : a.closest('.tc-door-panels') ? 'column' : 'outside') : null }, p)
+    let n = 0, c = null, vv = v, whole = false
+    for (; n < 12; n++) {
+      c = await cont(); vv = await view()
+      whole = !!c && c.top >= vv.top - 0.5 && c.bottom <= vv.bottom + 0.5 && c.left >= vv.left - 0.5 && c.right <= vv.right + 0.5
+      if (whole) break
+      await gesture(p)
+    }
+    const topHit = whole ? await page.evaluate(({ x, y }) => { const a = document.elementFromPoint(x, y); return !!a && a.matches('iframe.tc-door-frame') },
+      { x: vv.box.x + (c.left + c.right) / 2, y: vv.box.y + (c.top + c.bottom) / 2 }) : false
+    const scrolled = {
+      column: await page.locator('.tc-door-panels').evaluate((e) => Math.round(e.scrollTop)),
+      frame: await fr.evaluate(() => Math.round((document.scrollingElement || document.documentElement).scrollTop)),
+    }
+    tries[where] = { start: onWhat, gestures: n, whole, pressable: whole && c.hitsSelf && topHit, scrolled }
+  }
+  await reset()
+  if (cdp) await cdp.detach().catch(() => {})
+  return { how, harness, fold, cut, moreBelow, frame: tries.frame, beside: tries.beside }
 }
 
 // The device id only, out of the app's stored session; the tokens beside it

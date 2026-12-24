@@ -18,7 +18,14 @@
 // the door's sign-in, Zero on with "End my session when I leave Zero" ticked,
 // then Discard; judged as framed. Where consent shows, its Continue must be
 // inside the frame without scrolling (measured, geometry only) and a
-// screenshot of it is saved to the scratch dir given in LOGOUT_SHOTS.
+// screenshot of it is saved to the scratch dir given in LOGOUT_SHOTS. At the
+// three short phone sizes (390x664, 375x553, 360x640) it need only be
+// reachable (board post 3816): the fold cuts something, and a scroll from the
+// frame and from beside it brings Continue whole into view, pressable. The
+// scroll is touch in Chromium and wheel in Firefox (tcprobe reachConsent).
+// LOGOUT_REACH_CONTROL=1 measures reach at any size and prints it without
+// judging it. Where Continue is whole unscrolled, the fold need not cut
+// anything; where it needs a scroll, the fold must.
 //
 // The app's own line "[sign-out] browser session: ..." is printed: it says
 // whether the session ended and what ending it took with it (the cascade).
@@ -71,6 +78,9 @@ async function dockInventory(page) {
 }
 const fails = []
 const unmeasured = []
+// Phone screens with the address bar showing (board post 3815): consent
+// need not fit there, only be reachable (board post 3816).
+const SHORT = new Set(['390x664', '375x553', '360x640'])
 
 async function freshPage() {
   const ctx = await browser.newContext({ viewport, isMobile: phone && engine === 'chromium', hasTouch: phone && engine === 'chromium' })
@@ -83,7 +93,25 @@ async function freshPage() {
 function judgeConsent(flow, consent) {
   if (!consent) { console.log(`${flow}: consent not shown (already given for this client)`); return }
   console.log(`${flow}: consent`, JSON.stringify(consent))
-  if (!consent.fits) fails.push(`${flow}: consent does not fit at ${size}: its Continue is below the fold or the frame scrolled`)
+  if (!SHORT.has(size)) {
+    if (!consent.fits) fails.push(`${flow}: consent does not fit at ${size}: its Continue is below the fold or the frame scrolled`)
+    return
+  }
+  // A short phone (board post 3816): Continue reachable, not unscrolled.
+  const r = consent.reach
+  if (!r || r.error) { unmeasured.push(`${flow}: consent reach at ${size}: ${r?.error ?? 'not measured'}`); return }
+  if (!(r.harness?.scrolled > 0)) { unmeasured.push(`${flow}: consent reach at ${size}: the ${r.how} gesture did not scroll a plain scroller`); return }
+  // Where Continue is whole before any scroll nothing needs finding, so the
+  // fold need not say "more" (board post 3816 asks it of a page to scroll).
+  const unscrolled = r.frame.gestures === 0 && r.beside.gestures === 0
+  if (!unscrolled && !r.moreBelow) fails.push(`${flow}: consent at ${size}: Continue needs a scroll and nothing is cut at the fold, so the page looks like it ends there`)
+  for (const where of ['frame', 'beside']) {
+    const t = r[where]
+    const want = where === 'frame' ? 'frame' : 'column'
+    if (t.start !== want) { unmeasured.push(`${flow}: consent at ${size}: the ${where} gesture started on ${t.start}, not the ${want}`); continue }
+    if (!t.whole) fails.push(`${flow}: consent at ${size}: ${r.how} from ${where} the ${want} did not bring Continue whole into view in ${t.gestures} gestures`)
+    else if (!t.pressable) fails.push(`${flow}: consent at ${size}: Continue in view after ${r.how} from ${where} but its centre is not Continue`)
+  }
 }
 
 function judgeAfter(flow, out) {
@@ -104,14 +132,14 @@ for (const flow of flows) {
   const { ctx, page, cascade } = await freshPage()
   try {
     if (flow === 'framed') {
-      const seen = await within(150000, 'framed sign-in', signInFramed(page, base, 3000, 0, { consentShot: shot(flow) }))
+      const seen = await within(150000, 'framed sign-in', signInFramed(page, base, 3000, 0, { consentShot: shot(flow), reach: SHORT.has(size) || process.env.LOGOUT_REACH_CONTROL === '1' }))
       judgeConsent(flow, seen.consent)
       judgeAfter(flow, await within(120000, 'framed sign-out', signOut(page)))
     } else if (flow === 'top') {
       await within(150000, 'top-level sign-in', signIn(page, base, 3000))
       judgeAfter(flow, await within(120000, 'top-level sign-out', signOut(page)))
     } else {
-      const seen = await within(150000, 'framed sign-in', signInFramed(page, base, 3000, 0, { consentShot: shot(flow) }))
+      const seen = await within(150000, 'framed sign-in', signInFramed(page, base, 3000, 0, { consentShot: shot(flow), reach: SHORT.has(size) || process.env.LOGOUT_REACH_CONTROL === '1' }))
       judgeConsent(flow, seen.consent)
       await page.evaluate(() => localStorage.setItem('net.41chan.zero_opt_in', '1'))
       await page.reload()
