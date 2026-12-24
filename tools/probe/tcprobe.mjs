@@ -282,11 +282,23 @@ export async function witnessAfterLogOut(page, issuer) {
  *  well as after: a framed sign-in in a browser that partitions cross-site
  *  frames keeps its cookie in the frame's partition, so the top-level page
  *  asks for a sign-in either way and says nothing about the frame's session. */
+/** What a sign-in server account page in tab `m` shows: 'asks-sign-in'
+ *  (its sign-in form), 'terminated' (the page for a browser session that has
+ *  ended while this browser still holds its cookie: the session is over, but
+ *  the next person meets that page and a Sign out button, not the login
+ *  form; #3396), else 'open'. */
+async function readAccountPage(m, timeout = 15000) {
+  const form = m.locator('input[name="username"]')
+  const ended = m.getByText(/session (has been )?terminated/i).first()
+  return await form.or(ended).first().waitFor({ timeout }).then(
+    async () => (await form.count()) ? 'asks-sign-in' : 'terminated', () => 'open')
+}
+
 export async function accountState(page, issuer) {
   const m = await page.context().newPage()
   try {
     await m.goto(issuer + 'account/')
-    return await m.locator('input[name="username"]').waitFor({ timeout: 15000 }).then(() => 'asks-sign-in', () => 'open')
+    return await readAccountPage(m)
   } finally {
     await m.close()
   }
@@ -301,7 +313,8 @@ export function judgeLogOut(out) {
   if (!a) return { fails: ['Log out never reached the witness, so what the next person meets is unmeasured'], notes }
   if (a.next !== 'login') fails.push(`after Log out the sign-in opens on "${a.next}", not the login form`)
   if (out.accountBefore === 'open') {
-    if (a.account !== 'asks-sign-in') fails.push('after Log out the account page still opens signed in')
+    if (a.account === 'terminated') fails.push('after Log out the account page shows the sign-in server\'s "Session terminated" page: the session ended, but the page has not cleared itself to the login form')
+    else if (a.account !== 'asks-sign-in') fails.push('after Log out the account page still opens signed in')
   } else {
     notes.push(`the account page read "${out.accountBefore}" before Log out, so it does not discriminate here (a partitioned frame keeps its own cookie); the door's next page is the witness`)
   }
@@ -392,7 +405,9 @@ async function endBrowserSession(page, issuer) {
   const m = await page.context().newPage()
   try {
     await m.goto(issuer + 'account/sessions/browsers')
-    if (await m.locator('input[name="username"]').count()) return true // already gone
+    // Already gone: the sign-in form, or the page the sign-in server shows
+    // for a browser session that has ended (its cookie still points at it).
+    if ((await readAccountPage(m, 5000)) !== 'open') return true
     const remove = m.getByRole('button', { name: 'Remove device' })
     const card = m.locator('section, li, article').filter({ hasText: 'Current' }).filter({ has: remove }).last()
     await card.waitFor({ timeout: 15000 }).catch(async (e) => {
@@ -403,7 +418,7 @@ async function endBrowserSession(page, issuer) {
     await m.getByRole('dialog').getByRole('button', { name: 'Remove device' }).click()
     await m.waitForTimeout(2000)
     await m.goto(issuer + 'account/')
-    return await m.locator('input[name="username"]').waitFor({ timeout: 15000 }).then(() => true, () => false)
+    return (await readAccountPage(m)) !== 'open'
   } finally {
     await m.close()
   }

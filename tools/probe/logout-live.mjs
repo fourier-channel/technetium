@@ -50,6 +50,25 @@ const browser = await pw[engine].launch(launch)
 console.log(`engine: ${engine} ${browser.version()}${engine === 'firefox' ? ' cookieBehavior=5' : ''}; viewport ${size}`)
 const within = (ms, what, p) => Promise.race([p, new Promise((_, no) => { setTimeout(() => no(new Error(`${what} gave no answer in ${ms / 1000} s`)), ms).unref() })])
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 240)
+// Where the site's controls are when a Discard run stops: the Zero button and
+// the narrow-screen handle, each counted, its box, and whether it is visible.
+// Layout facts only; no text from the page is read.
+async function dockInventory(page) {
+  const one = async (loc) => {
+    const n = await loc.count()
+    if (!n) return { n }
+    const f = loc.first()
+    return { n, visible: await f.isVisible(), box: await f.boundingBox(), expanded: await f.getAttribute('aria-expanded') }
+  }
+  const top = await page.evaluate(() => {
+    const zero = document.querySelector('fourier-dock')
+    const b = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } }
+    const z = (() => { for (const h of document.querySelectorAll('*')) { const s = h.shadowRoot?.querySelector('[data-button="zero"]'); if (s) return s } return null })()
+    const hit = z ? (() => { const r = z.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return at ? `${at.tagName.toLowerCase()}${at.className && typeof at.className === 'string' ? '.' + at.className.split(' ').slice(0, 2).join('.') : ''}` : null })() : null
+    return { viewport: { w: innerWidth, h: innerHeight }, dockHost: b(zero), zeroBox: b(z), atZeroCentre: hit, tcZero: document.documentElement.dataset.tcZero ?? null }
+  })
+  return { ...top, zero: await one(page.locator('[data-button="zero"]')), handle: await one(page.getByRole('button', { name: "this site's controls" })) }
+}
 const fails = []
 const unmeasured = []
 
@@ -99,10 +118,20 @@ for (const flow of flows) {
       await page.waitForFunction(() => localStorage.getItem('matrix-client:session') !== null, null, { timeout: 30000 })
       const issuer = seen.issuer
       const zeroBtn = page.locator('[data-button="zero"]')
+      // The dock renders after the session: wait until EITHER the 0 or the
+      // phone's handle is up before choosing. A single isVisible right after
+      // the reload saw neither, skipped the handle, and then waited on a 0
+      // that a collapsed row never shows (390x844, both engines, 2026-12-24).
       const showDock = async () => {
-        if (await zeroBtn.isVisible().catch(() => false)) return
         const handle = page.getByRole('button', { name: "this site's controls" })
-        if (await handle.isVisible().catch(() => false)) await handle.click()
+        const vis = (l) => l.isVisible().catch(() => false)
+        const until = Date.now() + 30000
+        while (!(await vis(zeroBtn)) && !(await vis(handle))) {
+          if (Date.now() > until) throw new Error('the dock never showed its 0 or its handle in 30 s')
+          await page.waitForTimeout(250)
+        }
+        if (await vis(zeroBtn)) return
+        if ((await handle.getAttribute('aria-expanded')) !== 'true') await handle.click()
         await zeroBtn.waitFor({ state: 'visible', timeout: 15000 })
       }
       await showDock(); await zeroBtn.click()
@@ -135,6 +164,10 @@ for (const flow of flows) {
     // does not say which step of the flow it was.
     const at = String(e?.stack ?? '').split('\n').find((l) => /tools\/probe\/\w+\.mjs:\d+/.test(l))
     fails.push(`${flow}: ${firstLine(e)}${at ? ` (${at.trim().replace(/^.*tools\/probe\//, '')})` : ''}`)
+    // Playwright's call log says which locator waited and why (not visible,
+    // another element intercepts the pointer): print it, addresses masked.
+    for (const l of String(e?.message ?? '').split('\n').slice(1, 14)) if (l.trim()) console.log(`${flow}: log: ${l.replace(/https?:\/\/\S+/g, '<url>').slice(0, 200)}`)
+    if (flow === 'discard') console.log(`${flow}: controls:`, JSON.stringify(await dockInventory(page).catch((x) => ({ error: firstLine(x) }))))
     // A flow that failed part-way may have left tcprobe signed in: end it.
     const live = await page.evaluate(() => localStorage.getItem('matrix-client:session') !== null).catch(() => false)
     if (live && flow !== 'discard') await cleanup(flow, page)
