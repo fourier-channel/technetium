@@ -191,7 +191,8 @@ type Speech = { key: string; lines: readonly string[] }
 // rather than an intro that the page's own lines replace a second later: a
 // change of what she says moved nothing, but a change of how many whole
 // bubbles fit did (board post 3712). The session-ended page a Log out passes
-// through names no lines of its own (ui/door.ts), so she keeps these.
+// through is a pass-through step (ui/door.ts PASS_THROUGH_STEPS), so she
+// keeps these.
 const FIRST: Speech = { key: 'login', lines: FOURIER_LINES.login }
 
 // The leaves as two wings: each side leaf with the centre leaf that seats

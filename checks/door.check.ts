@@ -32,6 +32,7 @@ import {
   doorStep,
   doorView,
   fourierKeyFor,
+  PASS_THROUGH_STEPS,
   wingTravel,
   type DoorState,
   keysLabel,
@@ -321,6 +322,11 @@ console.log('== Fourier follows the page MAS shows (#2447)')
   check('an unknown step falls back to the page\'s line', fourierKeyFor('register', 'register/nope', FOURIER_LINES) === 'register/index')
   check('no step: the page\'s line', fourierKeyFor('login', null, FOURIER_LINES) === 'login' && fourierKeyFor('consent', null, FOURIER_LINES) === 'consent')
   check('"other" keeps what she is saying', fourierKeyFor('other', null, FOURIER_LINES) === null)
+  // Board post 3712: a Log out passes through the session-ended page on its
+  // way to login; her lines there moved the column twice.
+  check('the session-ended page a Log out passes through keeps what she is saying, though it has lines of its own',
+    Object.hasOwn(FOURIER_LINES, 'account/logged_out') && fourierKeyFor('other', 'account/logged_out', FOURIER_LINES) === null)
+  check('a pass-through step is only a step the frame leaves on its own', [...PASS_THROUGH_STEPS].join() === 'account/logged_out')
   check('an inherited name is never a line (__proto__, constructor)',
     fourierKeyFor('other', '__proto__', FOURIER_LINES) === null && fourierKeyFor('other', 'constructor', FOURIER_LINES) === null)
   check('every page\'s line exists', (['login', 'register', 'consent', 'error'] as const).every((p) => fourierKeyFor(p, null, FOURIER_LINES) !== null))

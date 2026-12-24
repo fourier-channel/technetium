@@ -191,10 +191,19 @@ export const PAGE_LINES_KEY: Readonly<Record<MasPage, string | null>> = Object.f
   other: null,
 })
 
+/** Steps the frame passes through on its own, so she keeps what she is
+ *  saying. A Log out lands on MAS's session-ended page, which sends its own
+ *  Sign out and reloads to the login form about a second later; speaking its
+ *  two lines in between swapped three bubbles for two and back, and the whole
+ *  column moved twice (board post 3712). Its own page text still shows in
+ *  the frame if it ever stays. */
+export const PASS_THROUGH_STEPS: ReadonlySet<string> = new Set(['account/logged_out'])
+
 /** The key of the lines Fourier should be saying for this page, or null to
  *  keep her current run. A step is used only when it is a key of `known`: a
  *  closed set, so nothing MAS sends reaches the screen but our own copy. */
 export function fourierKeyFor(page: MasPage, step: string | null, known: Readonly<Record<string, unknown>>): string | null {
+  if (step && PASS_THROUGH_STEPS.has(step)) return null
   if (step && Object.hasOwn(known, step)) return step
   const k = PAGE_LINES_KEY[page]
   return k && Object.hasOwn(known, k) ? k : null
