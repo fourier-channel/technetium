@@ -56,7 +56,13 @@ check('the run plays once and not under reduced motion: it starts said-all when 
 check('the avatar slides by transform only', /el\.animate\(\[\{ transform: `translateY\(/.test(say))
 const css = src('onboarding/fourierSay.css')
 check('an unsaid bubble keeps its space (opacity, not display or visibility)',
-  /\.fc-say \[data-fc-pending\] \{ opacity: 0; \}/.test(css) && !/display: none|visibility: hidden/.test(css))
+  /\.fc-say \[data-fc-pending\] \{ opacity: 0; \}/.test(css) && !/display: none/.test(css))
+// Board post 3712: a line that does not fit whole is hidden, never cut. It
+// keeps its space too (visibility, not display), and unlike opacity it is
+// gone for a screen reader; that is the only visibility rule in the sheet.
+const hidden = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^}]*visibility: hidden/g)].map((m) => m[1].trim())
+check('only a line cut for room is hidden by visibility, and it keeps its space',
+  hidden.length === 1 && hidden[0] === '.fc-say .fc-line[data-fc-cut]', hidden)
 check('only the bubble she is saying has the arrow', /\.fc-line\[data-speaks\] \.fc-bubble::before/.test(css))
 
 if (failures) { console.log(`\n${failures} check(s) failed`); process.exit(1) }

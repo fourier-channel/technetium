@@ -58,6 +58,9 @@
 .fc-av { transition-property: opacity; }
 .fc-say [data-fc-pending] { opacity: 0; }
 .fc-say .fc-line[data-fc-pending] { transform: translateY(6px); }
+/* A line that would be cut by the top of the area holding her is not drawn
+ * (FourierSay.tsx); it keeps its space, so nothing below it moves. */
+.fc-say .fc-line[data-fc-cut] { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .fc-line, .fc-av { transition: none; }
 }

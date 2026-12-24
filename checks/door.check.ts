@@ -209,20 +209,33 @@ console.log('== the stylesheet and the wiring')
       !/left:\s*50%\s*;/.test(bare))
     for (const corner of ['bottom', 'top']) {
       const rule = bare.match(new RegExp(`html\\[data-fourier-dock-corner\\^='${corner}'\\] \\.tc-door-panels \\{([^}]*)\\}`))?.[1] ?? ''
-      check(`a dock in a ${corner} corner pulls the column's ${corner} edge clear of it`,
-        new RegExp(`${corner}:\\s*calc\\(var\\(--fourier-dock-h`).test(rule), rule)
+      // Board post 3712: Firefox's first frame publishes the dock 1px short,
+      // so the reserve never goes below the dock's 28px whatever it reads.
+      const reserve = rule.match(new RegExp(`${corner}:\\s*calc\\(max\\(var\\(--fourier-dock-h,\\s*(\\d+)px\\),\\s*(\\d+)px\\)\\s*\\+\\s*(\\d+)px`))
+      check(`a dock in a ${corner} corner pulls the column's ${corner} edge clear of it, never less than a 28px dock plus a gap`,
+        reserve !== null && +reserve[1] >= 28 && +reserve[2] >= 28 && +reserve[3] > 0, rule)
     }
-    const frameMin = [...bare.matchAll(/data-page='login'\][^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
-    const pendingMin = [...bare.matchAll(/:not\(\[data-page\]\)[^{]*\.tc-door-frame[^{]*\{[^}]*min-height:\s*(\d+)px/g)].map((m) => +m[1])
-    // MAS draws Continue's bottom edge at 375px inside the frame (door-fit,
-    // 2026-12-24, desktop and phone), and at 415px once a failed try puts its
-    // error line above the fields (#3655); the floor carries a margin past it.
-    check('on the login page the frame floor holds Continue after a failed try (bottom 415) with room to spare',
-      frameMin.length > 0 && frameMin.every((v) => v >= 424), frameMin)
-    check('before the frame reports its page, the door assumes login and holds the same floor',
-      pendingMin.length > 0 && pendingMin.every((v) => v >= 424), pendingMin)
-    check('the encryption box gives way to the login form, not the form to it',
-      /data-page='login'\][^{]*data-panel='keys'\][^{]*\{[^}]*display:\s*none/.test(bare))
+    // Board post 3712: the frame is the form's height. MAS's login page is
+    // 441px tall at the desktop frame's width and 464px at a 390px phone's
+    // (tools/probe/door-fit.mjs, which also fails when the frame's page
+    // scrolls), and the frame's 1px border takes 2px of the box.
+    const frameH = [...bare.matchAll(/--tc-door-frame-h:\s*(\d+)px/g)].map((m) => +m[1])
+    check('the frame box holds MAS\'s whole login page, desktop (441 + 2) and phone (464 + 2)',
+      frameH.length === 2 && frameH[0] >= 443 && frameH[1] >= 466, frameH)
+    check('the frame\'s box is held at that height whatever the frame is doing',
+      /\.tc-door-slot \{[^}]*flex: none;[^}]*height: var\(--tc-door-frame-h\);/.test(bare))
+    // No page yet, the login form, a failed try and the session-ended page a
+    // Log out passes through are one layout: only consent has rules of its own.
+    const pageRules = [...bare.matchAll(/data-page(?:='([a-z]+)')?\]/g)].map((m) => m[1] ?? 'none')
+    check('no layout rule keys on a page other than consent (the window\'s height alone decides)',
+      pageRules.length > 0 && pageRules.every((p) => p === 'consent'), pageRules)
+    check('the encryption box is off unless a height query has room for it whole',
+      /\.tc-door-panel\[data-panel='keys'\] \{[^}]*display: none;/.test(bare)
+        && /@media \(min-width: 761px\) and \(min-height: \d+px\), \(max-width: 760px\) and \(min-height: \d+px\) \{\s*\.tc-door-panel\[data-panel='keys'\] \{ display: block; \}/.test(bare))
+    const keysAt = bare.match(/@media \(min-width: 761px\) and \(min-height: (\d+)px\), \(max-width: 760px\) and \(min-height: (\d+)px\) \{/)
+    const besideAt = bare.match(/@media \(min-width: 761px\) and \(min-height: (\d+)px\) and \(max-height: (\d+)px\),\s*\(max-width: 760px\) and \(min-height: (\d+)px\) and \(max-height: (\d+)px\)/)
+    check('Fourier stands aside for the encryption box from the very height it appears (D-tc01)',
+      !!keysAt && !!besideAt && keysAt[1] === besideAt[1] && keysAt[2] === besideAt[3], [keysAt?.slice(1), besideAt?.slice(1)])
   }
   // Every rule that sets an animation is an opening or closing rule, or the
   // reduced-motion rule that sets none: nothing moves at idle.
@@ -253,17 +266,24 @@ console.log('== the stylesheet and the wiring')
   check('the centre leaves travel beneath the side leaves',
     /\[data-leaf='centre-left'\],\s*\.tc-door-leaf\[data-leaf='centre-right'\] \{ z-index: 1; \}/.test(css)
       && /\[data-leaf='left'\],\s*\.tc-door-leaf\[data-leaf='right'\] \{ z-index: 2;/.test(css))
-  // #2960: the sign-in takes the height the column leaves (a floor, a
-  // ceiling), set by the screen and never by MAS's page, so on a desktop the
-  // frame is tall enough that nothing scrolls inside it.
+  // Board post 3712: the sign-in panel is as tall as the form needs, never
+  // what the column has left, and the frame fills the box held for it.
   const signin = css.match(/\.tc-door-panel\[data-panel='signin'\] \{[^}]*\}/)?.[0] ?? ''
-  check('the sign-in panel is sized by the screen, whatever MAS shows',
-    /flex: 1 1 auto;/.test(signin) && /min-height: \d+px;/.test(signin) && /max-height: \d+px;/.test(signin) && !/[^-]height:/.test(signin)
+  check('the sign-in panel is as tall as its contents, not what the column leaves',
+    signin !== '' && !/flex:/.test(signin.replace(/\/\*[\s\S]*?\*\//g, '')) && !/[^-]height:/.test(signin)
     && /\.tc-door-frame \{[^}]*flex: 1 1 auto;/.test(css) && !/\.tc-door-frame \{[^}]*[^-]height:/.test(css), signin)
+  const doorTsx = read('onboarding/Door.tsx')
+  check('the frame\'s box is drawn from the first paint, before its address is known',
+    /<div className="tc-door-slot">[\s\S]*\{url && step !== 'failed' && \([\s\S]*className="tc-door-frame"[\s\S]*<\/div>\s*<\/PanelBody>/.test(doorTsx))
+  check('she says the login page\'s lines from the first paint, not an intro the page replaces',
+    /const FIRST: Speech = \{ key: 'login', lines: FOURIER_LINES\.login \}/.test(doorTsx) && /useState<Speech>\(FIRST\)/.test(doorTsx))
   const fourier = css.match(/\.tc-door-fourier \{[^}]*\}/)?.[0] ?? ''
-  check('Fourier\'s area holds one size, so the panels never move as she speaks', /height: clamp\(/.test(fourier))
-  check('Fourier\'s area never scrolls: it clips under a faded top edge, newest line at the bottom (#2960)',
-    /overflow: hidden;/.test(fourier) && !/overflow-y: auto/.test(fourier) && /justify-content: flex-end;/.test(fourier) && /mask-image: linear-gradient/.test(fourier), fourier)
+  check('Fourier\'s area is as tall as what she says, giving up whole lines to a short window',
+    /flex: 0 1 auto;/.test(fourier) && /min-height: 0;/.test(fourier), fourier)
+  check('Fourier\'s area never scrolls; the newest line sits at the bottom and a cut line is not drawn (board post 3712)',
+    /overflow: hidden;/.test(fourier) && !/overflow-y: auto/.test(fourier) && /justify-content: flex-end;/.test(fourier)
+      && /\.fc-line\[data-fc-cut\] \{ visibility: hidden; \}/.test(read('onboarding/fourierSay.css'))
+      && /setAttribute\('data-fc-cut', ''\)/.test(read('onboarding/FourierSay.tsx')), fourier)
   check('each centre leaf carries a medallion recess, off on a phone (#2960)',
     /className="tc-door-medallion"/.test(read('onboarding/Door.tsx'))
       && /\[data-leaf='centre-left'\] \.tc-door-medallion \{/.test(css) && /\[data-leaf='centre-right'\] \.tc-door-medallion \{/.test(css)

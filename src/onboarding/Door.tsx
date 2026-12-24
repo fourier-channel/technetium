@@ -32,7 +32,6 @@ import {
   type SignInStep,
 } from '../ui/door'
 import { FourierSay } from './FourierSay'
-import { FOURIER_INTRO } from './fourierIntro'
 import { FOURIER_LINES } from './fourierLines'
 import { KeysArrivalCard } from './KeysArrival'
 import { Pip2Link } from '../ui/Pip2Link'
@@ -57,6 +56,49 @@ import './door.css'
 // (ui/door.ts timings), each ended on a timer (G-tc06), the finished state at
 // once under reduced motion.
 // ---------------------------------------------------------------------------
+
+// The house face's weights the door draws in (400 text, 500 controls, 600
+// headings, 700 her monogram).
+const HOUSE_FACES = ['400', '500', '600', '700'].map((w) => `${w} 16px "IBM Plex Sans"`)
+// Past this the column is drawn in whatever face there is: a page that never
+// appears is worse than one that reflows once.
+const HOUSE_FACE_WAIT_MS = 1500
+const houseFaceLoaded = () =>
+  typeof document === 'undefined' || !document.fonts || HOUSE_FACES.every((f) => document.fonts.check(f))
+
+/**
+ * Whether the door may draw its column yet. The face is swapped in when it
+ * loads, and Firefox draws the first frame in the fallback, whose wider
+ * letters wrap her bubbles taller and change which lines fit; then the face
+ * arrives and they move (board post 3712: nothing on the door appears,
+ * vanishes or moves between first paint and settled). So the column is laid
+ * out but not drawn until the face is in, and two frames more, so that what
+ * her lines measure in the real face is what is first seen. Already loaded
+ * (any later visit, a sign-out) it is drawn at once.
+ */
+function useHouseFace(): boolean {
+  const [ready, setReady] = useState(houseFaceLoaded)
+  useEffect(() => {
+    if (ready) return
+    let done = false
+    let raf = 0
+    const show = () => {
+      if (done) return
+      done = true
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setReady(true)) })
+    }
+    const timer = window.setTimeout(() => {
+      reportIgnored('door: the house face did not load in time; drawn in the fallback', new Error(`${HOUSE_FACE_WAIT_MS} ms`))
+      show()
+    }, HOUSE_FACE_WAIT_MS)
+    Promise.all(HOUSE_FACES.map((f) => document.fonts.load(f))).then(show, (err: unknown) => {
+      reportIgnored('door: the house face failed to load; drawn in the fallback', err)
+      show()
+    })
+    return () => { done = true; window.clearTimeout(timer); cancelAnimationFrame(raf) }
+  }, [ready])
+  return ready
+}
 
 export function DoorHost() {
   const { status, client } = useClient()
@@ -144,7 +186,13 @@ const DOOR_TIMING = {
 } as CSSProperties
 
 type Speech = { key: string; lines: readonly string[] }
-const INTRO: Speech = { key: 'intro', lines: FOURIER_INTRO }
+// The frame opens on MAS's login page (or on consent, when a MAS session is
+// already there), so she says the login page's lines from the first paint
+// rather than an intro that the page's own lines replace a second later: a
+// change of what she says moved nothing, but a change of how many whole
+// bubbles fit did (board post 3712). The session-ended page a Log out passes
+// through names no lines of its own (ui/door.ts), so she keeps these.
+const FIRST: Speech = { key: 'login', lines: FOURIER_LINES.login }
 
 // The leaves as two wings: each side leaf with the centre leaf that seats
 // beneath it, so the pair opens as one.
@@ -165,7 +213,7 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
   const cryptoLoad = keysBeforeSignIn ? CRYPTO_LOAD_IDLE : live
   // Fourier speaks ONCE, here, and follows the page MAS says it is showing
   // (#2447); MAS's own bubbles stand down inside the frame.
-  const [speech, setSpeech] = useState<Speech>(INTRO)
+  const [speech, setSpeech] = useState<Speech>(FIRST)
   // The page MAS shows also shapes the column: consent asks for the room its
   // Continue needs, and the keys card, which has nothing to say until the
   // sign-in is given, stands aside for it (#3240; door.css).
@@ -175,6 +223,7 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
     const key = fourierKeyFor(page, step, FOURIER_LINES)
     if (key) setSpeech((cur) => (cur.key === key ? cur : { key, lines: FOURIER_LINES[key] }))
   }
+  const faceReady = useHouseFace()
   useEffect(() => {
     if (!preview || !onOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onOpen() }
@@ -212,7 +261,12 @@ function Door({ motion, signingIn, preview = false, keysBeforeSignIn = false, on
         <path d="M20 0 C 34 25, 34 75, 20 100 S 6 175, 20 200 S 34 275, 20 300 S 6 375, 20 400" />
         <path d="M20 0 C 28 50, 28 150, 20 200 S 12 350, 20 400" />
       </svg>
-      <main className="tc-door-panels" aria-hidden={motion !== 'closed'} data-page={masPage ?? undefined}>
+      <main
+        className="tc-door-panels"
+        aria-hidden={motion !== 'closed'}
+        data-page={masPage ?? undefined}
+        data-face={faceReady ? undefined : 'loading'}
+      >
         <div className="tc-door-fourier">
           <FourierSay key={speech.key} lines={speech.lines} />
         </div>
@@ -340,6 +394,11 @@ function SignInPanel({ signingIn, onPage }: { signingIn: boolean; onPage: (page:
         <span>{host ? <>Signing in at <strong>{host}</strong></> : 'Finding the sign-in page...'}</span>
         {step !== 'stuck' && step !== 'failed' && ownWindow}
       </div>
+      {/* The frame's box is held from the first paint (board post 3712): the
+          frame's address arrives about a second after the column is drawn,
+          and a frame mounted then grew the panel and moved everything below
+          it. A problem shows in the same box. */}
+      <div className="tc-door-slot">
       {step === 'failed' && (
         <div className="tc-door-problem" role="alert">
           <p>The sign-in page could not be reached: {problem}</p>
@@ -367,6 +426,7 @@ function SignInPanel({ signingIn, onPage }: { signingIn: boolean; onPage: (page:
           referrerPolicy="strict-origin-when-cross-origin"
         />
       )}
+      </div>
     </PanelBody>
   )
 }

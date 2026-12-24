@@ -34,6 +34,49 @@ export function FourierSay({ lines }: { lines: readonly string[] }) {
   const avRef = useRef<HTMLSpanElement>(null)
   const lastTop = useRef<number | null>(null)
   const [portraitFailed, setPortraitFailed] = useState(false)
+  const sayRef = useRef<HTMLElement>(null)
+
+  // Whole bubbles only (board post 3712): the lines sit at the bottom of the
+  // area that holds them, and a line whose top would pass above that area's
+  // top is not drawn at all rather than drawn cut. Every line is laid out from
+  // the first frame (pending ones hold their space), and a cut line keeps its
+  // space (visibility, not display), so which lines are drawn depends on the
+  // area's height and the words alone, never on how far she has got, and
+  // nothing visible moves when the set changes. Written to the DOM, not to
+  // state: it is layout, and a state change here would re-render for nothing.
+  useLayoutEffect(() => {
+    const say = sayRef.current
+    const area = say?.parentElement
+    if (!say || !area) return
+    const fit = () => {
+      // Heights, not positions: a pending line is drawn 6px low by a
+      // transform, and the set must not change as it rises into place. A
+      // rect's height is fractional and a translate leaves it alone;
+      // offsetHeight rounds, and three rounded lines summed to more than the
+      // area holding all three, so her first line went undrawn with room for it.
+      const pad = parseFloat(getComputedStyle(area).paddingTop) || 0
+      const gap = parseFloat(getComputedStyle(say).rowGap) || 0
+      const top = area.getBoundingClientRect().top + pad - 0.5
+      const lines = Array.from(say.children) as HTMLElement[]
+      let edge = say.getBoundingClientRect().bottom
+      let shown = 0
+      for (let i = lines.length - 1; i >= 0; i--) {
+        edge -= lines[i].getBoundingClientRect().height
+        const cut = edge < top
+        if (cut) lines[i].setAttribute('data-fc-cut', '')
+        else lines[i].removeAttribute('data-fc-cut')
+        if (!cut) shown += 1
+        edge -= gap
+      }
+      if (shown === 0) say.setAttribute('data-fc-empty', '')
+      else say.removeAttribute('data-fc-empty')
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(area)
+    ro.observe(say)
+    return () => ro.disconnect()
+  }, [lines])
 
   useEffect(() => {
     if (said >= lines.length) return
@@ -57,7 +100,7 @@ export function FourierSay({ lines }: { lines: readonly string[] }) {
   }, [speaker, said, still])
 
   return (
-    <aside className="fc-say" aria-label="Fourier">
+    <aside ref={sayRef} className="fc-say" aria-label="Fourier">
       {lines.map((text, i) => (
         <div
           key={i}
