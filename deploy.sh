@@ -309,6 +309,13 @@ case "${1:-}" in
     announce "$VERSION" "$(commit_of "$C")" "$(commit_of "$(remote target "$REMOTE_BASE" previous)")" ${2:+"$2"} || die "the announcement did not go out (see above)."
     ;;
   --rollback)
+    # The release rolled back to was published before the one now live, so it
+    # never received that one's lazy chunks; carry them in first, or a page
+    # opened on the live build breaks on its next lazy load after the flip.
+    back="$(remote target "$REMOTE_BASE" previous)"
+    [ "$back" != "-" ] || die "no previous release to roll back to; nothing was flipped."
+    carried="$(remote carry "$REMOTE_BASE" "$back")" || die "could not carry the live release's assets into $back, so a page already open would break; nothing was flipped. Read the line above, fix it, run ./deploy.sh --rollback again."
+    echo ">> keeping pages already open whole: $carried"
     remote rollback "$REMOTE_BASE"
     want="$(ssh "$REMOTE" cat -- "${REMOTE_BASE}/current/index.html" | asset_of)"
     served="$(curl -fsS "$PROD_URL" | asset_of || true)"
