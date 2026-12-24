@@ -1,0 +1,156 @@
+// The closed door, signed out: does the sign-in server's login form fit the
+// door's frame unscrolled, and is anything pressable under the site dock in
+// each of its corners? Board #3613.
+//
+//   PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
+//     node tools/probe/door-fit.mjs <origin with trailing slash> firefox|chromium [WxH,WxH,...]
+//
+// Default sizes: 1920x950,1440x789,1366x768,1366x650,390x844. No sign-in: a
+// fresh browser per size, the door opted in (doorMode.ts DOOR_OPT_IN_KEY) and
+// shown after an 8 s dwell, as a person arriving would see it.
+//
+// FIT: username, password and Continue each end inside the frame's visible
+// height with the frame unscrolled. Where all three cannot, the short line
+// says which do; the verdict needs all three at every size except those named
+// in DOOR_FIT_PASSWORD_ONLY (a comma list of WxH), which need the password.
+//
+// DOCK: for the dock in each of the four corners, every pressable thing on
+// the door (link, button, input, the frame itself) and the door's scrolling
+// column are measured against the dock's ground (dockBox's rule: the host
+// and its open shadow menus). Any overlap is COVERED: a thing that scrolls
+// under the dock is pressable there too, so the column's own box counts.
+//
+// Exit 0 PASS, 1 FAIL, 2 usage, 3 UNMEASURED (the form or the dock never
+// appeared: nothing is known about the fit).
+import { createRequire } from 'node:module'
+import { readFileSync, existsSync, statSync } from 'node:fs'
+import { join, extname } from 'node:path'
+
+const core = process.env.PLAYWRIGHT_CORE
+if (!core) { console.error('set PLAYWRIGHT_CORE to a playwright-core directory (see the header)'); process.exit(2) }
+const pw = createRequire(import.meta.url)(core)
+// DOOR_FIT_DIST=<dir>: answer the page's own origin from a local build
+// (npm run build's dist/) instead of the network, so a change is measured at
+// the origin the sign-in frame accepts before anything is published. Only
+// same-origin requests are answered; the sign-in frame is the real one.
+const dist = process.env.DOOR_FIT_DIST || null
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' }
+async function serveDist(ctx) {
+  const origin = new URL(process.argv[2]).origin
+  await ctx.route((u) => u.origin === origin, (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname)
+    let file = join(dist, path)
+    if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) {
+      if (extname(path)) return route.fulfill({ status: 404, body: '' })
+      file = join(dist, 'index.html')
+    }
+    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) })
+  })
+}
+const [base, engine = 'firefox', sizeArg = '1920x950,1440x789,1366x768,1366x650,390x844'] = process.argv.slice(2)
+if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine)) {
+  console.error('usage: door-fit.mjs <origin with trailing slash> firefox|chromium [WxH,...]'); process.exit(2)
+}
+const sizes = sizeArg.split(',').map((s) => { const m = /^(\d+)x(\d+)$/.exec(s.trim()); if (!m) { console.error(`bad size ${s}`); process.exit(2) } return [+m[1], +m[2]] })
+const passwordOnly = new Set((process.env.DOOR_FIT_PASSWORD_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean))
+const CORNERS = ['bottom-left', 'bottom-right', 'top-left', 'top-right']
+
+const launch = engine === 'firefox'
+  ? { headless: true, firefoxUserPrefs: { 'network.cookie.cookieBehavior': 5 } }
+  : { headless: true }
+const browser = await pw[engine].launch(launch)
+console.log(`engine: ${engine} ${browser.version()}`)
+
+/** In the page: the dock's ground and every pressable thing on the door it overlaps. */
+function dockCover() {
+  const dock = document.querySelector('fourier-dock')
+  if (!dock) return { error: 'no fourier-dock on the page' }
+  const boxes = [dock, ...(dock.shadowRoot?.querySelectorAll('.panel, .corners, .volume') ?? [])]
+    .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+  if (!boxes.length) return { error: 'the dock has no box' }
+  const d = { l: Math.min(...boxes.map((r) => r.left)), t: Math.min(...boxes.map((r) => r.top)), r: Math.max(...boxes.map((r) => r.right)), b: Math.max(...boxes.map((r) => r.bottom)) }
+  const over = (r) => r.width > 0 && r.height > 0 && r.left < d.r && r.right > d.l && r.top < d.b && r.bottom > d.t
+  const name = (el) => {
+    const cls = typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : ''
+    const t = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28)
+    return `${el.tagName.toLowerCase()}${cls}${t ? ` "${t}"` : ''}`
+  }
+  const door = document.querySelector('.tc-door')
+  if (!door) return { error: 'no door on the page' }
+  const covered = []
+  for (const el of door.querySelectorAll('a[href], button, input, select, textarea, iframe, [tabindex]:not([tabindex="-1"])')) {
+    if (el.closest('[aria-hidden="true"]')) continue
+    const r = el.getBoundingClientRect()
+    if (over(r)) covered.push(`${name(el)}@${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)}`)
+  }
+  const col = door.querySelector('.tc-door-panels')
+  if (col && over(col.getBoundingClientRect())) {
+    const r = col.getBoundingClientRect()
+    covered.push(`the scrolling column@${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)}`)
+  }
+  return { dock: `${Math.round(d.l)},${Math.round(d.t)} ${Math.round(d.r - d.l)}x${Math.round(d.b - d.t)}`, corner: dock.getAttribute('corner'), covered }
+}
+
+let fail = false
+let unmeasured = false
+for (const [w, h] of sizes) {
+  const size = `${w}x${h}`
+  const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+  if (dist) await serveDist(ctx)
+  await ctx.addInitScript(() => { try { localStorage.setItem('net.41chan.door_opt_in', '1') } catch { /* reported by the wait below */ } })
+  const page = await ctx.newPage()
+  try {
+    await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.locator('iframe.tc-door-frame').waitFor({ state: 'attached', timeout: 30000 })
+    const fh = await page.locator('iframe.tc-door-frame').elementHandle()
+    const frame = await fh.contentFrame()
+    await frame.locator('input[name="password"]').waitFor({ state: 'attached', timeout: 30000 })
+    await page.waitForTimeout(8000)
+    const fit = await frame.evaluate(() => {
+      const se = document.scrollingElement
+      const bottom = (sel) => { const el = document.querySelector(sel); return el ? Math.round(el.getBoundingClientRect().bottom) : null }
+      const cont = [...document.querySelectorAll('button[type="submit"], button')].find((b) => /continue/i.test(b.textContent ?? ''))
+      return {
+        height: innerHeight,
+        scrolled: Math.round(se?.scrollTop ?? 0),
+        username: bottom('input[name="username"]'),
+        password: bottom('input[name="password"]'),
+        continue: cont ? Math.round(cont.getBoundingClientRect().bottom) : null,
+      }
+    })
+    const page_ = await page.evaluate(() => document.querySelector('.tc-door-panels')?.getAttribute('data-page') ?? null)
+    const inSight = (v) => v !== null && v <= fit.height && fit.scrolled === 0
+    const whole = ['username', 'password', 'continue'].filter((k) => inSight(fit[k]))
+    const need = passwordOnly.has(size) ? ['password'] : ['username', 'password', 'continue']
+    const ok = need.every((k) => whole.includes(k))
+    if (!ok) fail = true
+    console.log(`${size} page=${page_} frame=${fit.height} scrolled=${fit.scrolled} username=${fit.username} password=${fit.password} continue=${fit.continue}: ${ok ? 'FITS' : 'CUT'} (in sight: ${whole.join(', ') || 'none'}${passwordOnly.has(size) ? '; password needed here' : ''})`)
+
+    // The dock is moved by its own place(), the path a person's choice takes,
+    // so the root's data-fourier-dock-corner (what the door reserves by)
+    // follows; setting the host's corner attribute alone moves the dock and
+    // leaves the root behind, which measured a reserve nobody would see.
+    for (const c of CORNERS) {
+      const root = await page.evaluate((c) => { const d = document.querySelector('fourier-dock'); if (!d || typeof d.place !== 'function') return null; d.place(c); return true }, c)
+      if (!root) { unmeasured = true; console.log(`  dock ${c}: UNMEASURED the dock has no place()`); continue }
+      await page.waitForTimeout(400)
+      const m = await page.evaluate(dockCover)
+      if (m.error) { unmeasured = true; console.log(`  dock ${c}: UNMEASURED ${m.error}`); continue }
+      const published = await page.evaluate(() => document.documentElement.getAttribute('data-fourier-dock-corner'))
+      if (published !== c) { unmeasured = true; console.log(`  dock ${c}: UNMEASURED the root says ${published}`); continue }
+      if (m.covered.length) fail = true
+      console.log(`  dock ${c} at ${m.dock}: ${m.covered.length ? 'COVERED' : 'clear'}`)
+      for (const x of m.covered) console.log(`    under it: ${x}`)
+    }
+    await page.evaluate(() => { const d = document.querySelector('fourier-dock'); if (d && typeof d.placeFromMemory === 'function') d.placeFromMemory() })
+  } catch (e) {
+    unmeasured = true
+    console.log(`${size}: UNMEASURED ${String(e?.message ?? e).split('\n')[0].replace(/https?:\/\/[^ "]+/g, '<url>')}`)
+  } finally {
+    await ctx.close()
+  }
+}
+await browser.close()
+if (dist) console.log(`served from local build ${dist}`)
+console.log(unmeasured ? 'UNMEASURED' : fail ? 'FAIL' : 'PASS')
+process.exit(unmeasured ? 3 : fail ? 1 : 0)

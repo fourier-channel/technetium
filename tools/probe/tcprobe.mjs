@@ -386,7 +386,11 @@ async function appLogOut(page) {
   await done
   // Signed out again: today's landing has a Log in button; the closed door
   // (a browser that opted in) has its sign-in panel instead.
-  await page.getByRole('button', { name: /log in/i }).or(page.locator('.tc-door')).first().waitFor({ timeout: 15000 })
+  // Named, so a failure says which step stalled (#3613 run 6 read only
+  // "locator.waitFor: Timeout 15000ms exceeded").
+  await page.getByRole('button', { name: /log in/i }).or(page.locator('.tc-door')).first()
+    .waitFor({ timeout: 15000 })
+    .catch((e) => { throw new Error(`no signed-out screen 15 s after Log out (revoke 200s seen: ${revoked} of 2): ${firstLine(e)}`) })
   return revoked
 }
 
