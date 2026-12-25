@@ -151,11 +151,36 @@ interface CachedBlob {
 
 const blobs = new Map<string, CachedBlob>()
 const inFlight = new Map<string, Promise<string>>()
+// Bumped when a session ends (resetMediaCache). A download that began under
+// the old session lands after it: its bytes go to the caller that asked, and
+// never into the cache the next account reads from.
+let epoch = 0
 
-function release(key: string): void {
-  const e = blobs.get(key)
-  if (e && e.refs > 0) e.refs -= 1
+// Identity-checked: a revoke handed out under an ended session must not count
+// down the next session's entry for the same url.
+function release(key: string, entry: CachedBlob): void {
+  if (blobs.get(key) !== entry) return
+  if (entry.refs > 0) entry.refs -= 1
   evict()
+}
+
+/**
+ * A session ended: every decoded picture it fetched is let go, and nothing it
+ * still has on the way is cached when it lands. Called by sessionCaches.ts.
+ * A picture still on screen keeps drawing until its row unmounts (the login
+ * screen replaces them all); its revoke then does nothing.
+ */
+export function resetMediaCache(): void {
+  for (const e of blobs.values()) URL.revokeObjectURL(e.url)
+  blobs.clear()
+  inFlight.clear()
+  renewal = null
+  epoch += 1
+}
+
+/** For the check: how much the cache holds. */
+export function mediaCacheSize(): { blobs: number; inFlight: number } {
+  return { blobs: blobs.size, inFlight: inFlight.size }
 }
 
 // Only entries nothing is holding are evictable; a wall of thumbnails larger
@@ -281,8 +306,9 @@ export async function fetchMediaSrc(
     cached.refs += 1
     blobs.delete(key)
     blobs.set(key, cached) // touch for LRU
-    return { src: cached.url, revoke: () => release(key) }
+    return { src: cached.url, revoke: () => release(key, cached) }
   }
+  const startedIn = epoch
 
   const token = client.getAccessToken()
   if (!token) throw new Error('no access token available for media fetch')
@@ -315,21 +341,26 @@ export async function fetchMediaSrc(
     // the "Uncaught (in promise)" a failing image produced. Neutralise the
     // derived chain ONLY: `pending` itself still rejects for whoever awaited
     // it, so the error still reaches AuthedImage's retry and report path.
-    void pending.finally(() => inFlight.delete(key)).catch(() => {})
+    const mine = pending
+    void pending.finally(() => { if (inFlight.get(key) === mine) inFlight.delete(key) }).catch(() => {})
   }
 
   const objUrl = await pending
+
+  // The session that asked has ended: hand the picture to this caller alone.
+  if (epoch !== startedIn) return { src: objUrl, revoke: () => URL.revokeObjectURL(objUrl) }
 
   const existing = blobs.get(key)
   if (existing) {
     // Another caller won the race and cached it; drop ours rather than leak.
     if (existing.url !== objUrl) URL.revokeObjectURL(objUrl)
     existing.refs += 1
-    return { src: existing.url, revoke: () => release(key) }
+    return { src: existing.url, revoke: () => release(key, existing) }
   }
-  blobs.set(key, { url: objUrl, refs: 1 })
+  const entry: CachedBlob = { url: objUrl, refs: 1 }
+  blobs.set(key, entry)
   evict()
-  return { src: objUrl, revoke: () => release(key) }
+  return { src: objUrl, revoke: () => release(key, entry) }
 }
 
 // ---------------------------------------------------------------------------

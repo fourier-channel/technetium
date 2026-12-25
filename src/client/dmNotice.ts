@@ -54,6 +54,14 @@ export function subscribeDmNotice(fn: () => void): () => void {
   return () => { listeners.delete(fn) }
 }
 
+// A session ended: these are that account's decisions about its own DMs.
+// Called by sessionCaches.ts. Listeners stay; they belong to mounted rows.
+export function resetDmNotices(): void {
+  if (notices.size === 0) return
+  notices.clear()
+  announce()
+}
+
 // The harness needs to start from empty; nothing in the app calls this.
 export function resetDmNoticesForTest(): void {
   notices.clear()

@@ -230,6 +230,23 @@ export function goneMedia(): ReadonlySet<string> {
   return gone
 }
 
+/**
+ * A session ended: what the booru withheld from that reader says nothing about
+ * the next one. Pending pop timers find no phase and do nothing; the ticker
+ * stops on an empty schedule. Called by sessionCaches.ts.
+ */
+export function resetWithheld(): void {
+  phases.clear()
+  rechecks.clear()
+  gone = new Set()
+  changed()
+}
+
+/** For the check: how much is held. */
+export function withheldSize(): { phases: number; gone: number; rechecks: number } {
+  return { phases: phases.size, gone: gone.size, rechecks: rechecks.size }
+}
+
 export function onWithheld(cb: () => void): () => void {
   listeners.add(cb)
   return () => {

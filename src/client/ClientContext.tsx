@@ -22,6 +22,7 @@ import { clientTokenSource } from './masSessions'
 import { booruCsrfToken, resetBooruCsrf } from './booruCsrf'
 import { resetViewerBooruLevel } from './booruBur'
 import { renewOnReturn, resetBooruRecovery, resetBooruSession } from './booruSession'
+import { resetSessionCaches } from './sessionCaches'
 import { BOORU_ORIGIN } from './booruUrl'
 import { DEVICE_LOCK_CHANNEL, acquireDeviceLock, deviceLockName, type LockManagerLike } from './deviceLock'
 import { compareDevice, ForeignTokensError } from './sessionIdentity'
@@ -497,6 +498,14 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     clientRef.current = null
     setClient(null)
     setUserId(null)
+    // Every module-level cache of the account's view (pictures, tags, what the
+    // booru withheld), for every reason: the page is not reloaded, and the
+    // next account signed in to this document must start from empty.
+    try {
+      resetSessionCaches()
+    } catch (err) {
+      reportIgnored('sign-out: module caches', err)
+    }
     setStatus('awaiting_login')
     if (!plan.signOutServerSide) return Promise.resolve([])
     setSignOut({ phase: 'running' })

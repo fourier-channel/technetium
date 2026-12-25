@@ -25,6 +25,20 @@ export interface UrlPreview {
 
 const previewSupported = new WeakMap<MatrixClient, boolean>()
 const cache = new Map<string, UrlPreview | null>()
+// Bumped by resetPreviews: an answer asked for under an ended session is
+// returned to its caller and not cached for the next account.
+let epoch = 0
+
+/** A session ended: forget the previews it was answered. Called by sessionCaches.ts. */
+export function resetPreviews(): void {
+  cache.clear()
+  epoch += 1
+}
+
+/** For the check: how many previews are held. */
+export function previewCacheSize(): number {
+  return cache.size
+}
 
 // Only http(s). A preview request for anything else is either pointless or an
 // invitation for the server to fetch something it should not.
@@ -51,6 +65,8 @@ export async function fetchPreview(
   if (!isPreviewable(url)) return null
   if (previewSupported.get(client) === false) return null
   if (cache.has(url)) return cache.get(url) ?? null
+  const startedIn = epoch
+  const remember = (r: UrlPreview | null) => { if (epoch === startedIn) cache.set(url, r) }
 
   try {
     const raw = (await client.getUrlPreview(url, ts)) as Record<string, unknown>
@@ -63,7 +79,7 @@ export async function fetchPreview(
     // A preview with nothing in it is not a preview.
     const useful = !!(preview.title || preview.description || preview.imageMxc)
     const result = useful ? preview : null
-    cache.set(url, result)
+    remember(result)
     return result
   } catch (err) {
     const e = err as { httpStatus?: number; errcode?: string }
@@ -76,7 +92,7 @@ export async function fetchPreview(
       // The server has previews off, or refuses this URL. Stop asking.
       previewSupported.set(client, false)
     }
-    cache.set(url, null)
+    remember(null)
     return null
   }
 }

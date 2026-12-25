@@ -325,6 +325,19 @@ export function onBlocklistChanged(cb: () => void): () => void {
   return () => ruleListeners.delete(cb)
 }
 
+/**
+ * A session ended: the pictures that account's list hid are not the next
+ * account's to hide. The list itself is cleared by useMediaTagSync when its
+ * client goes (clearBlocklist), which also drops a read still on its way.
+ * Called by sessionCaches.ts; listeners stay.
+ */
+export function resetBlocked(): void {
+  clearBlocklist()
+  if (blocked.size === 0) return
+  blocked = new Set()
+  emit()
+}
+
 /** Test seam. */
 export function resetBlocklistForTest(): void {
   rules = []

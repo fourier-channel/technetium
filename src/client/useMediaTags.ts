@@ -296,6 +296,9 @@ function scanAll(client: MatrixClient): void {
 const asks = newTagAsks()
 
 let fetchClient: MatrixClient | null = null
+// Bumped by resetMediaTags. An answer to a question asked under an ended
+// session is dropped when it lands, not filed for the next account.
+let epoch = 0
 
 export function fetchTags(roomId: string, mxc: string): void {
   const mediaId = parseMxc(mxc)?.mediaId
@@ -308,6 +311,7 @@ export function fetchTags(roomId: string, mxc: string): void {
   const go = beginAsk(asks, roomId, mxc, mediaId, { haveClient: !!fetchClient, haveSet: sets.has(mediaId) })
   if (go !== 'go' || !fetchClient) return
   const key = askKey(roomId, mediaId)
+  const startedIn = epoch
 
   // The bridge keys state by the FULL mxc uri, so ask for it that way. Asked
   // as the whole event (format=event), not its content alone: who sent it
@@ -319,6 +323,7 @@ export function fetchTags(roomId: string, mxc: string): void {
   fetchClient.http
     .authedRequest<unknown>(Method.Get, path, { format: 'event' })
     .then((raw) => {
+      if (epoch !== startedIn) return
       // Somebody else's event under this key is no tag set: absent, as if
       // nothing were there, never an error a retry could change.
       const ev = trustedTagJson(raw)
@@ -329,6 +334,7 @@ export function fetchTags(roomId: string, mxc: string): void {
       else changedLine(mediaId)
     })
     .catch((err: unknown) => {
+      if (epoch !== startedIn) return
       if (isAbsent(err)) {
         settle(asks, key, 'absent')
       } else {
@@ -390,6 +396,42 @@ const BOORU_MAX_INFLIGHT = 4
 
 const booruLimiter = createLimiter(BOORU_MAX_INFLIGHT)
 const booruReads = newBooruReadState()
+
+/**
+ * A session ended: the tags it read, what it asked and how each answer went,
+ * and the posts it pointed at are that account's view of the booru (the tag
+ * sidecar answers with the buckets the VIEWER may see). The next account
+ * starts empty and asks again. Called by sessionCaches.ts; the per-image
+ * listeners stay, and every image that had a set is told it has none now.
+ */
+export function resetMediaTags(): void {
+  for (const mediaId of sets.keys()) dirty.add(mediaId)
+  sets.clear()
+  reportedUnseen.clear()
+  mxcOf.clear()
+  asks.status.clear()
+  asks.reason.clear()
+  asks.deferred.clear()
+  booruReads.inFlight.clear()
+  booruReads.askedAt.clear()
+  epoch += 1
+  if (flushTimer !== undefined) {
+    clearTimeout(flushTimer)
+    flushTimer = undefined
+  }
+  notify()
+}
+
+/** For the check: how much the store holds. */
+export function mediaTagCacheSizes(): Record<string, number> {
+  return {
+    sets: sets.size,
+    reportedUnseen: reportedUnseen.size,
+    mxcOf: mxcOf.size,
+    asks: asks.status.size + asks.reason.size + asks.deferred.size,
+    booruReads: booruReads.inFlight.size + booruReads.askedAt.size,
+  }
+}
 
 /**
  * Pull this image's CURRENT tags from the booru and let them win.
@@ -465,6 +507,7 @@ export function refreshBooruTags(mediaId: string, force = false): void {
   // the failure clears it, and then the whole TTL would restart from a request
   // that never landed.
   booruReads.askedAt.set(postId, Date.now())
+  const startedIn = epoch
 
   void booruLimiter
     .run(() =>
@@ -481,7 +524,7 @@ export function refreshBooruTags(mediaId: string, force = false): void {
       readBooruPool(postId),
     )
     .then((live) => {
-      if (!live) return
+      if (!live || epoch !== startedIn) return
       // The post is hidden from this reader, and so is its image from now on:
       // the message pops out of the room (withheldMedia.ts).
       if (live === WITHHELD) {
@@ -519,7 +562,7 @@ export function refreshBooruTags(mediaId: string, force = false): void {
       reportIgnored('media tags: live read for booru post ' + postId, err)
     })
     .finally(() => {
-      booruReads.inFlight.delete(postId)
+      if (epoch === startedIn) booruReads.inFlight.delete(postId)
     })
 }
 
@@ -603,8 +646,14 @@ export async function editBooruTags(mediaId: string, edit: TagEdit): Promise<voi
   // a delta instead of an overwrite. A set assembled from Matrix alone has
   // never seen the server, so read once -- and only in that case.
   let seen = before.tagString
+  const startedIn = epoch
+  const ended = () => new Error(
+    'the session that made this edit has ended, so its answer is not filed. ' +
+      'Fix: sign in and make the edit again.',
+  )
   if (seen === undefined) {
     const live = await booruLimiter.run(() => readBooruPool(postId))
+    if (epoch !== startedIn) throw ended()
     if (live === WITHHELD || live === JAILED) {
       if (live === JAILED) jail(mediaId)
       else withhold(mediaId)
@@ -632,6 +681,7 @@ export async function editBooruTags(mediaId: string, edit: TagEdit): Promise<voi
 
   try {
     await booruLimiter.run(() => withBooruSession(() => writeBooruTags(postId, seen, edit)))
+    if (epoch !== startedIn) return
     // RE-READ RATHER THAN TRUST THE WRITE'S OWN ANSWER. The write replies with
     // Danbooru's post JSON, which knows nothing about buckets or lamps and
     // carries the denormalised tag_string. Ingesting it stripped every lamp
@@ -640,6 +690,7 @@ export async function editBooruTags(mediaId: string, edit: TagEdit): Promise<voi
     // just bought. One forced read costs a request and answers all three.
     refreshBooruTags(mediaId, true)
   } catch (err) {
+    if (epoch !== startedIn) throw ended()
     ingestSet({ ...base, ts: Date.now() }, mediaId)
     refreshBooruTags(mediaId, true)
     throw err
