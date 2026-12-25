@@ -103,9 +103,10 @@ export function encryptedNote(count: number, scope: SearchScope): string | undef
   if (scope === 'room') {
     return 'This conversation is encrypted, so the server cannot search it. Showing matches from messages loaded here only -- not a complete search.'
   }
+  const readable = ' The search words were sent to the server for the readable rooms.'
   return count === 1
-    ? '1 encrypted conversation cannot be searched on the server; its matches come from messages loaded here only.'
-    : `${count} encrypted conversations cannot be searched on the server; their matches come from messages loaded here only.`
+    ? '1 encrypted conversation cannot be searched on the server; its matches come from messages loaded here only.' + readable
+    : `${count} encrypted conversations cannot be searched on the server; their matches come from messages loaded here only.` + readable
 }
 
 export async function search(
@@ -116,6 +117,22 @@ export async function search(
 ): Promise<SearchOutcome> {
   const query = term.trim()
   if (!query) return { hits: [], source: 'local' }
+
+  // A search inside one conversation never sends its words to the server
+  // unless that conversation is known here and readable by the server. An
+  // encrypted DM is searched in the messages loaded here, and so is a room
+  // whose state has not loaded: the words a person types into an encrypted
+  // conversation's search box stay on this device.
+  if (scope === 'room') {
+    const room = roomId ? client.getRoom(roomId) : null
+    if (!room || room.hasEncryptionStateEvent()) {
+      return {
+        hits: room ? searchLoaded(client, query, scope, roomId) : [],
+        source: 'local',
+        encryptedNote: room ? encryptedNote(1, scope) : undefined,
+      }
+    }
+  }
 
   // Probed once per client: asking on every keystroke would turn a server that
   // does not support search into a stream of failing requests.
