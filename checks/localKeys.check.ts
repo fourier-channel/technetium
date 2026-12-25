@@ -27,7 +27,7 @@ function check(name: string, cond: boolean, extra?: unknown) {
 const root = new URL('..', import.meta.url).pathname
 const srcDir = join(root, 'src')
 
-type Decl = { key: string; prefix?: boolean; fate: 'account' | 'device' }
+type Decl = { key: string; prefix?: boolean; fate: 'account' | 'settings' | 'device' }
 let declarationFor: ((k: string) => Decl | null) | undefined
 let clearAccountKeys:
   | ((s: { length: number; key(i: number): string | null; removeItem(k: string): void }) => { removed: string[]; failed: string[] })
@@ -86,6 +86,10 @@ function resolve(file: string, ident: string): string[] | null {
 const VARIABLE_KEYS: Record<string, { vars: string[]; consts: string[] }> = {
   'src/client/localKeys.ts': { vars: ['k'], consts: [] },
   'src/client/browserPurge.ts': { vars: ['k'], consts: [] },
+  'src/client/accountSettings.ts': {
+    vars: ['scoped', 'base'],
+    consts: ['ROOM_LIST_SETTINGS_KEY', 'CHAT_BACKGROUND_KEY'],
+  },
   'src/ui/provenancePref.ts': {
     vars: ['key'],
     consts: ['PROVENANCE_ON_KEY', 'PROVENANCE_DWELL_KEY', 'PROVENANCE_SHEEN_PREVIEW_KEY'],
@@ -128,7 +132,7 @@ console.log('\n-- every key the code uses is declared --')
 check('every storage key resolves to a string', unresolved.length === 0, unresolved)
 // The scan must have seen the keys it is meant to see, or a broken pattern
 // would pass by finding nothing.
-for (const known of ['matrix-client:session', 'net.41chan.server_shape', 'net.41chan.provenance_mode', 'fourier-dock-corner', 'fourier-dock-animations']) {
+for (const known of ['matrix-client:session', 'net.41chan.server_shape', 'net.41chan.provenance_mode', 'fourier-dock-corner', 'fourier-dock-animations', 'net.41chan.room_list_device', 'net.41chan.chat_background']) {
   check(`scan finds ${known}`, keys.has(known))
 }
 check('scan finds at least 30 keys', keys.size >= 30, keys.size)
@@ -163,7 +167,10 @@ if (clearAccountKeys) {
     ['mxjssdk_memory_filter_FILTER_SYNC_@u:example.test', 'f1'],
     ['net.41chan.server_shape', '{}'],
     ['net.41chan.chat_background', '{}'],
+    ['net.41chan.chat_background:@u:example.test', '{}'],
     ['net.41chan.room_list_settings', '{}'],
+    ['net.41chan.room_list_settings:@u:example.test', '{}'],
+    ['net.41chan.room_list_device', '{}'],
     ['net.41chan.spatial_local', '{}'],
     ['net.41chan.link_previews', 'on'],
     ['net.41chan.qq_opt_in', '1'],
@@ -176,9 +183,13 @@ if (clearAccountKeys) {
     removeItem(k: string) { m.delete(k) },
   }
   const { removed, failed } = clearAccountKeys(store)
-  check('six account entries removed', removed.length === 6, removed)
+  check('four account entries removed', removed.length === 4, removed)
   check('nothing failed', failed.length === 0, failed)
-  check('device keys and unknown keys kept', [...m.keys()].sort().join() === ['fourier-dock-corner', 'net.41chan.link_previews', 'net.41chan.qq_opt_in', 'someone-else'].sort().join(), [...m.keys()])
+  check('settings, device and unknown keys kept', [...m.keys()].sort().join() === [
+    'fourier-dock-corner', 'net.41chan.link_previews', 'net.41chan.qq_opt_in', 'someone-else',
+    'net.41chan.chat_background', 'net.41chan.chat_background:@u:example.test',
+    'net.41chan.room_list_settings', 'net.41chan.room_list_settings:@u:example.test', 'net.41chan.room_list_device',
+  ].sort().join(), [...m.keys()])
 
   const stuck = new Map<string, string>([['net.41chan.server_shape', '{}'], ['net.41chan.spatial_local', '{}']])
   const failing = {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { reportIgnored } from '../client/report'
 import type { EncryptedFileInfo } from '../client/encryptedFile'
+import { readAccountSetting, writeAccountSetting } from '../client/accountSettings'
 // ---------------------------------------------------------------------------
 // Per-room chat-window background (local, per-user; v1 localStorage). Each user
 // can give a room's chat log a wallpaper -- an uploaded image (mxc, robust via
@@ -11,9 +12,13 @@ import type { EncryptedFileInfo } from '../client/encryptedFile'
 // A portable / shared variant (room account data, or shared room state like the
 // domain background) is a deliberate v2; the localStorage key is namespaced to
 // make that a move, not a rename.
+//
+// Held per account (accountSettings.ts): a sign-out keeps them for the same
+// account's next sign-in, another account in this browser never reads them,
+// and Purge removes them. With no account there is nothing to read or write.
 // ---------------------------------------------------------------------------
 
-const KEY = 'net.41chan.chat_background'
+export const CHAT_BACKGROUND_KEY = 'net.41chan.chat_background'
 
 export interface ChatBg {
   // Exactly one of mxc / url is set. mxc is preferred (auto-refresh + auth path).
@@ -31,9 +36,10 @@ export interface ChatBg {
 
 type Store = Record<string, ChatBg>
 
-function load(): Store {
+function load(userId: string | null): Store {
+  if (userId === null) return {}
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = readAccountSetting(localStorage, CHAT_BACKGROUND_KEY, userId)
     if (!raw) return {}
     const p: unknown = JSON.parse(raw)
     return p && typeof p === 'object' ? (p as Store) : {}
@@ -43,9 +49,10 @@ function load(): Store {
   }
 }
 
-function persist(s: Store): void {
+function persist(userId: string | null, s: Store): void {
+  if (userId === null) return
   try {
-    localStorage.setItem(KEY, JSON.stringify(s))
+    writeAccountSetting(localStorage, CHAT_BACKGROUND_KEY, userId, JSON.stringify(s))
   } catch (err) {
     reportIgnored('chat background: save', err)
   }
@@ -57,9 +64,12 @@ export interface ChatBackgroundApi {
   clear: (roomId: string) => void
 }
 
-export function useChatBackground(): ChatBackgroundApi {
-  const [store, setStore] = useState<Store>(load)
-  useEffect(() => persist(store), [store])
+export function useChatBackground(userId: string | null): ChatBackgroundApi {
+  // The account is fixed for this mount: the timeline lives inside the signed-in
+  // shell, which unmounts on sign-out.
+  const [owner] = useState(userId)
+  const [store, setStore] = useState<Store>(() => load(owner))
+  useEffect(() => persist(owner, store), [owner, store])
 
   const set = useCallback(
     (roomId: string, bg: ChatBg) => setStore((s) => ({ ...s, [roomId]: bg })),

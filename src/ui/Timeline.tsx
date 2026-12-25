@@ -183,7 +183,7 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
       look: (userId, x, y) => setProfile({ userId, x, y }),
     })
   }, [personRouter, room.roomId])
-  const chatBg = useChatBackground()
+  const chatBg = useChatBackground(client?.getUserId() ?? null)
   const [bgMenuOpen, setBgMenuOpen] = useState(false)
   const bg = chatBg.get(room.roomId)
   useEffect(() => {

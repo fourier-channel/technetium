@@ -17,7 +17,8 @@ import { createContext, useContext } from 'react'
 // integration are deferred lifts, same local->portable path as thread order).
 // ---------------------------------------------------------------------------
 
-export const ROOM_LIST_SETTINGS_KEY = 'net.41chan.room_list_settings'
+// Where they are kept, and which are the account's and which the device's:
+// roomListStore.ts.
 
 export interface RoomListSettings {
   animationsEnabled: boolean
@@ -45,22 +46,6 @@ export type DmFilter = 'recent' | 'favorites' | 'all'
 // The cycle order the header pill walks: Recent -> Favorites Only -> All.
 export function nextDmFilter(f: DmFilter): DmFilter {
   return f === 'recent' ? 'favorites' : f === 'favorites' ? 'all' : 'recent'
-}
-
-export function defaultRoomListSettings(): RoomListSettings {
-  return {
-    animationsEnabled: true,
-    favorites: [],
-    icons: {},
-    renames: {},
-    roomOrder: {},
-    mutes: {},
-    soundEnabled: false,
-    soundVolume: 5,
-    panelWidth: null,
-    panelLocked: false,
-    dmFilter: 'recent',
-  }
 }
 
 export interface RoomListSettingsApi {

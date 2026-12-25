@@ -3,22 +3,28 @@
 // browser after I sign out?" is read here instead of reconstructed from
 // twenty modules.
 //
-// Two fates:
-//   'account' -- derived from the signed-in account: room ids, room names,
-//     the shape of the server as this person sees it, positions they hold.
-//     Removed when the session ENDS (logout, revoke, purge), because the next
-//     person at this browser is not entitled to it. Not removed on a failed
-//     resume or on foreign tokens (sessionEnd.ts): the same person is coming
-//     straight back, or another tab is still signed in as them.
+// Three fates:
+//   'account' -- derived from the signed-in account and handed to whoever
+//     uses this browser next unless removed: the stored session, sync filter
+//     ids, the shape of the server as this person sees it. Removed when the
+//     session ENDS (logout, revoke, purge). Not removed on a failed resume or
+//     on foreign tokens (sessionEnd.ts): the same person is coming straight
+//     back, or another tab is still signed in as them.
+//   'settings' -- choices the person made for their own account (favourites,
+//     icons, mutes, wallpapers) that the server cannot give back. Kept on
+//     logout and revoke, so signing back in as the same account restores
+//     them; held under a key carrying the user id (accountSettings.ts), so the
+//     next account in this browser never reads them. Purge removes them.
 //   'device' -- a preference about this browser (an opt-in, a panel height, a
-//     toggle) that carries nothing about the account. Kept, as the device's
-//     settings survive a sign-out on any client. Purge removes these too.
+//     sound volume) that carries nothing about the account. Kept, as the
+//     device's settings survive a sign-out on any client. Purge removes these
+//     too.
 //
 // checks/localKeys.check.ts scans src for every key the code hands to
 // localStorage and fails on one that is not declared here, so a new key cannot
 // arrive without someone deciding its fate.
 
-export type LocalKeyFate = 'account' | 'device'
+export type LocalKeyFate = 'account' | 'settings' | 'device'
 
 export interface LocalKeyDecl {
   // The exact key, or with `prefix` every key that starts with it.
@@ -34,10 +40,16 @@ export const LOCAL_KEYS: readonly LocalKeyDecl[] = [
   { key: 'matrix-client:session', fate: 'account', what: 'session.ts: the stored session and its tokens (also cleared by clearSession)' },
   { key: 'mxjssdk_memory_filter_', prefix: true, fate: 'account', what: 'matrix-js-sdk store handed localStorage by buildClient.ts: sync filter ids, keyed by user id' },
   { key: 'net.41chan.server_shape', fate: 'account', what: 'serverShape.ts: room ids, names, membership and nesting, painted stale at boot' },
-  { key: 'net.41chan.chat_background', fate: 'account', what: 'chatBackground.ts: per-room wallpapers, keyed by room id' },
-  { key: 'net.41chan.room_list_settings', fate: 'account', what: 'roomListSettings.ts: favourite, icon and mute per room id' },
+  // Positions are also room events the server sends back on the next sign-in;
+  // the local copy only seeds the first paint, so nothing is lost by removing it.
   { key: 'net.41chan.spatial_local', fate: 'account', what: 'useDomainPositions.ts: the user\'s own position per domain room' },
+  // --- settings (one key per account: <base>:<user id>) ---
+  { key: 'net.41chan.chat_background:', prefix: true, fate: 'settings', what: 'chatBackground.ts: per-room wallpapers, keyed by room id' },
+  { key: 'net.41chan.chat_background', fate: 'settings', what: 'chatBackground.ts: the unscoped copy from before, carried over once to the account signed in' },
+  { key: 'net.41chan.room_list_settings:', prefix: true, fate: 'settings', what: 'roomListStore.ts: favourite, icon, rename, order and mute per room id' },
+  { key: 'net.41chan.room_list_settings', fate: 'settings', what: 'roomListStore.ts: the unscoped copy from before, carried over once to the account signed in' },
   // --- device ---
+  { key: 'net.41chan.room_list_device', fate: 'device', what: 'roomListStore.ts: room-list animations, sound and volume, panel width and lock, DM filter' },
   { key: 'net.41chan.zero_opt_in', fate: 'device', what: 'zeroOptIn.ts' },
   { key: 'net.41chan.door_opt_in', fate: 'device', what: 'doorMode.ts' },
   { key: 'net.41chan.signed_devices_opt_in', fate: 'device', what: 'signedDevices.ts' },

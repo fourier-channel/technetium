@@ -5,48 +5,19 @@ import { serverMutedRooms, setRoomMutedOnServer } from '../client/pushRules'
 import { reportIgnored } from '../client/report'
 import { useInterfacePrefs } from '../client/interfaceStore'
 import {
-  ROOM_LIST_SETTINGS_KEY,
   RoomListSettingsContext,
-  defaultRoomListSettings,
   type RoomListSettings,
   type RoomListSettingsApi,
 } from './roomListSettings'
-
-function loadSettings(): RoomListSettings {
-  try {
-    const raw = localStorage.getItem(ROOM_LIST_SETTINGS_KEY)
-    if (!raw) return defaultRoomListSettings()
-    const p = JSON.parse(raw) as Partial<RoomListSettings>
-    return {
-      animationsEnabled: typeof p.animationsEnabled === 'boolean' ? p.animationsEnabled : true,
-      favorites: Array.isArray(p.favorites) ? p.favorites.filter((x) => typeof x === 'string') : [],
-      icons: p.icons && typeof p.icons === 'object' ? p.icons : {},
-      renames: p.renames && typeof p.renames === 'object' ? p.renames : {},
-      roomOrder: p.roomOrder && typeof p.roomOrder === 'object' ? p.roomOrder : {},
-      mutes: p.mutes && typeof p.mutes === 'object' ? p.mutes : {},
-      soundEnabled: p.soundEnabled === true,
-      soundVolume: typeof p.soundVolume === 'number' ? Math.max(0, Math.min(100, p.soundVolume)) : 5,
-      panelWidth: typeof p.panelWidth === 'number' ? p.panelWidth : null,
-      panelLocked: p.panelLocked === true,
-      dmFilter: p.dmFilter === 'favorites' || p.dmFilter === 'all' ? p.dmFilter : 'recent',
-    }
-  } catch (err) {
-    reportIgnored('room list settings: read', err)
-    return defaultRoomListSettings()
-  }
-}
-
-function saveSettings(s: RoomListSettings): void {
-  try {
-    localStorage.setItem(ROOM_LIST_SETTINGS_KEY, JSON.stringify(s))
-  } catch (err) {
-    reportIgnored('room list settings: save', err)
-  }
-}
+import { loadRoomListSettings, saveRoomListSettings } from './roomListStore'
 
 export function RoomListSettingsProvider({ children }: { children: ReactNode }) {
   const { client } = useClient()
-  const [settings, setSettings] = useState<RoomListSettings>(loadSettings)
+  // The account the settings are read for and written to, fixed for this
+  // mount: the shell mounts only once a client exists and unmounts on sign-out,
+  // so a different account is always a fresh mount.
+  const [owner] = useState(() => client?.getUserId() ?? null)
+  const [settings, setSettings] = useState<RoomListSettings>(() => loadRoomListSettings(localStorage, owner, reportIgnored))
   // W3.5 -- rooms muted by a SERVER push rule. The source of truth for
   // permanent mutes; the local `mutes` map survives only as a read-fallback
   // for rooms muted before push rules were wired up (O-tp2).
@@ -68,7 +39,7 @@ export function RoomListSettingsProvider({ children }: { children: ReactNode }) 
     }
   }, [client])
   // Persist on change (external-system sync -- not a setState-in-effect).
-  useEffect(() => saveSettings(settings), [settings])
+  useEffect(() => saveRoomListSettings(localStorage, owner, settings, reportIgnored), [owner, settings])
 
   // Animations and sound are the dock's (formant dock.js, board #1647) and
   // follow the account: Interface Options account data once the person has
