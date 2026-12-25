@@ -31,8 +31,18 @@ try {
 console.log('\n-- the policy --')
 if (mod) {
   const { framePolicy, frameOrigins, DEFAULT_BOORU_URL, DEFAULT_AUTH_ORIGIN } = mod
-  check('default policy names the booru and the sign-in origin only',
-    framePolicy({}) === 'frame-src https://booru.41chan.net https://auth.41chan.net', framePolicy({}))
+  check("default policy names this page, the booru and the sign-in origin only",
+    framePolicy({}) === "frame-src 'self' https://booru.41chan.net https://auth.41chan.net", framePolicy({}))
+  // The Door's frame comes back to the redirect address on this page's own
+  // origin and posts the code from there; callbackFrom accepts it only from
+  // that origin. Without 'self' the browser refuses the return and the framed
+  // sign-in waits forever (seen on a preview, 2026-12-25).
+  const ctx = readFileSync(join(ROOT, 'src/client/ClientContext.tsx'), 'utf8')
+  const fsi = readFileSync(join(ROOT, 'src/client/framedSignIn.ts'), 'utf8')
+  check('the sign-in return lands on this page\'s own origin',
+    /const REDIRECT_URI = window\.location\.origin \+ '\/'/.test(ctx) && /if \(ev\.origin !== ownOrigin\) return null/.test(fsi))
+  check("so the policy lets a frame show this page's own origin",
+    framePolicy({}).split(' ').includes("'self'"), framePolicy({}))
   check('defaults are the production hosts',
     DEFAULT_BOORU_URL === 'https://booru.41chan.net/' && DEFAULT_AUTH_ORIGIN === 'https://auth.41chan.net')
   check('an empty env value falls back to the default',
@@ -45,7 +55,7 @@ if (mod) {
   check('a local dev host over http is allowed',
     frameOrigins({ VITE_BOORU_URL: 'http://localhost:3000/' })[0] === 'http://localhost:3000')
   check('the policy is one directive and never a wildcard',
-    !/[*;]|'self'|data:|blob:|https:(?!\/\/)/.test(framePolicy({})))
+    !/[*;]|'unsafe|data:|blob:|https:(?!\/\/)/.test(framePolicy({})))
   const refuses = (env: Record<string, string>, varName: string) => {
     try { framePolicy(env); return false } catch (err) {
       const m = (err as Error).message
@@ -67,7 +77,7 @@ try {
   const tags = t.handler(readFileSync(join(ROOT, 'index.html'), 'utf8'), {}) as { tag: string; attrs: Record<string, string>; injectTo: string }[]
   const meta = Array.isArray(tags) ? tags.find((x) => x.tag === 'meta' && x.attrs['http-equiv'] === 'Content-Security-Policy') : undefined
   check('the plugin writes a CSP meta tag carrying the policy',
-    !!meta && meta.attrs.content === 'frame-src https://booru.41chan.net https://auth.41chan.net', tags)
+    !!meta && meta.attrs.content === "frame-src 'self' https://booru.41chan.net https://auth.41chan.net", tags)
   check('the tag goes first in the head, before anything can frame', meta?.injectTo === 'head-prepend' && t.order === 'pre')
   const factory = cfg.default as unknown as (e: { mode: string; command: string }) => { plugins: unknown[] }
   const built = typeof factory === 'function' ? factory({ mode: 'production', command: 'build' }) : (factory as { plugins: unknown[] })

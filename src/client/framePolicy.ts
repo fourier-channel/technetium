@@ -1,12 +1,17 @@
 // What this page may draw inside a frame.
 //
 // Technetium frames exactly two things: the booru (BooruFrame) and the
-// sign-in page (the Door). Anything else that ends up in one of those frames
+// sign-in page (the Door). The Door's frame ends on this page's OWN origin:
+// the sign-in server sends it back to the redirect address (origin + '/'),
+// and that page hands the code to its parent by postMessage, which the Door
+// accepts only from its own origin (framedSignIn.ts callbackFrom). So the
+// policy carries 'self' as well, or the browser refuses the return and the
+// framed sign-in never finishes. Anything else that ends up in one of those frames
 // -- a link on a booru page that navigates the frame in place, a redirect --
 // is a page someone else chose, drawn inside this client's chrome with no
 // address bar. The browser refuses it if the page says so up front, so the
-// build writes a Content-Security-Policy meta tag carrying frame-src with the
-// two origins and nothing else (vite.config.ts, tc-frame-policy).
+// build writes a Content-Security-Policy meta tag carrying frame-src with
+// 'self' and the two origins and nothing else (vite.config.ts, tc-frame-policy).
 //
 // Read at BUILD time, from the same env vars the frames use, so a deployment
 // that repoints the booru or the sign-in host repoints the policy with it.
@@ -42,7 +47,8 @@ export function frameOrigins(env: FrameEnv): string[] {
   return booru === auth ? [booru] : [booru, auth]
 }
 
-/** The policy text for the page's Content-Security-Policy meta tag. */
+/** The policy text for the page's Content-Security-Policy meta tag. 'self'
+ *  is the Door's return to the redirect address on this origin. */
 export function framePolicy(env: FrameEnv): string {
-  return `frame-src ${frameOrigins(env).join(' ')}`
+  return `frame-src 'self' ${frameOrigins(env).join(' ')}`
 }
