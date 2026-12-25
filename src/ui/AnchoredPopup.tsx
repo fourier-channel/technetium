@@ -48,6 +48,7 @@ export function AnchoredPopup({
   takeFocus = true,
   onPointerEnter,
   onPointerLeave,
+  hold = false,
 }: {
   anchorRef: RefObject<HTMLElement | null>
   onClose: () => void
@@ -64,9 +65,19 @@ export function AnchoredPopup({
    *  unfurls over its control) and so must count as still being hovered. */
   onPointerEnter?: PointerEventHandler<HTMLDivElement>
   onPointerLeave?: PointerEventHandler<HTMLDivElement>
+  /** PLACED ONCE, AT ITS FIRST SIZE (board post 3708). For a popup whose
+   *  contents change while it is open -- the tag panel, when the booru's
+   *  answer lands -- and must not grow, slide up to fit, or follow its
+   *  control sideways as they do. The size measured at the first placement is
+   *  frozen and `data-held` is set, so the contents lay themselves out inside
+   *  it (the tag panel scrolls its tag area). It moves only when its control
+   *  moves up or down (the timeline scrolled), the window is resized (it is
+   *  measured afresh), or the dock moves. Read once, at mount. */
+  hold?: boolean
 }) {
   const popRef = useRef<HTMLDivElement>(null)
   const focusing = useRef(takeFocus)
+  const holding = useRef(hold)
   // The latest onClose, for listeners that outlive a render.
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -78,6 +89,7 @@ export function AnchoredPopup({
     const anchor = anchorRef.current
     if (!pop || !anchor) return
     const takesFocus = focusing.current
+    const holds = holding.current
     let raf = 0
     let closed = false
     const close = () => {
@@ -100,33 +112,65 @@ export function AnchoredPopup({
     // "attached" rules out. One rect read per frame, and a write only when
     // something moved; it runs only while the popup is open.
     let last = ''
+    // The frozen size and the control's left edge when it was taken.
+    let held: { w: number; h: number; left: number; vw: number; vh: number } | null = null
+    // SETTLED BEFORE PAINT (board post 3832): the cap written here can shrink
+    // a popup whose body is flexible (Manage session's, on a short phone
+    // beside the dock), which changes the height this placement was computed
+    // from, and the next frame would place it again a few pixels off -- a
+    // visible jump. So place, re-read, and place again in this same frame
+    // until the height stops changing. A held popup's height does not change.
+    type At = { left: number; top: number; width: number; bottom: number }
+    const settle = (a: At, dock: ReturnType<typeof dockBox>) => {
+      for (let pass = 0; pass < 3; pass++) {
+        const h = held ? held.h : pop.scrollHeight
+        const p = placeUnfurl(
+          { left: a.left - nudgeX, top: a.top - nudgeY, right: a.left + a.width, bottom: a.bottom },
+          { w: held ? held.w : pop.offsetWidth, h },
+          { w: window.innerWidth, h: window.innerHeight },
+          POPUP_MARGIN,
+          dock,
+        )
+        pop.style.left = `${p.x}px`
+        pop.style.top = `${p.y}px`
+        pop.style.maxHeight = `${p.maxH}px`
+        if (held || pop.scrollHeight === h) break
+      }
+    }
     const place = () => {
       if (!anchor.isConnected) return close()
       const a = anchor.getBoundingClientRect()
       // The dock too: it can be moved, or unfold, while the popup is open.
       const dock = dockBox(pop.ownerDocument)
+      if (holds) {
+        // A resized window is a new layout: let go, measure, hold again.
+        if (held && (held.vw !== window.innerWidth || held.vh !== window.innerHeight)) {
+          held = null
+          pop.style.width = ''
+          pop.style.height = ''
+          delete pop.dataset.held
+          last = ''
+        }
+        const left = held ? held.left : a.left
+        const key = `${left},${a.top},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
+        if (key !== last) {
+          // Held: the control's left edge as it was when the size was taken.
+          settle({ left, top: a.top, width: a.width, bottom: a.bottom }, dock)
+          if (!held) {
+            held = { w: pop.offsetWidth, h: pop.offsetHeight, left, vw: window.innerWidth, vh: window.innerHeight }
+            pop.style.width = `${held.w}px`
+            pop.style.height = `${held.h}px`
+            pop.dataset.held = 'true'
+          }
+          last = key
+          pop.dataset.placed = 'true'
+        }
+        raf = requestAnimationFrame(place)
+        return
+      }
       const key = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
       if (key !== last) {
-        // SETTLED BEFORE PAINT (board post 3832): the cap written here can
-        // shrink a popup whose body is flexible (Manage session's, on a short
-        // phone beside the dock), which changes the height this placement
-        // was computed from, and the next frame would place it again a few
-        // pixels off -- a visible jump. So place, re-read, and place again in
-        // this same frame until the height stops changing.
-        for (let pass = 0; pass < 3; pass++) {
-          const h = pop.scrollHeight
-          const p = placeUnfurl(
-            { left: a.left - nudgeX, top: a.top - nudgeY, right: a.right, bottom: a.bottom },
-            { w: pop.offsetWidth, h },
-            { w: window.innerWidth, h: window.innerHeight },
-            POPUP_MARGIN,
-            dock,
-          )
-          pop.style.left = `${p.x}px`
-          pop.style.top = `${p.y}px`
-          pop.style.maxHeight = `${p.maxH}px`
-          if (pop.scrollHeight === h) break
-        }
+        settle(a, dock)
         last = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
         pop.dataset.placed = 'true'
       }

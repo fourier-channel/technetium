@@ -88,7 +88,9 @@ export function MediaTags({ mxc, roomId, variant = 'bubble', onTagClick }: Media
     return <TagLineNote view={set ? 'none' : line.view} reason={line.reason} retry={line.retry} />
   }
 
-  const meta: TagMeta = { rating: set.rating, postId: set.postId, updatedBy: set.updatedBy }
+  // live: the booru's own answer has landed (only the live read sets
+  // tagString); until then the panel shows Matrix's copy and says so.
+  const meta: TagMeta = { rating: set.rating, postId: set.postId, updatedBy: set.updatedBy, live: set.tagString !== undefined }
   const hide = () => prefs.setOverride(mediaId ?? '', 'hide')
   const show = () => prefs.setOverride(mediaId ?? '', 'show')
 
@@ -248,7 +250,7 @@ function TagBubble({
         {foldedCount > 0 && <span className="mtags-expose-n">({foldedCount})</span>}
       </button>
       {open && (
-        <AnchoredPopup anchorRef={exposeRef} onClose={() => setOpen(false)} label="Tags" id={popId}>
+        <AnchoredPopup anchorRef={exposeRef} onClose={() => setOpen(false)} label="Tags" id={popId} hold>
           <TagPanel
             tags={tags}
             mediaId={mediaId}
@@ -322,6 +324,10 @@ function TagPanel({
   // Only where there is a post to write to. Without one the booru has nothing
   // to edit, and a control that always fails is worse than no control.
   const canEdit = meta.postId !== undefined && !!mediaId
+  // The booru's answer is still to come for a picture that has a post: its
+  // rating and creator shelf get their room now, so nothing moves when it
+  // lands. A picture with no post has nothing coming, and reserves nothing.
+  const reading = meta.postId !== undefined && !meta.live
 
   const submit = () => {
     const names = parseTagInput(draft)
@@ -346,7 +352,7 @@ function TagPanel({
         <button type="button" className="mtags-expose is-open" aria-expanded="true" onClick={onCollapse}>
           collapse
         </button>
-        {meta.rating && <RatingBadge rating={meta.rating} by={meta.updatedBy} />}
+        {(meta.rating || reading) && <RatingBadge rating={meta.rating} by={meta.updatedBy} />}
         {canEdit && (
           <button
             type="button"
@@ -391,12 +397,23 @@ function TagPanel({
           {error}
         </div>
       )}
-      {always.length > 0 && (
-        <div className="mtags-shelf">
-          {always.map(pill)}
-        </div>
-      )}
-      {folded.length > 0 && <div className="mtags-flow">{folded.map(pill)}</div>}
+      {/* The tags, between a head and a foot that never move (board post
+          3708): the popup is held at the size it opened at, and this is the
+          part that gives -- it scrolls if the booru's answer brings more tags
+          than the room. Until that answer lands, the creator and character
+          shelf it usually fills is reserved, saying what it waits for. */}
+      <div className="mtags-body">
+        {always.length > 0 ? (
+          <div className="mtags-shelf">{always.map(pill)}</div>
+        ) : (
+          reading && (
+            <div className="mtags-shelf is-reading">
+              <span className="mtags-reading">not yet read from the booru</span>
+            </div>
+          )
+        )}
+        {folded.length > 0 && <div className="mtags-flow">{folded.map(pill)}</div>}
+      </div>
       <div className="mtags-foot">
         {meta.postId !== undefined && (
           <a
@@ -574,7 +591,9 @@ function TagPill({
 }
 
 // What the popup says about the post besides its tags.
-interface TagMeta {
+export interface TagMeta {
+  /** The booru's live read has landed for this picture. */
+  live?: boolean
   rating?: MediaRating
   postId?: number
   updatedBy?: string
@@ -597,16 +616,23 @@ const RATING_COLOR: Record<MediaRating, string> = {
   e: '#be123c',
 }
 
-function RatingBadge({ rating, by }: { rating: MediaRating; by?: string }) {
+// One fixed-width slot, filled or not: without a rating yet it is an empty
+// dashed box the same size, so the edit control beside it does not move when
+// the booru's answer brings one (board post 3708).
+function RatingBadge({ rating, by }: { rating?: MediaRating; by?: string }) {
+  if (!rating) {
+    return (
+      <span className="mtags-rating is-reading" title="Rating not yet read from the booru">
+        {'\u00a0'}
+      </span>
+    )
+  }
   return (
     <span
+      className="mtags-rating"
       title={by ? `Rated ${RATING_LABEL[rating]} · tagged by ${by}` : `Rated ${RATING_LABEL[rating]}`} /* ascii-ok: display glyph or label */
       style={{
-        fontSize: 10,
         fontWeight: 700,
-        lineHeight: 1.4,
-        padding: '1px 5px',
-        borderRadius: 4,
         textTransform: 'lowercase',
         letterSpacing: '0.04em',
         border: `1px solid ${RATING_COLOR[rating]}66`,
@@ -676,7 +702,7 @@ function TagChip({
         {'\u{1F3F7}'} {tags.length}
       </button>
       {open && (
-        <AnchoredPopup anchorRef={chipRef} onClose={() => setOpen(false)} label="Tags" id={popId}>
+        <AnchoredPopup anchorRef={chipRef} onClose={() => setOpen(false)} label="Tags" id={popId} hold>
           <TagPanel
             tags={tags}
             mediaId={mediaId}
@@ -691,3 +717,8 @@ function TagChip({
     </div>
   )
 }
+
+// For the dev harness only (tools/visual/tags-harness.html, board post 3708),
+// which mounts the real line, chip and popup with made-up tags and measures
+// what moves while the live read lands. The app reaches them via MediaTags.
+export { TagBubble, TagChip }

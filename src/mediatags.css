@@ -159,6 +159,60 @@
 .mtags-pop .mtags-tagrow {
   align-self: center;
 }
+/* Held (board post 3708): the popup keeps the size it opened at
+   (AnchoredPopup hold), the head and foot stay where they are, and the tags
+   between them give -- they scroll if the booru's answer brings more than the
+   room. Positioned, so a pill's offsetTop is measured inside it and the hype
+   hover test folds in its scroll (overLayoutBox). */
+.tc-anchored-pop[data-held] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tc-anchored-pop[data-held] > .mtags-pop {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.mtags-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tc-anchored-pop[data-held] .mtags-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Pinned to the bottom of the held box, so an answer with fewer tags leaves
+   its room empty above the foot instead of pulling the foot up. */
+.mtags-foot { margin-top: auto; }
+/* The creator shelf's room while the booru's answer is out: one pill high. */
+.mtags-shelf.is-reading {
+  min-height: var(--mod-tag-tile-h);
+}
+.mtags-reading {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--cpd-color-text-secondary);
+}
+/* The rating: one fixed-width slot, empty and dashed until it is known, so
+   the edit control beside it never moves. */
+.mtags-rating {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 18px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex: none;
+}
+.mtags-rating.is-reading {
+  border: 1px dashed rgba(128, 128, 128, 0.45);
+}
 .mtags-ghost {
   font: inherit;
   font-size: 11px;
