@@ -1,5 +1,6 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { stripFile } from './identityStrip'
+import { isUploadLimit, UPLOAD_LIMIT_SENTENCE } from './sendFailure'
 
 // ---------------------------------------------------------------------------
 // W4.3 -- editing your own profile.
@@ -60,6 +61,7 @@ export function describeProfileError(err: unknown, what: ProfileChange): string 
   }[what]
   const e = err as { errcode?: string; httpStatus?: number; message?: string; data?: { error?: unknown } } | null
   const said = typeof e?.data?.error === 'string' && e.data.error ? ` The server said: "${e.data.error}".` : ''
+  if (isUploadLimit(err)) return `${subject}: ${UPLOAD_LIMIT_SENTENCE}`
   if (e?.errcode === 'M_LIMIT_EXCEEDED' || e?.httpStatus === 429) {
     return `${subject}: the server is limiting how fast changes can be made. Wait a few seconds and try again.`
   }

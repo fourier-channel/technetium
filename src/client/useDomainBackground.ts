@@ -5,6 +5,7 @@ import {
   encodeTransform,
   type Transform,
 } from '../ui/uitransform/transform'
+import { isUploadLimit, UPLOAD_LIMIT_SENTENCE } from './sendFailure'
 
 // ---------------------------------------------------------------------------
 // The domain background is SHARED room state (`net.41chan.domain.background`,
@@ -120,6 +121,9 @@ export function useDomainBackground(
 // problem and not a transient one worth retrying.
 export function describeBackgroundError(err: unknown): string {
   const e = err as { httpStatus?: number; errcode?: string; message?: string; name?: string }
+  // An upload over the account's limit is a sentence for a person, not
+  // "background upload failed (HTTP 403) ...", so it comes first.
+  if (isUploadLimit(err)) return `The background was not saved: ${UPLOAD_LIMIT_SENTENCE}`
   // A stage-tagged error already says which of the three round-trips failed;
   // pass it through rather than flattening it to a generic sentence.
   if (e?.name === 'BackgroundStageError') return e.message ?? 'The background could not be saved.'

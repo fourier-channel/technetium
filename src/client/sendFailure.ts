@@ -6,6 +6,24 @@
 // M_UNKNOWN are equally unactionable.
 //
 // Pure, so the harness can check every branch (O-tp9).
+
+// The server bounds how much one account may upload in a window (Synapse's
+// per-user media limits). It answers 403 with this errcode, so it must be
+// tested before the 403 branch, or a person who uploaded a lot is told they
+// lack permission. One sentence, used by every upload surface (D-tc01).
+export const UPLOAD_LIMIT_SENTENCE =
+  'You have uploaded a lot in a short time, so the server is holding new uploads for now. Try again later.'
+
+// A stage wrapper (BackgroundStageError, AttachmentStageError) keeps the
+// server's answer as its cause, so one level of cause is looked through.
+export function isUploadLimit(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const e = err as { errcode?: unknown; cause?: unknown }
+  if (e.errcode === 'M_USER_LIMIT_EXCEEDED') return true
+  const c = e.cause
+  return typeof c === 'object' && c !== null && (c as { errcode?: unknown }).errcode === 'M_USER_LIMIT_EXCEEDED'
+}
+
 export function describeSendFailure(err: unknown): string {
   const e = err as { errcode?: unknown; httpStatus?: unknown; message?: unknown } | null
   const code = typeof e?.errcode === 'string' ? e.errcode : ''
@@ -14,6 +32,7 @@ export function describeSendFailure(err: unknown): string {
   if (code === 'M_LIMIT_EXCEEDED') {
     return 'Sending too fast -- the server asked us to wait. Try again in a moment.'
   }
+  if (isUploadLimit(err)) return UPLOAD_LIMIT_SENTENCE
   if (code === 'M_TOO_LARGE' || status === 413) {
     return 'That file is larger than this server accepts.'
   }
