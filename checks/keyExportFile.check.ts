@@ -208,6 +208,41 @@ const pwInputs = ui.match(/type="password"\s+autoComplete="new-password"/g) ?? [
 check('two password fields take the passphrase', pwInputs.length === 2, pwInputs.length)
 check('the save button waits for the passphrase', /disabled=\{resetBusy \|\| !passOk\} onClick=\{\(\) => \{ void doExport\(\) \}\}/.test(ui))
 
+// A damaged round count is refused before any work is spent on it. The count
+// is read from the file ahead of the HMAC, so without a ceiling a count of four
+// billion holds the tab for hours. Each case races a two-second timer: a run
+// that starts deriving loses the race and fails by name.
+{
+  const m = mod as Record<string, unknown> | null
+  const MAX = m?.MAX_KDF_ROUNDS as number | undefined
+  check('the ceiling is ten million rounds', MAX === 10_000_000, MAX)
+  const reasonText = m?.keyFileRefusalText as ((r: string) => string) | undefined
+  const said = reasonText ? reasonText('too-many-rounds') : ''
+  check('a too-many-rounds refusal has a plain sentence', /damaged/.test(said) && /not opened/.test(said), said)
+  if (mod) {
+    const sealed = await mod.sealKeyFile('[]', 'correct horse battery', 1000)
+    const recount = (n: number): string => {
+      const b64 = sealed.slice(sealed.indexOf(mod!.HEADER) + mod!.HEADER.length, sealed.indexOf(mod!.TRAILER)).replace(/\s+/g, '')
+      const body = Buffer.from(b64, 'base64')
+      body.writeUInt32BE(n, 33)
+      return `${mod!.HEADER}\n${body.toString('base64')}\n${mod!.TRAILER}\n`
+    }
+    const race = async (text: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<'timeout'>(res => { timer = setTimeout(() => res('timeout'), 2000) })
+      const out = await Promise.race([mod!.openKeyFile(text, 'correct horse battery').catch((e: unknown) => ({ ok: false as const, threw: String(e) })), timeout])
+      clearTimeout(timer)
+      return out
+    }
+    for (const n of [0xffffffff, 10_000_001, 20_000_000]) {
+      const out = await race(recount(n))
+      check(`a file asking ${n} rounds is refused at once`, out !== 'timeout' && !out.ok && 'reason' in out && out.reason === 'too-many-rounds', out)
+    }
+    const fine = await race(recount(1000))
+    check('the same file at its own count still opens', fine !== 'timeout' && fine.ok, fine)
+  }
+}
+
 if (failures) {
   console.log(`\n${failures} FAIL`)
   process.exit(1)

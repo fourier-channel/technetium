@@ -19,7 +19,7 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { gateBlockers, type ResetGate, type ResetPlan } from './resetPlan'
 import { crossSigningResetUrl, needsApproval } from './uiaReset'
-import { MIN_PASSPHRASE, openKeyFile, sealKeyFile } from './keyExportFile'
+import { MIN_PASSPHRASE, openKeyFile, sealKeyFile, type KeyFileRefusal } from './keyExportFile'
 
 export type ResetOutcome =
   | { ok: true; exportedBytes: number }
@@ -62,7 +62,7 @@ export async function exportRoomKeyFile(client: MatrixClient, passphrase: string
 
 export type ImportOutcome =
   | { ok: true }
-  | { ok: false; reason: 'needs-passphrase' | 'wrong-passphrase' | 'not-a-key-file' | 'no-crypto' | 'failed' }
+  | { ok: false; reason: KeyFileRefusal | 'no-crypto' | 'failed' }
 
 // Restore an export taken before a reset. The other half of D-e2: an export
 // nobody can import is a placebo. Takes either form: a sealed file with its

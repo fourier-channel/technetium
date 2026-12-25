@@ -28,13 +28,30 @@ export const TRAILER = '-----END MEGOLM SESSION DATA-----'
 // The count Element uses. A file sealed with fewer is still read: the count
 // travels in the file.
 export const KDF_ROUNDS = 500000
+// The most a file may ask for. The count is read from the file before any
+// check can tell a damaged file from a good one, and each round is real work:
+// a damaged count of four billion would hold the tab for hours. Twenty times
+// Element's count still opens in seconds.
+export const MAX_KDF_ROUNDS = 10_000_000
 // Shorter than this is refused at sealing; the file outlives the session.
 export const MIN_PASSPHRASE = 8
 const LINE = 96
 
 export type KeyFileRead =
   | { ok: true; json: string }
-  | { ok: false; reason: 'needs-passphrase' | 'wrong-passphrase' | 'not-a-key-file' }
+  | { ok: false; reason: KeyFileRefusal }
+
+export type KeyFileRefusal = 'needs-passphrase' | 'wrong-passphrase' | 'not-a-key-file' | 'too-many-rounds'
+
+// What a person is told for each refusal.
+export function keyFileRefusalText(reason: KeyFileRefusal): string {
+  switch (reason) {
+    case 'needs-passphrase': return 'This export is locked. Enter the passphrase it was saved with.'
+    case 'wrong-passphrase': return 'That passphrase does not open this export. Check it and try again.'
+    case 'not-a-key-file': return 'This file is not a room-key export.'
+    case 'too-many-rounds': return 'This export asks for far more work to open than any key export needs, so it is damaged or was not made by a Matrix app. It was not opened. Use another copy of the export.'
+  }
+}
 
 function subtle(): SubtleCrypto {
   const s = globalThis.crypto?.subtle
@@ -119,6 +136,7 @@ export async function openKeyFile(text: string, passphrase?: string): Promise<Ke
   const iv = body.slice(17, 33)
   const rounds = new DataView(body.buffer, body.byteOffset).getUint32(33, false)
   if (rounds < 1) return { ok: false, reason: 'not-a-key-file' }
+  if (rounds > MAX_KDF_ROUNDS) return { ok: false, reason: 'too-many-rounds' }
   const cipher = body.slice(37, body.length - 32)
   const tag = body.slice(body.length - 32)
   const s = subtle()
