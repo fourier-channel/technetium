@@ -347,6 +347,38 @@ console.log('== no step waits without end (#3691)')
     bs?.ok === false && bs.detail === `no answer in ${LIMIT / 2} ms` && revokedShort.length === 2, { bs, revokedShort })
   check('the browser step holds the revocation back a few seconds, not the full limit',
     /export const SIGN_OUT_BROWSER_LIMIT_MS = 5_000/.test(read('src/client/signOut.ts')) && !/browserLimitMs/.test(read('src/client/ClientContext.tsx')))
+
+  // The limits a person gets: the app hands in neither limit, so the defaults
+  // are what runs in production. Time is scaled down a hundredfold so the
+  // suite does not wait five real seconds; each delay asked for is recorded.
+  {
+    const realSetTimeout = globalThis.setTimeout
+    const asked: number[] = []
+    const order: string[] = []
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      asked.push(ms ?? 0)
+      return realSetTimeout(() => { order.push(`fired ${ms}`); fn() }, (ms ?? 0) / 100)
+    }) as unknown as typeof setTimeout
+    let dr: SignOutStepResult[] = []
+    try {
+      dr = await signOutServerSide(CREDS, {
+        fetch: async (u: string, i: RequestInit) => {
+          if (u === GQL) return never()
+          if (u === META.revocation_endpoint) order.push(`revoke ${new URLSearchParams(String(i.body)).get('token_type_hint')}`)
+          return metaAnswer(u) ?? ok()
+        },
+        csrfToken: async () => 't',
+        booruOrigin: 'https://b',
+      })
+    } finally {
+      globalThis.setTimeout = realSetTimeout
+    }
+    const db = dr.find((x) => x.step === 'browser')
+    check('with no limit handed in, the browser step gives up at five seconds and the revocation goes out after it',
+      db?.ok === false && db.detail === 'no answer in 5 s' && asked.includes(5000) &&
+      order.indexOf('fired 5000') !== -1 && order.indexOf('fired 5000') < order.indexOf('revoke refresh_token') &&
+      order.includes('revoke access_token'), { db, asked, order })
+  }
   check('a working server is not cut short: the limit is the ten seconds the module declares',
     /export const SIGN_OUT_STEP_LIMIT_MS = 10_000/.test(read('src/client/signOut.ts')) && !/limitMs/.test(read('src/client/ClientContext.tsx')))
 }
