@@ -16,7 +16,8 @@ import { signInExpiry } from './earlyRefresh'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
 import { planSessionEnd, type SessionEndReason } from './sessionEnd'
 import { executePurge } from './browserPurge'
-import { clearOidcState, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
+import { clearOidcState, signOutDoneText, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
+import { clientTokenSource } from './masSessions'
 import { booruCsrfToken, resetBooruCsrf } from './booruCsrf'
 import { resetViewerBooruLevel } from './booruBur'
 import { renewOnReturn, resetBooruRecovery, resetBooruSession } from './booruSession'
@@ -455,12 +456,17 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     const stored = loadSession()
     // The client's tokens before the record's: a refresh the record refused
     // to take (a foreign device's record) leaves the client holding newer ones.
-    const creds = {
+    // Read when each server-side step starts, not now: ending this browser's
+    // session at MAS may refresh the token on a 401, and the refresh token
+    // MAS hands back then is the one to revoke. The record is read here,
+    // before the record is cleared below; a refresh after that persists nothing
+    // (persistTokens finds no record), so it cannot bring the session back.
+    const creds = () => ({
       accessToken: c?.getAccessToken() ?? stored?.accessToken ?? null,
       refreshToken: c?.getRefreshToken() ?? stored?.refreshToken ?? null,
       issuer: stored?.oidc.issuer ?? null,
       clientId: stored?.oidc.clientId ?? null,
-    }
+    })
     if (plan.stopClient) c?.stopClient()
     // The device is free for the next tab or the next sign-in.
     lockRef.current?.release()
@@ -485,20 +491,26 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     setStatus('awaiting_login')
     if (!plan.signOutServerSide) return Promise.resolve([])
     setSignOut({ phase: 'running' })
-    return signOutServerSide(creds, { fetch, csrfToken: booruCsrfToken, booruOrigin: BOORU_ORIGIN })
+    const renew = c ? clientTokenSource(c).refresh : undefined
+    return signOutServerSide(creds, { fetch, csrfToken: booruCsrfToken, booruOrigin: BOORU_ORIGIN, renew })
       .then((results) => {
-        const failures = signOutFailures(results, BOORU_ORIGIN, creds.issuer)
+        const failures = signOutFailures(results, BOORU_ORIGIN, creds().issuer)
         // Said in the console as well as on the screen (G-tc05): the screen
         // is gone after a reload, the console line is what a report quotes.
+        // The browser step's line is said either way: whether ending the
+        // browser session also ended the sign-in it started is measured
+        // there, and this is where it is read.
+        const browser = results.find((r) => r.step === 'browser')
+        if (browser?.ok) console.info('[sign-out] browser session:', browser.detail)
         for (const f of failures) console.warn('[sign-out]', f.text)
-        return failures
+        return { failures, done: signOutDoneText(results) }
       })
       .catch((err: unknown) => {
         // signOutServerSide catches per step; this is the net under it.
         console.error('[sign-out] the server-side sign-out failed outright', err)
-        return [{ step: 'tokens' as const, text: `The server-side sign-out could not run (${detail(err)}). Log in and out again, or use Purge.`, href: null }]
+        return { failures: [{ step: 'tokens' as const, text: `The server-side sign-out could not run (${detail(err)}). Log in and out again, or use Purge.`, href: null }], done: '' }
       })
-      .then((failures) => {
+      .then(({ failures, done }) => {
         // Whatever the servers said, the memos are of a session that is gone:
         // the next login exchanges and fetches its booru token afresh.
         resetBooruSession()
@@ -507,7 +519,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         // The viewer's booru level is the signed-out account's; the next one
         // asks for its own (a plain logout does not reload the page).
         resetViewerBooruLevel()
-        setSignOut({ phase: 'done', failures })
+        setSignOut({ phase: 'done', failures, done })
         return failures
       })
   }

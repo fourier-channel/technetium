@@ -1,5 +1,5 @@
 import { useClient } from '../client/clientContextValue'
-import { SIGN_OUT_DONE, SIGN_OUT_RUNNING } from '../client/signOut'
+import { SIGN_OUT_RUNNING } from '../client/signOut'
 
 // ---------------------------------------------------------------------------
 // The server-side half of a sign-out, said on the signed-out screen: that it
@@ -23,7 +23,7 @@ export function SignOutStatus() {
       {signOut.phase === 'running' ? (
         <p>{SIGN_OUT_RUNNING}</p>
       ) : failures.length === 0 ? (
-        <p>{SIGN_OUT_DONE}</p>
+        <p>{signOut.done}</p>
       ) : (
         <>
           <p>You are signed out of Technetium. Not everything else confirmed it:</p>

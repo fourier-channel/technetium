@@ -213,7 +213,8 @@ export function deleteDb(f: IDBFactory, name: string): Promise<void> {
 // KEEP writes everything back, deletions included.
 // END (Discard with the DEVELOPMENTAL "End my session when I leave Zero" on,
 // ruling #831 item 2) writes nothing of Zero's; the caller then signs the
-// session out, which clears its record on disk like any sign-out.
+// session out through Log out's own path (endSession('logout')), which clears
+// its record on disk and ends this browser's session at the sign-in server.
 
 export const ROOM_KEY_STORE = /^(inbound_group_sessions\d*|outbound_group_sessions\d*|received_room_key_bundles\d*)$/
 export const isCryptoDb = (name: string) => name.startsWith(CRYPTO_STORE_PREFIX)

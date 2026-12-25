@@ -11,8 +11,12 @@
 import { readFileSync } from 'node:fs'
 import {
   OIDC_STATE_PREFIX,
+  SIGN_OUT_BROWSER_ENDED,
+  SIGN_OUT_BROWSER_NOTHING,
   clearOidcState,
+  endThisBrowserSession,
   revokeTokens,
+  signOutDoneText,
   signOutFailures,
   signOutOfBooru,
   signOutServerSide,
@@ -43,6 +47,19 @@ const ISSUER = 'https://auth.example/'
 const META = { revocation_endpoint: 'https://auth.example/oauth2/revoke' }
 const metaAnswer = (url: string): FetchAnswer | null =>
   url === 'https://auth.example/.well-known/openid-configuration' ? { ok: true, status: 200, json: async () => META } : null
+// MAS GraphQL, answered by what the query asks. `viewer` is viewerSession's
+// answer; `end` the mutation's status. Every request is recorded.
+const GQL = 'https://auth.example/graphql'
+type Gql = { query: string; variables: Record<string, unknown>; auth: string }
+function gqlAnswer(init: RequestInit, gqls: Gql[], viewer: () => unknown, end: () => string = () => 'ENDED', after: () => unknown = () => ({ __typename: 'Anonymous' })): FetchAnswer {
+  const body = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> }
+  gqls.push({ ...body, auth: String((init.headers as Record<string, string>).authorization ?? '') })
+  const data = body.query.includes('endBrowserSession') ? { endBrowserSession: { status: end() } }
+    : body.query.includes('browserSession') ? { viewerSession: viewer() }
+      : { viewerSession: after() }
+  return { ok: true, status: 200, json: async () => ({ data }) }
+}
+const OPEN = { __typename: 'Oauth2Session', state: 'ACTIVE', browserSession: { id: 'BS1', finishedAt: null } }
 const CREDS: SignOutCredentials = { accessToken: 'mat_A', refreshToken: 'mar_R', issuer: ISSUER, clientId: 'TCWEB' }
 const SAFELISTED = new Set(['accept', 'accept-language', 'content-language', 'content-type'])
 const SIMPLE_TYPES = new Set(['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'])
@@ -114,15 +131,16 @@ console.log('== the booru: its own sign-out, then the gate')
   // app hands it in as deps.fetch. This stub refuses the same way, so a
   // `deps.fetch(...)` call anywhere in the sign-out kills these checks.
   const seen: string[] = []
-  const strict = function (this: unknown, u: string): Promise<FetchAnswer> {
+  const strict = function (this: unknown, u: string, init: RequestInit): Promise<FetchAnswer> {
     if (this !== undefined && this !== globalThis) throw new TypeError("'fetch' called on an object that does not implement interface Window.")
     seen.push(u)
-    return Promise.resolve(metaAnswer(u) ?? (u.endsWith('/session') ? { ok: false, status: 0, type: 'opaqueredirect' } : ok()))
+    return Promise.resolve(u === GQL ? gqlAnswer(init, [], () => OPEN) : metaAnswer(u) ?? (u.endsWith('/session') ? { ok: false, status: 0, type: 'opaqueredirect' } : ok()))
   }
-  const r = await signOutServerSide(CREDS, { fetch: strict, csrfToken: async () => 't', booruOrigin: 'https://booru.example' })
+  const r = await signOutServerSide(CREDS, { fetch: strict as never, csrfToken: async () => 't', booruOrigin: 'https://booru.example' })
   check('with the browser\'s own fetch handed in, POST /session is SENT', seen.includes('https://booru.example/session'), seen)
   check('and POST /fourier/logout is SENT', seen.includes('https://booru.example/fourier/logout'), seen)
-  check('and every step is confirmed', r.length === 3 && r.every((x) => x.ok), r)
+  check('and the sign-in server is asked to end this browser\'s session', seen.filter((u) => u === GQL).length >= 2, seen)
+  check('and every step is confirmed', r.length === 4 && r.every((x) => x.ok), r)
 }
 
 console.log('== the tokens, revoked at the sign-in server')
@@ -159,21 +177,115 @@ console.log('== the tokens, revoked at the sign-in server')
   check('a token with no issuer on record cannot be revoked, and says so', !noIssuer.ok && /not on record/.test(noIssuer.detail) && calls.length === 0, noIssuer)
 }
 
+console.log('== this browser\'s session at the sign-in server')
+{
+  // The order is the point: GraphQL takes the live access token the
+  // revocation kills, so every GraphQL call comes before the first revoke.
+  const gqls: Gql[] = []
+  const { f, calls } = fakeFetch((u, i) => (u === GQL ? gqlAnswer(i, gqls, () => OPEN) : metaAnswer(u) ?? ok()))
+  const r = await signOutServerSide(CREDS, { fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b' })
+  const lastGql = calls.map((c) => c.url).lastIndexOf(GQL)
+  const firstRevoke = calls.findIndex((c) => c.url === META.revocation_endpoint)
+  check('every GraphQL call comes before the first revocation', lastGql >= 0 && firstRevoke > lastGql, calls.map((c) => c.url))
+  check('the session ended is the one viewerSession names, by its id',
+    gqls.some((g) => g.query.includes('endBrowserSession') && g.variables.id === 'BS1'), gqls)
+  check('no list of browser sessions is ever asked for (never picked by agent or recency)',
+    gqls.every((g) => !/browserSessions|userAgent|lastActiveAt/.test(g.query)), gqls.map((g) => g.query))
+  check('asked with this sign-in\'s own access token', gqls.every((g) => g.auth === 'Bearer mat_A'), gqls.map((g) => g.auth))
+  const b = r.find((x) => x.step === 'browser')
+  check('ENDED is ok, said as ended, and the cascade is measured',
+    !!b && b.ok && b.outcome === 'ended' && b.detail === 'ended; this sign-in ended with it', b)
+  check('the done text says this browser is signed out there too',
+    signOutDoneText(r).includes(SIGN_OUT_BROWSER_ENDED) && !signOutDoneText(r).includes(SIGN_OUT_BROWSER_NOTHING), signOutDoneText(r))
+}
+{
+  const gqls: Gql[] = []
+  const f = async (u: string, i: RequestInit) => (u === GQL ? gqlAnswer(i, gqls, () => OPEN, () => 'ENDED', () => ({ __typename: 'Oauth2Session', state: 'ACTIVE' })) : ok())
+  const b = await endThisBrowserSession(ISSUER, { get: () => 'mat_A', refresh: async () => {} }, f)
+  check('a sign-in that outlives its browser session is said as that', b.ok && b.detail === 'ended; this sign-in outlived it', b)
+}
+for (const [name, viewer] of [
+  ['no browser session', { __typename: 'Oauth2Session', state: 'ACTIVE', browserSession: null }],
+  ['a browser session already ended', { __typename: 'Oauth2Session', state: 'ACTIVE', browserSession: { id: 'BS1', finishedAt: '2026-12-24T00:00:00Z' } }],
+] as const) {
+  const gqls: Gql[] = []
+  const f = async (u: string, i: RequestInit) => (u === GQL ? gqlAnswer(i, gqls, () => viewer) : ok())
+  const b = await endThisBrowserSession(ISSUER, { get: () => 'mat_A', refresh: async () => {} }, f)
+  check(`${name}: nothing to end, ok, and nothing is ended`, b.ok && b.outcome === 'nothing' && !gqls.some((g) => g.query.includes('endBrowserSession')), { b, gqls })
+  check(`${name}: neither a failure nor "ended" on the screen`,
+    signOutFailures([b], 'https://b', ISSUER).length === 0 && signOutDoneText([b]).includes(SIGN_OUT_BROWSER_NOTHING) && !signOutDoneText([b]).includes(SIGN_OUT_BROWSER_ENDED))
+}
+{
+  // A sign-in from before Technetium asked for the graphql scope: MAS
+  // answers it as nobody.
+  const { f, calls } = fakeFetch((u, i) => (u === GQL ? gqlAnswer(i, [], () => ({ __typename: 'Anonymous' })) : metaAnswer(u) ?? ok()))
+  const r = await signOutServerSide(CREDS, { fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b' })
+  const b = r.find((x) => x.step === 'browser')!
+  check('no graphql scope: a failure of its own kind', !b.ok && b.outcome === 'no-scope', b)
+  const fl = signOutFailures(r, 'https://b', ISSUER)
+  check('with its own sentence and remedy: the account page, sign out this browser',
+    fl.length === 1 && /before Technetium asked for permission/.test(fl[0].text) && /sign out the browser session/.test(fl[0].text) &&
+    fl[0].href === 'https://auth.example/account/?action=org.matrix.sessions_list', fl)
+  check('and it stops nothing: revocation, booru and gate all still ran',
+    calls.filter((c) => c.url === META.revocation_endpoint).length === 2 && calls.some((c) => c.url === 'https://b/session') && calls.some((c) => c.url === 'https://b/fourier/logout'),
+    calls.map((c) => c.url))
+}
+{
+  const { f, calls } = fakeFetch((u) => (u === GQL ? { ok: false, status: 502 } : metaAnswer(u) ?? ok()))
+  const r = await signOutServerSide(CREDS, { fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b' })
+  const fl = signOutFailures(r, 'https://b', ISSUER)
+  check('the sign-in server failing to answer is a failure, never a clean sign-out', fl.length === 1 && fl[0].step === 'browser' && /did not confirm/.test(fl[0].text), fl)
+  check('and the revocation still runs after it', calls.filter((c) => c.url === META.revocation_endpoint).length === 2)
+}
+{
+  const r = await signOutServerSide(CREDS, { fetch: async (u) => { if (u === GQL) throw new TypeError('network'); return metaAnswer(u) ?? ok() }, csrfToken: async () => 't', booruOrigin: 'https://b' })
+  const b = r.find((x) => x.step === 'browser')!
+  check('a thrown fetch is a failure carrying what was thrown, and the rest still runs', !b.ok && b.detail === 'no answer: network' && r.filter((x) => x.step !== 'browser').every((x) => x.ok), r)
+}
+{
+  // A 401: the token is five minutes old. renew() refreshes it once, and MAS
+  // may hand back a new refresh token too: the revocation must use the
+  // tokens as they are AFTER that, not as they were at the click.
+  let tokens = { ...CREDS }
+  let renews = 0
+  const gqls: Gql[] = []
+  const { f, calls } = fakeFetch((u, i) => {
+    if (u === GQL) {
+      if ((i.headers as Record<string, string>).authorization === 'Bearer mat_A') return { ok: false, status: 401 }
+      return gqlAnswer(i, gqls, () => OPEN)
+    }
+    return metaAnswer(u) ?? ok()
+  })
+  const r = await signOutServerSide(() => tokens, {
+    fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b',
+    renew: async () => { renews++; tokens = { ...tokens, accessToken: 'mat_B', refreshToken: 'mar_S' } },
+  })
+  const posts = calls.filter((c) => c.url === META.revocation_endpoint).map((c) => new URLSearchParams(String(c.init.body)).get('token'))
+  check('a 401 renews once and asks again with the new token', renews === 1 && r[0].ok && r[0].outcome === 'ended' && gqls.every((g) => g.auth === 'Bearer mat_B'), { renews, r0: r[0], gqls })
+  check('and the revocation uses the renewed tokens', JSON.stringify(posts) === JSON.stringify(['mar_S', 'mat_B']), posts)
+}
+{
+  let renews = 0
+  const { f } = fakeFetch((u) => (u === GQL ? { ok: false, status: 401 } : metaAnswer(u) ?? ok()))
+  const r = await signOutServerSide(CREDS, { fetch: f, csrfToken: async () => 't', booruOrigin: 'https://b', renew: async () => { renews++ } })
+  check('a second 401 is final: one renew, a failure, never a loop', renews === 1 && !r[0].ok && /refused the token/.test(r[0].detail), { renews, r0: r[0] })
+}
+
 console.log('== all of it, and what the screen says')
 {
   const r = await signOutServerSide(CREDS, {
-    fetch: async (u, i) => metaAnswer(u) ?? (u.endsWith('/session') ? { ok: false, status: 0, type: 'opaqueredirect' } : u.endsWith('/fourier/logout') ? { ok: false, status: 502 } : ok(i.method === 'POST' ? 200 : 404)),
+    fetch: async (u, i) => u === GQL ? gqlAnswer(i, [], () => OPEN) : metaAnswer(u) ?? (u.endsWith('/session') ? { ok: false, status: 0, type: 'opaqueredirect' } : u.endsWith('/fourier/logout') ? { ok: false, status: 502 } : ok(i.method === 'POST' ? 200 : 404)),
     csrfToken: async () => 't',
     booruOrigin: 'https://b',
   })
-  check('three steps, one result each', JSON.stringify(r.map((x) => x.step)) === JSON.stringify(['booru', 'gate', 'tokens']), r)
-  check('one failing does not stop the others', r[0].ok && !r[1].ok && r[2].ok, r)
+  check('four steps, one result each', JSON.stringify(r.map((x) => x.step)) === JSON.stringify(['browser', 'booru', 'gate', 'tokens']), r)
+  check('one failing does not stop the others', r[0].ok && r[1].ok && !r[2].ok && r[3].ok, r)
   const f = signOutFailures(r, 'https://b', ISSUER)
   check('only the failure is reported, with its remedy and where to do it',
     f.length === 1 && f[0].step === 'gate' && /HTTP 502/.test(f[0].text) && /Purge on the booru/.test(f[0].text) && f[0].href === 'https://b', f)
   const t = signOutFailures([{ step: 'tokens', ok: false, detail: 'no answer' }], 'https://b', ISSUER)
   check('an unrevoked sign-in points at the account page\'s session list', t[0].href === 'https://auth.example/account/?action=org.matrix.sessions_list', t)
-  const all = signOutFailures([{ step: 'booru', ok: false, detail: 'x' }, { step: 'gate', ok: false, detail: 'x' }, { step: 'tokens', ok: false, detail: 'x' }], 'https://b', null)
+  const all = signOutFailures([{ step: 'browser', ok: false, detail: 'x' }, { step: 'browser', ok: false, detail: 'x', outcome: 'no-scope' }, { step: 'booru', ok: false, detail: 'x' }, { step: 'gate', ok: false, detail: 'x' }, { step: 'tokens', ok: false, detail: 'x' }], 'https://b', null)
   check('every failure text names what to do, ASCII only', all.every((x) => /\. [A-Z][^.]*\.$/.test(x.text) && /^[\x20-\x7e]+$/.test(x.text)), all.map((x) => x.text))
 }
 
@@ -196,6 +308,9 @@ console.log('== the teardown, read from source')
     body.indexOf('c?.getRefreshToken()') > 0 && body.indexOf('c?.getRefreshToken()') < body.indexOf('clearSession()'))
   check('the local sign-out finishes before anything goes over the network',
     body.indexOf("setStatus('awaiting_login')") < body.indexOf('signOutServerSide(creds'))
+  check('the credentials are a getter, read when each step starts (a renew may rotate them)', /const creds = \(\) => \(\{/.test(body))
+  check('a 401 renews through the client\'s own refresher', /renew = c \? clientTokenSource\(c\)\.refresh/.test(body) && /booruOrigin: BOORU_ORIGIN, renew \}/.test(body))
+  check('the done screen says what happened to this browser\'s session', /done: signOutDoneText\(results\)/.test(body) && /<p>\{signOut\.done\}<\/p>/.test(read('src/ui/SignOutStatus.tsx')))
   check('the server half runs only when the plan says so', /if \(!plan\.signOutServerSide\) return Promise\.resolve\(\[\]\)/.test(body))
   check('mx_oidc_ state is cleared from session storage when the plan says so', /if \(plan\.clearOidcState\)[\s\S]*clearOidcState\(window\.sessionStorage\)/.test(body))
   check('the booru memos are dropped after it, whatever happened', /resetBooruSession\(\)\s*\n\s*resetBooruRecovery\(\)\s*\n\s*resetBooruCsrf\(\)/.test(body))

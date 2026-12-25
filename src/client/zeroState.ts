@@ -49,7 +49,10 @@ export function useZero(): ZeroState {
 // ---------------------------------------------------------------------------
 // Settings: `explained` (the one-time explainer has been read) and
 // `end_session` (DEVELOPMENTAL, ruling #831 item 2: Discard also ends the
-// session, so the user signs in again).
+// session, so the user signs in again). It runs the same sign-out as Log out,
+// which ends this browser's session at the sign-in server too; until #3242 it
+// ended the tokens only, and the next person at this browser was one click
+// from being signed in as you.
 
 export type ZeroPrefs = { explained: boolean; endSession: boolean }
 export const ZERO_PREFS_DEFAULT: ZeroPrefs = { explained: false, endSession: false }
