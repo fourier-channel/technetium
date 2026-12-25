@@ -10,6 +10,7 @@ import { flatIndex, stepImage, totalImages } from './mediaSequence'
 import { MediaErrorCard } from './MediaErrorCard'
 import { mediaErrorStatus } from '../client/mediaError'
 import { reportIgnored } from '../client/report'
+import { blobUrl, extensionOf } from '../client/blobUrl'
 
 // Full-screen image viewer, mounted once at App root as a provider so any
 // descendant (timeline, thread panel) opens it via useLightbox() with no
@@ -27,16 +28,6 @@ import { reportIgnored } from '../client/report'
 
 
 
-const MIME_EXT: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-  'image/svg+xml': 'svg',
-  'image/bmp': 'bmp',
-}
-
 // Build a safe download filename: prefer the message's name, else the mxc
 // mediaId; strip path separators; ensure an extension, deriving one from the
 // mimetype when the name carries none.
@@ -44,7 +35,9 @@ function downloadName(item: LightboxItem): string {
   const parsed = parseMxc(item.mxc)
   let base = (item.name?.trim() || parsed?.mediaId || 'image').replace(/[/\\]+/g, '_')
   if (!/\.[a-z0-9]{1,8}$/i.test(base)) {
-    const ext = item.mimetype ? MIME_EXT[item.mimetype] : undefined
+    // Only an inert type names an extension: a file the sender called
+    // image/svg+xml gets none from us (blobUrl.ts).
+    const ext = item.mimetype ? extensionOf(item.mimetype) : undefined
     if (ext) base = `${base}.${ext}`
   }
   return base
@@ -189,7 +182,7 @@ export function LightboxProvider({ children }: { children: React.ReactNode }) {
     // hands back the same bytes.
     ;(cur.local
       ? cur.local().then((blob) => {
-          const url = URL.createObjectURL(blob)
+          const url = blobUrl(blob, blob.type)
           return { src: url, revoke: () => URL.revokeObjectURL(url) }
         })
       : !client

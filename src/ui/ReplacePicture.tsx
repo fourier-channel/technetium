@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IContent, MatrixClient, MatrixEvent } from 'matrix-js-sdk'
@@ -45,7 +46,7 @@ export function ReplacePicture({
   const pick = (f: File | null) => {
     if (preview) URL.revokeObjectURL(preview)
     setFile(f)
-    setPreview(f ? URL.createObjectURL(f) : null)
+    setPreview(f ? blobUrl(f, f.type) : null)
     setError(null)
   }
 

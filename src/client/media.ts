@@ -4,6 +4,7 @@ import { decryptAttachment, type EncryptedFileInfo } from './encryptedFile'
 import { createLimiter } from './concurrency'
 import { BOORU_MEDIA_SERVER, booruMediaUrl } from './booruRef'
 import { MediaFetchError } from './mediaError'
+import { blobUrl } from './blobUrl'
 import { createMediaRecovery, renewAgain, type Renewal } from './mediaRecovery'
 
 // ---------------------------------------------------------------------------
@@ -303,7 +304,9 @@ export async function fetchMediaSrc(
           `media fetch failed (${resp.status}) ${url} :: ${detail.slice(0, 200)}`,
         )
       }
-      return URL.createObjectURL(await resp.blob())
+      // The server's Content-Type is someone else's choice: blobUrl keeps it
+      // only when it is a format the browser draws or plays.
+      return blobUrl(await resp.blob(), resp.headers.get('content-type'))
     })
     inFlight.set(key, pending)
     // `.finally()` returns a NEW promise, which rejects whenever `pending`
@@ -373,7 +376,9 @@ export async function fetchEncryptedMediaSrc(
     // hash were altered or truncated, and rendering them anyway is the failure
     // the hash exists to prevent.
     const plain = await decryptAttachment(await resp.arrayBuffer(), file)
-    const blobUrl = URL.createObjectURL(new Blob([plain], { type: mimetype || 'application/octet-stream' }))
-    return { src: blobUrl, revoke: () => URL.revokeObjectURL(blobUrl) }
+    // The mimetype is the SENDER's (the event's info): blobUrl keeps it only
+    // when it is a format the browser draws or plays.
+    const src = blobUrl(plain, mimetype)
+    return { src, revoke: () => URL.revokeObjectURL(src) }
   })
 }

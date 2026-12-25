@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import { useZero, ZERO_NOT_AVAILABLE } from '../client/zeroState'
 import { useEffect, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
@@ -106,7 +107,7 @@ function ClipsTabBody({ onPost }: { onPost?: (clip: MadeClip) => Promise<void> }
       const blob = await resp.blob()
       setRun({
         state: 'done',
-        url: URL.createObjectURL(blob),
+        url: blobUrl(blob, blob.type),
         clip: { id: crypto.randomUUID(), kind, blob, video, begin: plan.begin, end: plan.end },
         bytes: blob.size,
         mime: blob.type,

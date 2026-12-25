@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import { createLimiter } from '../client/concurrency'
 import type { QqFileHandle } from './folderStore'
 
@@ -109,7 +110,7 @@ function errorName(e: unknown): string {
 }
 
 export function createThumbs(opts: ThumbsOptions): Thumbs {
-  const makeUrl = opts.makeUrl ?? ((b: Blob) => URL.createObjectURL(b))
+  const makeUrl = opts.makeUrl ?? ((b: Blob) => blobUrl(b, b.type))
   const revokeUrl = opts.revokeUrl ?? ((u: string) => URL.revokeObjectURL(u))
   const memoryMax = opts.memoryMax ?? 1500
   const storedBytes = opts.storedBytes ?? STORED_BYTES

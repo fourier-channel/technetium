@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import { useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { observeCryptoIdentity, observeKeyBackup } from '../client/crypto'
@@ -593,7 +594,7 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
           if (!client) return
           const json = await exportRoomKeys(client)
           if (!json) { setResetNote('The export could not be made. Nothing has been changed.'); return }
-          const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+          const url = blobUrl(new TextEncoder().encode(json), 'application/json')
           const a = document.createElement('a')
           a.href = url
           a.download = `element-keys-${myId.replace(/[^a-z0-9]/gi, '-')}.json`
