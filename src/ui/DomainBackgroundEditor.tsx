@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MatrixClient, Room } from 'matrix-js-sdk'
 import { describeBackgroundError, useDomainBackground } from '../client/useDomainBackground'
@@ -59,7 +60,7 @@ export function DomainBackgroundEditor({
     fileRef.current = file
     setImgUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev)
-      return URL.createObjectURL(file)
+      return blobUrl(file, file.type)
     })
     setTransform(IDENTITY_TRANSFORM)
     setMode('interact')

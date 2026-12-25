@@ -1,3 +1,4 @@
+import { blobUrl } from '../client/blobUrl'
 import {
   useState,
   useRef,
@@ -364,7 +365,7 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
       ...ok.map((file) => ({
         id: crypto.randomUUID(),
         file,
-        previewUrl: URL.createObjectURL(file),
+        previewUrl: blobUrl(file, file.type),
       })),
     ])
   }
