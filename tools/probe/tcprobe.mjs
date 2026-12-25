@@ -471,7 +471,7 @@ export async function markBeforeLogOut(page) {
 
 /** Signs tcprobe in on the sign-in server's own page `m` (the account page's
  *  form), so what a sign-out left can be checked and ended there. */
-async function accountSignIn(m) {
+export async function accountSignIn(m) {
   const env = creds()
   await m.click('input[name="username"]'); await m.keyboard.insertText(env.TC_PROBE_USER)
   await m.click('input[name="password"]'); await m.keyboard.insertText(env.TC_PROBE_PASSWORD)
