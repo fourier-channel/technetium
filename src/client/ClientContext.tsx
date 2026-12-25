@@ -14,7 +14,7 @@ import { createTokenRefreshFunction, type TrackedTokenRefresh } from './tokenRef
 import { watchTokenLife } from './earlyRefreshWatch'
 import { signInExpiry } from './earlyRefresh'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
-import { planSessionEnd, type SessionEndReason } from './sessionEnd'
+import { planSessionEnd, resumeFailureReason, type SessionEndReason } from './sessionEnd'
 import { clearAccountKeys } from './localKeys'
 import { executePurge } from './browserPurge'
 import { clearOidcState, signOutDoneText, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
@@ -340,9 +340,10 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         setStatus('error')
         return
       }
-      // Refresh also failed (refresh token dead) -> session is truly gone.
-      // Keeps this user's sync cache: see sessionEnd.ts.
-      void endSession('resume_failed')
+      // A refusal (the session was ended elsewhere while no tab was open) ends
+      // as a revoke, cache and all; anything else is a failed resume, which
+      // keeps this user's sync cache. See sessionEnd.ts resumeFailureReason.
+      void endSession(resumeFailureReason(err))
     }
   }
 

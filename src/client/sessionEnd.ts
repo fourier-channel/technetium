@@ -17,8 +17,12 @@
 // literals to stay in step.
 //
 // A failed resume stays the exception, for the reason the original comment
-// gave: the user whose token merely expired is likely to come straight back,
-// and their cache is worth keeping.
+// gave: the user whose resume could not run (the server unreachable, the
+// refresh unable to complete) is likely to come straight back, and their
+// cache is worth keeping. A resume the server REFUSED is not that: it is a
+// revoke found on the next load instead of while the tab was open, and it
+// ends as one (resumeFailureReason, below). An access token that has merely
+// run out is refreshed on the way and never fails the resume at all.
 
 export type SessionEndReason =
   // The user chose to sign out.
@@ -28,9 +32,12 @@ export type SessionEndReason =
   // reason here ever deletes.
   | 'purge'
   // The server rejected our token and no refresh can save it: signed out from
-  // another device, session killed server-side, or banned.
+  // another device, session killed server-side, or banned. Found either while
+  // the tab is open (the SDK's SessionLoggedOut) or on the next load, when the
+  // stored session is refused (resumeFailureReason).
   | 'revoked'
-  // A stored session could not be brought up (dead refresh token, network).
+  // A stored session could not be brought up for a reason that is not a
+  // refusal: the server could not be reached, or the refresh could not run.
   | 'resume_failed'
   // The stored session named one device but its tokens were another's: a tab
   // on an older login had written over the record (sessionIdentity.ts). The
@@ -91,3 +98,23 @@ export const SESSION_END_REASONS: readonly SessionEndReason[] = [
   'resume_failed',
   'foreign_tokens',
 ]
+
+// Why a stored session could not be brought back up, read from what the resume
+// threw. The SDK refreshes an expired access token on the way, so by the time
+// an error gets here the refresh has already been tried, and the SDK has
+// already decided what its outcome meant (matrix-js-sdk http-api/fetch.js and
+// refresh.js, 41.6.0):
+//  - M_UNKNOWN_TOKEN reaches the caller only when the SDK concluded the
+//    session is over: the sign-in server refused the refresh (an OIDC error
+//    response), there was no refresh token, or the homeserver disowned a token
+//    that had not yet expired. That is a revoke, and it ends like one.
+//  - A refresh that could not run (network down, the sign-in server answering
+//    with something that is not a refusal) arrives as TokenRefreshError, with
+//    no errcode. A failed whoami for any other reason has some other errcode or
+//    none. All of that is a failed resume: the session may be fine.
+// Matched on the errcode alone, not on the SDK's classes, so this module stays
+// loadable by the check suite without the SDK.
+export function resumeFailureReason(err: unknown): 'revoked' | 'resume_failed' {
+  const code = typeof err === 'object' && err !== null ? (err as { errcode?: unknown }).errcode : undefined
+  return code === 'M_UNKNOWN_TOKEN' ? 'revoked' : 'resume_failed'
+}

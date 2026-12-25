@@ -86,5 +86,49 @@ check(
   [...covered],
 )
 
+// A failed resume is told from a refused one. The refusal is the session
+// ended elsewhere while no tab was open, and it must end like any revoke;
+// only a resume that could not run keeps the cache. Loaded dynamically so a
+// tree without the classifier fails here by name.
+{
+  type Classify = (err: unknown) => SessionEndReason
+  let classify: Classify | null = null
+  try {
+    const mod = await import('../src/client/sessionEnd.ts') as { resumeFailureReason?: Classify }
+    classify = typeof mod.resumeFailureReason === 'function' ? mod.resumeFailureReason : null
+  } catch { classify = null }
+  check('resumeFailureReason exists', classify !== null)
+  const c = classify ?? (() => 'resume_failed' as SessionEndReason)
+  // Shapes as matrix-js-sdk 41.6.0 throws them; the check may not load the SDK.
+  const matrixError = (errcode: string, httpStatus: number) =>
+    Object.assign(new Error(errcode), { name: 'M_ERROR', errcode, httpStatus, data: { errcode } })
+  class TokenRefreshError extends Error { get name() { return 'TokenRefreshError' } }
+  check('a refused refresh (M_UNKNOWN_TOKEN rethrown by the SDK) is a revoke',
+    classify !== null && c(matrixError('M_UNKNOWN_TOKEN', 401)) === 'revoked')
+  check('and a revoke found on resume drops the cache like a logout',
+    classify !== null && planSessionEnd(c(matrixError('M_UNKNOWN_TOKEN', 401))).deleteSyncStore === true)
+  check('a refresh that could not run (TokenRefreshError) is a failed resume',
+    c(new TokenRefreshError('fetch failed')) === 'resume_failed')
+  check('a network failure is a failed resume', c(new TypeError('NetworkError when attempting to fetch resource.')) === 'resume_failed')
+  check('a timeout is a failed resume', c(Object.assign(new Error('timed out'), { name: 'AbortError' })) === 'resume_failed')
+  check('another server error is a failed resume', c(matrixError('M_UNKNOWN', 500)) === 'resume_failed')
+  check('a rate limit is a failed resume', c(matrixError('M_LIMIT_EXCEEDED', 429)) === 'resume_failed')
+  check('a 401 without the errcode is not guessed into a revoke', c(Object.assign(new Error('401'), { httpStatus: 401 })) === 'resume_failed')
+  check('null, undefined and strings are failed resumes',
+    c(null) === 'resume_failed' && c(undefined) === 'resume_failed' && c('M_UNKNOWN_TOKEN') === 'resume_failed')
+  check('a failed resume keeps the cache', planSessionEnd(c(new TypeError('x'))).deleteSyncStore === false)
+
+  // The resume path uses it: the catch hands the error to the classifier, and
+  // no longer ends every throw as a failed resume.
+  const { readFileSync } = await import('node:fs')
+  const ctx = readFileSync(new URL('../src/client/ClientContext.tsx', import.meta.url), 'utf8')
+  const resume = ctx.slice(ctx.indexOf('async function resumeSession('), ctx.indexOf('async function resumeSession(') + 4000)
+  const tail = resume.slice(0, resume.indexOf('\n  }\n'))
+  check('resumeSession ends a throw through resumeFailureReason(err)',
+    /void endSession\(resumeFailureReason\(err\)\)/.test(tail))
+  check('and never ends it as a bare resume_failed',
+    !/endSession\('resume_failed'\)/.test(tail))
+}
+
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
 console.log('\nall ok')
