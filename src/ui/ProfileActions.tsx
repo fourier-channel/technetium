@@ -4,6 +4,7 @@ import { canIgnore, isIgnored, setIgnored } from '../client/ignoredUsers'
 import { startDm } from '../client/dm'
 import { recordDmNotice } from '../client/dmNotice'
 import { describeInviteError } from '../client/userDirectory'
+import { describeRoomInviteError, dmIsFull } from '../client/dmInvite'
 import { useProfilePanel } from './profilePanelContext'
 import { describePowerError, powerEdit, requiredToSetPower, type Tier } from '../client/powerLevels'
 import { PowerRefused, powerIO, setUserLevel } from '../client/powerWrite'
@@ -249,7 +250,7 @@ function OtherProfileActions({
       await client.invite(room.roomId, userId)
       setNotice('Invite sent.')
     } catch (err) {
-      setNotice(describeInviteError(err))
+      setNotice(describeRoomInviteError(err, room))
     } finally {
       setBusy(false)
     }
@@ -294,7 +295,7 @@ function OtherProfileActions({
       <ActionBtn onClick={() => void message()} disabled={busy}>
         Message
       </ActionBtn>
-      {room && !alreadyHere && (
+      {room && !alreadyHere && !dmIsFull(room) && (
         <ActionBtn onClick={() => void invite()} disabled={busy}>
           Invite to this room
         </ActionBtn>

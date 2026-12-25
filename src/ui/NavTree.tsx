@@ -10,7 +10,7 @@ import type { NotifMap, NotifCounts } from '../client/useRoomNotifications'
 import { useNavShared } from './navShared'
 import { useRoomListSettings } from './roomListSettings'
 import { UserPicker } from './UserPicker'
-import { describeInviteError } from '../client/userDirectory'
+import { describeRoomInviteError, inviteOffered } from '../client/dmInvite'
 import { useFlipList, type FlipControl } from './flip'
 import { useThreadDrag } from './threadDrag'
 import { arrangeSiblings, roomOrderScope } from './roomOrder'
@@ -398,8 +398,9 @@ export function NavTree({
           onClose={() => setMenu(null)}
           onInvite={
             // Offered only where the room itself says this viewer may invite
-            // -- the power question answered by room state, not by role.
-            menu.node.membership === 'join' && menu.node.room && client && menu.node.room.canInvite(client.getUserId() ?? '')
+            // -- the power question answered by room state, not by role --
+            // and never into a direct message that already holds two.
+            menu.node.membership === 'join' && menu.node.room && client && inviteOffered(menu.node.room, client.getUserId() ?? '')
               ? () => setInviteNode(menu.node)
               : undefined
           }
@@ -417,7 +418,7 @@ export function NavTree({
                 await client.invite(inviteNode.roomId, userId)
                 setInviteNotice('Invite sent.')
               } catch (err) {
-                setInviteNotice(describeInviteError(err))
+                setInviteNotice(describeRoomInviteError(err, inviteNode.room))
               }
               setInviteNode(null)
             }

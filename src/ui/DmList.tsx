@@ -5,7 +5,7 @@ import { isDirect } from '../client/roomClass'
 import { adoptDm, pendingDmInviter } from '../client/dm'
 import { configureRoomEncryptionNow } from '../client/roomEncryptionConfig'
 import { reportAlways } from '../client/report'
-import { describeInviteError } from '../client/userDirectory'
+import { describeRoomInviteError, inviteOffered } from '../client/dmInvite'
 import type { TreeNode } from '../client/spaces'
 import { useRoomListSettings, nextDmFilter } from './roomListSettings'
 import { useReducedMotion } from './reducedMotion'
@@ -278,8 +278,9 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
           onClose={() => setMenu(null)}
           onInvite={
             // Offered only where the room itself says this viewer may invite
-            // -- the power question answered by room state, not by role.
-            menu.node.membership === 'join' && menu.node.room && client && menu.node.room.canInvite(client.getUserId() ?? '')
+            // -- the power question answered by room state, not by role --
+            // and never into a direct message that already holds two.
+            menu.node.membership === 'join' && menu.node.room && client && inviteOffered(menu.node.room, client.getUserId() ?? '')
               ? () => setInviteNode(menu.node)
               : undefined
           }
@@ -297,7 +298,7 @@ export function DmList({ onSelectRoom, openRoomId = null }: {
                 await client.invite(inviteNode.roomId, userId)
                 setInviteNotice('Invite sent.')
               } catch (err) {
-                setInviteNotice(describeInviteError(err))
+                setInviteNotice(describeRoomInviteError(err, inviteNode.room))
               }
               setInviteNode(null)
             }

@@ -4,6 +4,7 @@ import { useClient } from '../client/clientContextValue'
 import { startDm } from '../client/dm'
 import { recordDmNotice } from '../client/dmNotice'
 import { describeInviteError } from '../client/userDirectory'
+import { describeRoomInviteError, dmIsFull, inviteOffered } from '../client/dmInvite'
 import { UserPicker } from './UserPicker'
 import { findExistingDm } from '../client/dm'
 import { dropAction } from '../client/dragToDm'
@@ -207,7 +208,8 @@ export function MemberList({
   // which is how Matrix rejects a knock.
   const myId = client?.getUserId() ?? ''
   const knockers = room ? room.getMembersWithMembership('knock') : []
-  const canApprove = !!(room && client && room.canInvite(myId))
+  // Approving a knock is an invite, so a full direct message cannot.
+  const canApprove = !!(room && client && inviteOffered(room, myId))
   const myPower = room?.getMember(myId)?.powerLevel ?? 0
   const canDeny = !!(room && room.currentState.hasSufficientPowerLevelFor('kick', myPower))
   const answerKnock = (userId: string, approve: boolean) => {
@@ -218,7 +220,7 @@ export function MemberList({
         else await client.kick(room.roomId, userId, 'Request declined')
         setNotice(approve ? 'Approved -- they can join now.' : 'Request declined.')
       } catch (err) {
-        setNotice(describeInviteError(err))
+        setNotice(approve ? describeRoomInviteError(err, room) : describeInviteError(err))
       }
     }
     void run()
@@ -294,7 +296,8 @@ export function MemberList({
         </div>
       )}
 
-      {room && (
+      {/* No invite into a direct message that already holds two. */}
+      {room && !dmIsFull(room) && (
         <div style={{ display: 'flex', gap: 4, padding: '0 6px 6px' }}>
           <button
             type="button"
@@ -416,7 +419,7 @@ export function MemberList({
                 setPicker(null)
               } catch (err) {
                 // Surface the server's own reason rather than "it failed".
-                setNotice(describeInviteError(err))
+                setNotice(picker === 'dm' ? describeInviteError(err) : describeRoomInviteError(err, room))
                 setPicker(null)
               }
             }
