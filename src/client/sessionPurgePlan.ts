@@ -20,6 +20,11 @@ export interface PurgeableSession {
   // What MAS knows to call it, for the confirmation list.
   label: string
   lastActiveAt: string | null
+  // The MAS browser session an OAuth session was signed in through, while
+  // that browser session is still active. Ending the OAuth session alone
+  // leaves it: the browser keeps its sign-in cookie and the next person to
+  // press Sign in there is let straight back in.
+  browserSessionId?: string | null
 }
 
 export interface PurgePlan {
@@ -37,6 +42,23 @@ export function purgePlan(
   const others = sessions.filter((s) => !(thisDeviceId && s.deviceId === thisDeviceId))
   const unverified = others.filter((s) => !(s.deviceId && verifiedDeviceIds.has(s.deviceId)))
   return { unverified, others }
+}
+
+// Which browser sessions a batch ends along with its sessions. A browser
+// session is ended only when every listed session that came through it is
+// being ended: one that a kept session (this one above all, which is never
+// in the list being ended) also came through stays, and is counted, so the
+// confirmation can say a browser stays signed in rather than pretend.
+export interface BrowserPlan { end: string[]; kept: number }
+
+export function browserPlan(ending: readonly PurgeableSession[], all: readonly PurgeableSession[]): BrowserPlan {
+  const endingIds = new Set(ending.map((s) => s.id))
+  const held = new Set<string>()
+  for (const s of all) if (s.browserSessionId && !endingIds.has(s.id)) held.add(s.browserSessionId)
+  const touched = new Set<string>()
+  for (const s of ending) if (s.browserSessionId) touched.add(s.browserSessionId)
+  const end = [...touched].filter((b) => !held.has(b))
+  return { end, kept: touched.size - end.length }
 }
 
 // A short, honest list for the confirmation box. Whole when it fits; a
@@ -74,8 +96,22 @@ export function purgeOffer(total: number, plan: PurgePlan): PurgeOffer {
 }
 
 // The confirmation's first sentence, in the number it is about.
-export function purgeConfirmLine(n: number): string {
-  return n === 1
+// It says what the press ends: the sessions, and the browsers they signed in
+// through, so signing in on that browser starts over.
+export function purgeConfirmLine(n: number, browsers: BrowserPlan = { end: [], kept: 0 }): string {
+  let line = n === 1
     ? 'This session will be signed out. If it held keys that are not backed up, they are lost.'
     : `These ${n} sessions will be signed out. Any of them that held keys not backed up loses them.`
+  const b = browsers.end.length
+  if (b > 0) {
+    line += b === 1
+      ? ' The browser signed in through it is signed out too, so signing in there starts over.'
+      : ` The ${b} browsers they signed in through are signed out too, so signing in there starts over.`
+  }
+  if (browsers.kept > 0) {
+    line += browsers.kept === 1
+      ? ' One browser stays signed in, because a session you keep came through it.'
+      : ` ${browsers.kept} browsers stay signed in, because sessions you keep came through them.`
+  }
+  return line
 }

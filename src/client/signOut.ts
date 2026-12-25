@@ -1,4 +1,4 @@
-import { gql, type TokenSource } from './masSessions'
+import { gql, END_BROWSER, type TokenSource } from './masSessions'
 
 // ---------------------------------------------------------------------------
 // Signing out on the servers' side: what a logout does beyond this browser.
@@ -284,7 +284,6 @@ export async function revokeTokens(creds: SignOutCredentials, fetchImpl: SignOut
 }
 
 const VIEWER_SESSION = `query { viewerSession { __typename ... on Oauth2Session { state browserSession { id finishedAt } } } }`
-const END_BROWSER = `mutation($id: ID!) { endBrowserSession(input: { browserSessionId: $id }) { status } }`
 const AFTER_END = `query { viewerSession { __typename ... on Oauth2Session { state } } }`
 
 interface ViewerSessionAnswer {

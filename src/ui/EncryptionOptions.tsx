@@ -10,7 +10,7 @@ import { createRecovery, restoreFromRecoveryKey, type RestoreOutcome } from '../
 import { observeRecoveryKeyFacts, changeRecoveryKey } from '../client/recovery'
 import { recoveryKeyChangePlan, RECOVERY_KEY_CHANGE_TEXT, type RecoveryKeyChangeFacts } from '../client/recoveryKeyPlan'
 import { listSessions, endSessions, clientTokenSource, type ListOutcome } from '../client/masSessions'
-import { purgePlan, describeSessions, purgeOffer, purgeConfirmLine } from '../client/sessionPurgePlan'
+import { purgePlan, browserPlan, describeSessions, purgeOffer, purgeConfirmLine } from '../client/sessionPurgePlan'
 import { loadSession } from '../client/session'
 import { deviceTrust, deviceTrustLabel, observeOwnDevices, type OwnDevice } from '../client/ownDevices'
 import { startDeviceVerification, type VerificationHandle, type VerificationView } from '../client/verification'
@@ -243,16 +243,19 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
   const purgeable = Array.isArray(sessions) ? purgePlan(sessions, client?.getDeviceId() ?? null, verifiedIds) : null
   const purgeList = purgeable && purge ? purgeable[purge] : []
   const offer = purgeable && Array.isArray(sessions) ? purgeOffer(sessions.length, purgeable) : null
+  const purgeBrowsers = Array.isArray(sessions) ? browserPlan(purgeList, sessions) : { end: [], kept: 0 }
 
   const doPurge = async () => {
     if (!client || !masIssuer || purgeList.length === 0) return
     setPurgeBusy(true)
-    const r = await endSessions(masIssuer, clientTokenSource(client), purgeList)
+    const r = await endSessions(masIssuer, clientTokenSource(client), purgeList, purgeBrowsers.end)
     setPurgeBusy(false)
     setPurge(null)
-    setPurgeNote(r.failed === 0
-      ? `Signed out ${r.ended} session${r.ended === 1 ? '' : 's'}.`
-      : `Signed out ${r.ended}; ${r.failed} could not be ended.`)
+    const browsers = r.browsersEnded > 0 ? ` and ${r.browsersEnded} browser${r.browsersEnded === 1 ? '' : 's'}` : ''
+    const failed = r.failed + r.browsersFailed
+    setPurgeNote(failed === 0
+      ? `Signed out ${r.ended} session${r.ended === 1 ? '' : 's'}${browsers}.`
+      : `Signed out ${r.ended}${browsers}; ${failed} could not be ended.`)
     setReload((n) => n + 1)
   }
 
@@ -326,7 +329,7 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
         </div>
         {purge ? (
           <div className="tc-settings-confirm">
-            <p>{purgeConfirmLine(purgeList.length)}</p>
+            <p>{purgeConfirmLine(purgeList.length, purgeBrowsers)}</p>
             <ul className="tc-settings-detail">
               {describeSessions(purgeList).map((line) => <li key={line}>{line}</li>)}
             </ul>

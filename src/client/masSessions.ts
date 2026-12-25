@@ -87,7 +87,7 @@ export async function gql<T>(
 
 interface UserAgent { name: string | null; os: string | null }
 interface CompatNode { id: string; deviceId: string | null; humanName: string | null; userAgent: UserAgent | null; lastActiveAt: string | null; createdAt: string }
-interface OauthNode { id: string; scope: string; humanName: string | null; userAgent: UserAgent | null; client: { clientName: string | null } | null; lastActiveAt: string | null; createdAt: string }
+interface OauthNode { id: string; scope: string; humanName: string | null; userAgent: UserAgent | null; client: { clientName: string | null } | null; lastActiveAt: string | null; createdAt: string; browserSession: { id: string; finishedAt: string | null } | null }
 interface Page<N> { edges: { node: N }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } }
 interface ViewerPage {
   viewer: { __typename: string; compatSessions?: Page<CompatNode>; oauth2Sessions?: Page<OauthNode> }
@@ -101,7 +101,7 @@ const LIST = `query($after: String) {
         pageInfo { hasNextPage endCursor }
       }
       oauth2Sessions(state: ACTIVE, first: 100, after: $after) {
-        edges { node { id scope humanName lastActiveAt createdAt userAgent { name os } client { clientName } } }
+        edges { node { id scope humanName lastActiveAt createdAt userAgent { name os } client { clientName } browserSession { id finishedAt } } }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -161,7 +161,7 @@ export async function listSessions(issuer: string, source: TokenSource): Promise
       out.push({ id: c.id, kind: 'compat', deviceId: c.deviceId, label: label(c.humanName, c.userAgent, null), lastActiveAt: c.lastActiveAt })
     }
     for (const o of oauth) {
-      out.push({ id: o.id, kind: 'oauth', deviceId: deviceIdFromScope(o.scope), label: label(o.humanName, o.userAgent, o.client?.clientName ?? null), lastActiveAt: o.lastActiveAt })
+      out.push({ id: o.id, kind: 'oauth', deviceId: deviceIdFromScope(o.scope), label: label(o.humanName, o.userAgent, o.client?.clientName ?? null), lastActiveAt: o.lastActiveAt, browserSessionId: o.browserSession && !o.browserSession.finishedAt ? o.browserSession.id : null })
     }
     return out
   } catch (err) {
@@ -173,11 +173,18 @@ export async function listSessions(issuer: string, source: TokenSource): Promise
 const END_COMPAT = `mutation($id: ID!) { endCompatSession(input: { compatSessionId: $id }) { status } }`
 const END_OAUTH = `mutation($id: ID!) { endOauth2Session(input: { oauth2SessionId: $id }) { status } }`
 
-export interface EndResult { ended: number; failed: number }
+export const END_BROWSER = `mutation($id: ID!) { endBrowserSession(input: { browserSessionId: $id }) { status } }`
+
+export interface EndResult { ended: number; failed: number; browsersEnded: number; browsersFailed: number }
 
 // One mutation per session, sequentially: MAS rate-limits, and a failure in
 // the middle must leave a countable result rather than a rejected batch.
-export async function endSessions(issuer: string, source: TokenSource, sessions: readonly PurgeableSession[]): Promise<EndResult> {
+// Then each browser session in `browsers` (sessionPurgePlan.browserPlan),
+// which the owner may end (masAdmin.ts): without it the browser a session
+// came through keeps its MAS cookie and signs straight back in.
+export async function endSessions(
+  issuer: string, source: TokenSource, sessions: readonly PurgeableSession[], browsers: readonly string[] = [],
+): Promise<EndResult> {
   let ended = 0
   let failed = 0
   for (const s of sessions) {
@@ -192,5 +199,16 @@ export async function endSessions(issuer: string, source: TokenSource, sessions:
       failed++
     }
   }
-  return { ended, failed }
+  let browsersEnded = 0
+  let browsersFailed = 0
+  for (const id of browsers) {
+    try {
+      const r = await gql<{ endBrowserSession: { status: string } }>(issuer, source, END_BROWSER, { id })
+      if (r !== 'unauthorized' && r !== 'failed' && r.data.endBrowserSession.status === 'ENDED') browsersEnded++
+      else browsersFailed++
+    } catch {
+      browsersFailed++
+    }
+  }
+  return { ended, failed, browsersEnded, browsersFailed }
 }
