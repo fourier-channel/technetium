@@ -10,7 +10,7 @@
 //   - nav:  the identity provider lives on a host the first allow-list missed
 
 const { parseArgv } = require('../quickqueue')
-const { isFirstParty } = require('../navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad } = require('../navpolicy')
 
 const APP_PATH = '/opt/technetium/resources/app'
 const APP_ORIGIN = 'https://tc.41chan.net'
@@ -60,6 +60,44 @@ report(isFirstParty('https://auth.41chan.net/', 'http://localhost:5173') === fal
   'localhost has no siblings', 'false')
 report(isFirstParty('http://localhost:5173/cb', 'http://localhost:5173') === true,
   'localhost matches itself', 'true')
+
+// What the shell hands the OS. Anything but a plain web address must stay in
+// the app: file: and UNC open or run files, smb: authenticates to a remote
+// host, ms-* and search-ms reach Windows handlers.
+const externalCases = [
+  ['https link', 'https://example.com/thread?x=1', 'https://example.com/thread?x=1'],
+  ['http link', 'http://example.com/', 'http://example.com/'],
+  ['file url', 'file:///C:/Windows/win.ini', null],
+  ['file url to a host (UNC)', 'file://attacker.example/share/x.exe', null],
+  ['bare UNC path', '\\\\attacker.example\\share\\x.exe', null],
+  ['smb', 'smb://attacker.example/share', null],
+  ['ms-msdt', 'ms-msdt:/id PCWDiagnostic', null],
+  ['ms-settings', 'ms-settings:', null],
+  ['search-ms', 'search-ms:query=x&crumb=location:\\\\attacker.example', null],
+  ['javascript', 'javascript:alert(1)', null],
+  ['data', 'data:text/html,x', null],
+  ['credentials in a web address', 'https://user:pw@example.com/', null],
+  ['not a string', undefined, null],
+]
+console.log('-- navpolicy.externalUrl')
+for (const [name, url, want] of externalCases) {
+  const got = externalUrl(url)
+  report(got === want, name, `${got} ${url}`)
+}
+
+const frameCases = [
+  ['booru panel', 'https://booru.41chan.net/posts/1', true],
+  ['sign-in door', 'https://auth.41chan.net/login', true],
+  ['frame start', 'about:blank', true],
+  ['off-site link in a frame', 'https://attacker.example/', false],
+  ['file url in a frame', 'file:///etc/passwd', false],
+  ['data url in a frame', 'data:text/html,x', false],
+]
+console.log('-- navpolicy.frameMayLoad')
+for (const [name, url, want] of frameCases) {
+  const got = frameMayLoad(url, APP_ORIGIN)
+  report(got === want, name, `${got} ${url}`)
+}
 
 console.log(failed === 0 ? '\nALL CHECKS PASS' : `\n${failed} CHECK(S) FAILED`)
 process.exit(failed === 0 ? 0 : 1)

@@ -20,7 +20,7 @@ const path = require('node:path')
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron')
 const settings = require('./settings')
 const quickqueue = require('./quickqueue')
-const { isFirstParty } = require('./navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad } = require('./navpolicy')
 
 const APP_ORIGIN = process.env.TECHNETIUM_ORIGIN || 'https://tc.41chan.net'
 
@@ -113,8 +113,19 @@ function createWindow(s) {
   // Anything that is not our origin opens in the user's real browser. Without
   // this a link in a message would navigate the app window away from the
   // client, and the user would have no address bar to get back with.
+  // Every URL handed to the OS goes through openOutside: web addresses only
+  // (navpolicy.externalUrl says why), anything else is dropped with a line.
+  const openOutside = (url) => {
+    const href = externalUrl(url)
+    if (!href) {
+      log('[nav] not opened outside (not a web address):', String(url).slice(0, 80))
+      return
+    }
+    shell.openExternal(href)
+  }
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    openOutside(url)
     return { action: 'deny' }
   })
 
@@ -129,7 +140,18 @@ function createWindow(s) {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!isFirstParty(url, APP_ORIGIN)) {
       event.preventDefault()
-      shell.openExternal(url)
+      openOutside(url)
+    }
+  })
+
+  // will-navigate is the main frame only. A framed page (the booru panel) that
+  // follows a link off-site would otherwise load that site inside the app
+  // window, where it can call window.open and reach the handler above.
+  mainWindow.webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return
+    if (!frameMayLoad(details.url, APP_ORIGIN)) {
+      details.preventDefault()
+      openOutside(details.url)
     }
   })
 

@@ -115,7 +115,9 @@ function parseTag(raw: unknown, fallbackCategory: TagCategory): MediaTag | null 
       name,
       category: o.category !== undefined ? asCategory(o.category) : fallbackCategory,
       score: asScore(o.score ?? o.confidence),
-      url: typeof o.url === 'string' ? o.url : undefined,
+      // A web address only, as for `source` below: the pill renders it as a
+      // link, and a link's scheme is whatever the event's writer chose.
+      url: typeof o.url === 'string' && /^https?:\/\//i.test(o.url) ? o.url : undefined,
     }
   }
   return null

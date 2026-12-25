@@ -54,4 +54,33 @@ function isFirstParty(url, appOrigin) {
   return u.hostname === base || u.hostname.endsWith('.' + base)
 }
 
-module.exports = { isFirstParty, baseDomainOf }
+// What may be handed to the operating system. shell.openExternal runs any
+// scheme the OS has a handler for: file: and UNC paths open or execute files,
+// smb: authenticates to a remote host, ms-* and search-ms reach Windows
+// handlers. A URL arriving from a page (window.open, a link, a framed site) is
+// written by whoever wrote that page, so only a web address leaves: http(s),
+// parsed, with no credentials in it. Returns the normalized href, or null.
+function externalUrl(url) {
+  if (typeof url !== 'string') return null
+  let u
+  try {
+    u = new URL(url)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+  if (u.username || u.password) return null
+  return u.href
+}
+
+// What a SUBFRAME may load in place. The two frames the client draws (the booru
+// panel and the sign-in door) are first-party; anything else a framed page
+// navigates to would sit inside the app window with no address bar, so it is
+// cancelled and, if it is a web address, opened in the user's browser instead.
+// about:blank and about:srcdoc are how a frame starts, and carry nothing.
+function frameMayLoad(url, appOrigin) {
+  if (url === 'about:blank' || url === 'about:srcdoc') return true
+  return isFirstParty(url, appOrigin)
+}
+
+module.exports = { isFirstParty, baseDomainOf, externalUrl, frameMayLoad }
