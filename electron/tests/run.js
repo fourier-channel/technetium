@@ -10,7 +10,7 @@
 //   - nav:  the identity provider lives on a host the first allow-list missed
 
 const { parseArgv } = require('../quickqueue')
-const { isFirstParty, externalUrl, frameMayLoad } = require('../navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad, permissionAllowed, isConsentSender } = require('../navpolicy')
 
 const APP_PATH = '/opt/technetium/resources/app'
 const APP_ORIGIN = 'https://tc.41chan.net'
@@ -96,6 +96,45 @@ const frameCases = [
 console.log('-- navpolicy.frameMayLoad')
 for (const [name, url, want] of frameCases) {
   const got = frameMayLoad(url, APP_ORIGIN)
+  report(got === want, name, `${got} ${url}`)
+}
+
+// What a page may be granted. Electron approves everything with no handler,
+// openExternal included, so the table pins the refusals as well as the grants.
+const permCases = [
+  ['copy, from the client', 'clipboard-sanitized-write', 'https://tc.41chan.net/room/x', true],
+  ['full screen, from the client', 'fullscreen', 'https://tc.41chan.net/', true],
+  ['copy, from the booru panel', 'clipboard-sanitized-write', 'https://booru.41chan.net/posts/1', true],
+  ['openExternal, first party', 'openExternal', 'https://tc.41chan.net/', false],
+  ['openExternal, off-site frame', 'openExternal', 'https://attacker.example/', false],
+  ['copy, off-site frame', 'clipboard-sanitized-write', 'https://attacker.example/', false],
+  ['notifications', 'notifications', 'https://tc.41chan.net/', false],
+  ['camera and microphone', 'media', 'https://tc.41chan.net/', false],
+  ['location', 'geolocation', 'https://tc.41chan.net/', false],
+  ['clipboard read', 'clipboard-read', 'https://tc.41chan.net/', false],
+  ['a local file page', 'fullscreen', 'file:///opt/technetium/consent/consent.html', false],
+  ['no requesting url', 'fullscreen', undefined, false],
+]
+console.log('-- navpolicy.permissionAllowed')
+for (const [name, permission, url, want] of permCases) {
+  const got = permissionAllowed(permission, url, APP_ORIGIN)
+  report(got === want, name, `${got} ${permission} ${url}`)
+}
+
+// Who the QuickQueue channels answer: the consent file, nothing else.
+const CONSENT = 'file:///opt/technetium/resources/app/consent/consent.html'
+const consentCases = [
+  ['the consent page', CONSENT, true],
+  ['the consent page with a hash', CONSENT + '#x', true],
+  ['the remote client', 'https://tc.41chan.net/', false],
+  ['a sibling host', 'https://booru.41chan.net/', false],
+  ['another local file', 'file:///opt/technetium/resources/app/other.html', false],
+  ['a file url on a host', 'file://attacker.example/opt/technetium/resources/app/consent/consent.html', false],
+  ['no sender frame', undefined, false],
+]
+console.log('-- navpolicy.isConsentSender')
+for (const [name, url, want] of consentCases) {
+  const got = isConsentSender(url, CONSENT)
   report(got === want, name, `${got} ${url}`)
 }
 

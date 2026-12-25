@@ -17,12 +17,15 @@
 // ---------------------------------------------------------------------------
 
 const path = require('node:path')
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron')
+const { pathToFileURL } = require('node:url')
+const { app, BrowserWindow, Menu, shell, ipcMain, session } = require('electron')
 const settings = require('./settings')
 const quickqueue = require('./quickqueue')
-const { isFirstParty, externalUrl, frameMayLoad } = require('./navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad, permissionAllowed, isConsentSender } = require('./navpolicy')
 
 const APP_ORIGIN = process.env.TECHNETIUM_ORIGIN || 'https://tc.41chan.net'
+const CONSENT_PATH = path.join(__dirname, 'consent', 'consent.html')
+const CONSENT_URL = pathToFileURL(CONSENT_PATH).href
 
 const log = (...a) => console.log(...a)
 
@@ -62,6 +65,17 @@ function start() {
   }
 
   quickqueue.applyIntegrations(s, log)
+
+  // Both windows use the default session. With no handlers Electron approves
+  // every permission request, openExternal included; navpolicy.permissionAllowed
+  // says what is granted and why.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const ok = permissionAllowed(permission, details?.requestingUrl, APP_ORIGIN)
+    if (!ok) log('[perm] refused:', permission)
+    callback(ok)
+  })
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
+    permissionAllowed(permission, requestingOrigin, APP_ORIGIN))
 
   createWindow(s)
   buildMenu()
@@ -191,7 +205,7 @@ function openConsent() {
       preload: path.join(__dirname, 'preload.js'),
     },
   })
-  consentWindow.loadFile(path.join(__dirname, 'consent', 'consent.html'))
+  consentWindow.loadFile(CONSENT_PATH)
   consentWindow.on('closed', () => { consentWindow = null })
 }
 
@@ -199,9 +213,24 @@ function openConsent() {
 // Two channels, both narrow. The renderer can read the two booleans and write
 // the two booleans. It cannot reach the filesystem, the registry, or anything
 // else, because nothing else is exposed.
-ipcMain.handle('qq:get', () => settings.read().quickQueue)
+//
+// The preload is in the remote client's window as well, so every channel
+// answers only the consent page itself (navpolicy.isConsentSender): a page
+// that reached the main window cannot flip the integrations or mark consent
+// as shown.
+const fromConsent = (e, channel) => {
+  if (isConsentSender(e.senderFrame?.url, CONSENT_URL)) return true
+  log(`[ipc] ${channel} refused: not the consent page`)
+  return false
+}
 
-ipcMain.handle('qq:set', (_e, next) => {
+ipcMain.handle('qq:get', (e) => {
+  if (!fromConsent(e, 'qq:get')) throw new Error('qq:get answers the consent page only')
+  return settings.read().quickQueue
+})
+
+ipcMain.handle('qq:set', (e, next) => {
+  if (!fromConsent(e, 'qq:set')) throw new Error('qq:set answers the consent page only')
   const clean = {
     contextMenu: next?.contextMenu === true,
     keybind: next?.keybind === true,
@@ -211,7 +240,8 @@ ipcMain.handle('qq:set', (_e, next) => {
   return s.quickQueue
 })
 
-ipcMain.on('qq:close', () => {
+ipcMain.on('qq:close', (e) => {
+  if (!fromConsent(e, 'qq:close')) return
   if (consentWindow && !consentWindow.isDestroyed()) consentWindow.close()
 })
 

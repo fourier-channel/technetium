@@ -83,4 +83,38 @@ function frameMayLoad(url, appOrigin) {
   return isFirstParty(url, appOrigin)
 }
 
-module.exports = { isFirstParty, baseDomainOf, externalUrl, frameMayLoad }
+// What a page may be granted. Electron approves every permission request when
+// no handler is installed, and that includes 'openExternal': a framed page
+// that navigates itself to a registered scheme would launch the OS handler
+// without passing through window.open or will-navigate at all. So the shell
+// installs handlers that answer from this one function: never openExternal
+// (the only route to the OS is openOutside, behind externalUrl), and
+// otherwise only what the client uses -- copy to the clipboard, and a video
+// going full screen -- and only for a first-party page. Anything else the
+// client starts to need is added here, beside its test, on purpose.
+const GRANTABLE = new Set(['clipboard-sanitized-write', 'fullscreen'])
+
+function permissionAllowed(permission, url, appOrigin) {
+  if (permission === 'openExternal') return false
+  if (!GRANTABLE.has(permission)) return false
+  return typeof url === 'string' && isFirstParty(url, appOrigin)
+}
+
+// Whether an IPC message came from the local consent page. The preload runs in
+// the remote client's window too, so the main process answers the QuickQueue
+// channels only for a sender frame whose URL is the consent file itself:
+// file:, same host (empty), same path. A remote page, or any other local
+// file, is refused.
+function isConsentSender(senderUrl, consentUrl) {
+  if (typeof senderUrl !== 'string' || typeof consentUrl !== 'string') return false
+  let a, b
+  try {
+    a = new URL(senderUrl)
+    b = new URL(consentUrl)
+  } catch {
+    return false
+  }
+  return a.protocol === 'file:' && b.protocol === 'file:' && a.host === b.host && a.pathname === b.pathname
+}
+
+module.exports = { isFirstParty, baseDomainOf, externalUrl, frameMayLoad, permissionAllowed, isConsentSender }
