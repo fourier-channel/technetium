@@ -19,6 +19,7 @@
 import type { MatrixClient } from 'matrix-js-sdk'
 import { gateBlockers, type ResetGate, type ResetPlan } from './resetPlan'
 import { crossSigningResetUrl, needsApproval } from './uiaReset'
+import { MIN_PASSPHRASE, openKeyFile, sealKeyFile } from './keyExportFile'
 
 export type ResetOutcome =
   | { ok: true; exportedBytes: number }
@@ -29,9 +30,10 @@ export type ResetOutcome =
   // failure -- a step they declined or did not finish.
   | { ok: false; reason: 'not-approved' }
 
-// Room keys as JSON, for the user to save before anything is destroyed. Kept
-// separate from the reset so the export can be taken -- and re-taken -- without
-// committing to anything.
+// Room keys as JSON, IN MEMORY: performReset's own insurance step and the
+// input to exportRoomKeyFile below. Never hand this to a download -- the file
+// the user keeps is the sealed one. Kept separate from the reset so the export
+// can be taken -- and re-taken -- without committing to anything.
 export async function exportRoomKeys(client: MatrixClient): Promise<string | null> {
   const crypto = client.getCrypto()
   if (!crypto) return null
@@ -43,17 +45,39 @@ export async function exportRoomKeys(client: MatrixClient): Promise<string | nul
   }
 }
 
-// Restore an export taken before a reset. The other half of D-e2: an export
-// nobody can import is a placebo.
-export async function importRoomKeys(client: MatrixClient, json: string): Promise<boolean> {
-  const crypto = client.getCrypto()
-  if (!crypto) return false
+// The export as the FILE the user saves: sealed under their passphrase
+// (keyExportFile.ts says why and how). This is the only form that may leave
+// the browser; the clear JSON above stays in memory.
+export async function exportRoomKeyFile(client: MatrixClient, passphrase: string): Promise<string | null> {
+  if (passphrase.length < MIN_PASSPHRASE) return null
+  const json = await exportRoomKeys(client)
+  if (json === null) return null
   try {
-    await crypto.importRoomKeysAsJson(json)
-    return true
+    return await sealKeyFile(json, passphrase)
+  } catch (err) {
+    console.error('[reset] sealing the key export failed', err)
+    return null
+  }
+}
+
+export type ImportOutcome =
+  | { ok: true }
+  | { ok: false; reason: 'needs-passphrase' | 'wrong-passphrase' | 'not-a-key-file' | 'no-crypto' | 'failed' }
+
+// Restore an export taken before a reset. The other half of D-e2: an export
+// nobody can import is a placebo. Takes either form: a sealed file with its
+// passphrase, or a clear JSON export an earlier version saved.
+export async function importRoomKeys(client: MatrixClient, text: string, passphrase?: string): Promise<ImportOutcome> {
+  const crypto = client.getCrypto()
+  if (!crypto) return { ok: false, reason: 'no-crypto' }
+  const read = await openKeyFile(text, passphrase)
+  if (!read.ok) return read
+  try {
+    await crypto.importRoomKeysAsJson(read.json)
+    return { ok: true }
   } catch (err) {
     console.error('[reset] key import failed', err)
-    return false
+    return { ok: false, reason: 'failed' }
   }
 }
 

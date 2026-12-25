@@ -16,7 +16,8 @@ import { deviceTrust, deviceTrustLabel, observeOwnDevices, type OwnDevice } from
 import { startDeviceVerification, type VerificationHandle, type VerificationView } from '../client/verification'
 import { verificationStage } from '../client/verificationStage'
 import { gateBlockers, resetCopy, resetPlan } from '../client/resetPlan'
-import { exportRoomKeys, performReset } from '../client/cryptoReset'
+import { exportRoomKeyFile, performReset } from '../client/cryptoReset'
+import { MIN_PASSPHRASE } from '../client/keyExportFile'
 import { deviceWindow, flowPage, holdPage, nextFirst, prevFirst, rowsThatFit, type ManagePage } from './manageSessionPages'
 
 // ---------------------------------------------------------------------------
@@ -104,6 +105,10 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
   const [resetOpen, setResetOpen] = useState(false)
   const [exported, setExported] = useState(false)
   const [cannotExport, setCannotExport] = useState(false)
+  // The passphrase that seals the saved export (client/keyExportFile.ts).
+  // Held only while the takeover is open; never stored.
+  const [exportPass, setExportPass] = useState('')
+  const [exportPass2, setExportPass2] = useState('')
   const [typedId, setTypedId] = useState('')
   const [resetBusy, setResetBusy] = useState(false)
   const [resetNote, setResetNote] = useState<string | null>(null)
@@ -593,18 +598,20 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
         const myId = client?.getUserId() ?? ''
         const gate = { exportedOrAcknowledged: exported || cannotExport, typedMatrixId: typedId }
         const blockers = gateBlockers(gate, myId, plan)
+        const passOk = exportPass.length >= MIN_PASSPHRASE && exportPass === exportPass2
         const doExport = async () => {
           if (!client) return
-          const json = await exportRoomKeys(client)
-          if (!json) { setResetNote('The export could not be made. Nothing has been changed.'); return }
-          const url = blobUrl(new TextEncoder().encode(json), 'application/json')
+          if (!passOk) return
+          const sealed = await exportRoomKeyFile(client, exportPass)
+          if (!sealed) { setResetNote('The export could not be made. Nothing has been changed.'); return }
+          const url = blobUrl(new TextEncoder().encode(sealed), 'text/plain')
           const a = document.createElement('a')
           a.href = url
-          a.download = `element-keys-${myId.replace(/[^a-z0-9]/gi, '-')}.json`
+          a.download = `element-keys-${myId.replace(/[^a-z0-9]/gi, '-')}.txt`
           a.click()
           URL.revokeObjectURL(url)
           setExported(true)
-          setResetNote('Export saved. Keep it somewhere you will still have after this.')
+          setResetNote('Export saved, locked with your passphrase. Keep the file and the passphrase somewhere you will still have after this; the file is no use without it.')
         }
         const doReset = async () => {
           if (!client) return
@@ -631,6 +638,8 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
             setTypedId('')
             setExported(false)
             setCannotExport(false)
+            setExportPass('')
+            setExportPass2('')
             setReload((n) => n + 1)
             return
           }
@@ -671,8 +680,30 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
                 <ul className="tc-settings-detail">{copy.willKeep.map((l) => <li key={l}>{l}</li>)}</ul>
 
                 <h4 className="tc-settings-subhead">1. Save your keys</h4>
+                <p className="tc-settings-note">
+                  The export is locked with a passphrase you choose, at least {MIN_PASSPHRASE} characters.
+                  Any Matrix app that imports keys can open it with that passphrase, and nobody can without it.
+                </p>
                 <div className="tc-settings-confirm">
-                  <button type="button" className="tc-pill" disabled={resetBusy} onClick={() => { void doExport() }}>
+                  <input
+                    className="tc-input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={exportPass}
+                    onChange={(e) => setExportPass(e.target.value)}
+                    aria-label="Passphrase for the key export"
+                    placeholder="Passphrase"
+                  />
+                  <input
+                    className="tc-input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={exportPass2}
+                    onChange={(e) => setExportPass2(e.target.value)}
+                    aria-label="The same passphrase again"
+                    placeholder="Passphrase again"
+                  />
+                  <button type="button" className="tc-pill" disabled={resetBusy || !passOk} onClick={() => { void doExport() }}>
                     {exported ? 'Save the export again' : 'Save a key export'}
                   </button>
                   <label>

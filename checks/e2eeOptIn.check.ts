@@ -59,8 +59,14 @@ console.log('== the switch is gone')
   const start = ctx.slice(ctx.indexOf('const startSyncedClient = async'))
   check('crypto is initialised with no condition in front of it', /\n    const up = await initCrypto\(c, setCryptoLoad\)\n/.test(start))
   const ui = read('src/ui/EncryptionOptions.tsx')
-  check('Settings has no passphrase box and no off button',
-    !/type="password"/.test(ui) && !/Turn encryption off/.test(ui) && !/flipOptOut|optedOut|pendingReload/.test(ui))
+  // The only password inputs Settings may hold are the key export's two (the
+  // passphrase that seals the exported file, cryptoReset.exportRoomKeyFile).
+  // Any other is the old opt-out box coming back.
+  const passwordInputs = ui.match(/<input\b[^>]*type="password"[^>]*>/g) ?? []
+  check('Settings has no opt-out passphrase box and no off button',
+    passwordInputs.every((tag) => /value=\{exportPass2?\}/.test(tag)) &&
+      !/Turn encryption off/.test(ui) && !/flipOptOut|optedOut|pendingReload/.test(ui),
+    passwordInputs.filter((tag) => !/value=\{exportPass2?\}/.test(tag)))
   check('and hides nothing behind an "enabled" question', !/e2eeEnabled/.test(ui))
   check('incoming verification is not gated on it either', !/e2eeEnabled/.test(read('src/ui/IncomingVerification.tsx')))
   const summary = read('src/ui/encryptionSummary.ts')
