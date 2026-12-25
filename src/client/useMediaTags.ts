@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { RoomEvent, RoomStateEvent, type MatrixClient, type MatrixEvent } from 'matrix-js-sdk'
+import { Method, RoomEvent, RoomStateEvent, type MatrixClient, type MatrixEvent } from 'matrix-js-sdk'
+import { trustedTagJson, trustedTagStateKey } from './tagTrust'
 import { fetchMediaSrc, parseMxc } from './media'
 import { isBooruMxc } from './booruRef'
 import { createLimiter } from './concurrency'
@@ -214,10 +215,14 @@ function loadBlocklist(): Promise<void> {
 }
 
 function ingestEvent(ev: MatrixEvent): void {
-  if (ev.getType() !== MEDIA_TAGS_EVENT) return
-  const mediaId = mediaIdFromStateKey(ev.getStateKey())
+  // Only the bridge's own room state is believed (tagTrust.ts): the store is
+  // one map for every room, so anyone else's event would retag the picture
+  // everywhere this client shows it.
+  const stateKey = trustedTagStateKey(ev)
+  if (stateKey === null) return
+  const mediaId = mediaIdFromStateKey(stateKey)
   if (!mediaId) return
-  rememberMxc(ev.getStateKey(), mediaId)
+  rememberMxc(stateKey, mediaId)
   ingestSet(tagSetFromEvent(ev), mediaId)
   // Seen for real -- drop any "no tags" or "could not load" on record for it.
   heardOf(asks, mediaId)
@@ -304,18 +309,20 @@ export function fetchTags(roomId: string, mxc: string): void {
   if (go !== 'go' || !fetchClient) return
   const key = askKey(roomId, mediaId)
 
-  // getStateEvent is typed to known event names and uses `this` internally, so
-  // reach the custom type through a bound, loosely-typed alias (cf. G-bf03).
-  const get = fetchClient.getStateEvent.bind(fetchClient) as unknown as (
-    roomId: string,
-    eventType: string,
-    stateKey: string,
-  ) => Promise<Record<string, unknown>>
-
-  // The bridge keys state by the FULL mxc uri, so ask for it that way.
-  get(roomId, MEDIA_TAGS_EVENT, mxc)
-    .then((content) => {
-      const set = parseTagContent(content, mediaId, Date.now())
+  // The bridge keys state by the FULL mxc uri, so ask for it that way. Asked
+  // as the whole event (format=event), not its content alone: who sent it
+  // decides whether it is believed, and the server's receipt time is the clock
+  // (tagTrust.ts). getStateEvent answers content only, so the request is made
+  // here; authedRequest needs its `this` (cf. G-bf03).
+  const enc = encodeURIComponent
+  const path = `/rooms/${enc(roomId)}/state/${enc(MEDIA_TAGS_EVENT)}/${enc(mxc)}`
+  fetchClient.http
+    .authedRequest<unknown>(Method.Get, path, { format: 'event' })
+    .then((raw) => {
+      // Somebody else's event under this key is no tag set: absent, as if
+      // nothing were there, never an error a retry could change.
+      const ev = trustedTagJson(raw)
+      const set = ev && ev.stateKey === mxc ? parseTagContent(ev.content, mediaId, ev.ts) : null
       // An event the parser cannot read carries no tags this client can show.
       settle(asks, key, set ? 'found' : 'absent')
       if (set) ingestSet(set, mediaId)
