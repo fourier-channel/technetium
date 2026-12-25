@@ -336,6 +336,17 @@ console.log('== no step waits without end (#3691)')
   const hangAll = await timed(() => never(), { renew: () => new Promise<void>(() => {}) })
   check('everything silent: all four reported, within two limits (browser, then revocation)',
     hangAll.r.length === 4 && hangAll.r.every((x) => !x.ok) && hangAll.ms < 2 * LIMIT + SLACK, { r: hangAll.r, ms: hangAll.ms })
+  const revokedShort: string[] = []
+  const hangShort = await timed(async (u, i) => {
+    if (u === GQL) return never()
+    if (u === META.revocation_endpoint) revokedShort.push(new URLSearchParams(String(i.body)).get('token_type_hint') ?? '?')
+    return metaAnswer(u) ?? ok()
+  }, { browserLimitMs: LIMIT / 2 })
+  const bs = hangShort.r.find((x) => x.step === 'browser')
+  check('the browser step has its own shorter limit, and the revocation goes ahead at it',
+    bs?.ok === false && bs.detail === `no answer in ${LIMIT / 2} ms` && revokedShort.length === 2, { bs, revokedShort })
+  check('the browser step holds the revocation back a few seconds, not the full limit',
+    /export const SIGN_OUT_BROWSER_LIMIT_MS = 5_000/.test(read('src/client/signOut.ts')) && !/browserLimitMs/.test(read('src/client/ClientContext.tsx')))
   check('a working server is not cut short: the limit is the ten seconds the module declares',
     /export const SIGN_OUT_STEP_LIMIT_MS = 10_000/.test(read('src/client/signOut.ts')) && !/limitMs/.test(read('src/client/ClientContext.tsx')))
 }

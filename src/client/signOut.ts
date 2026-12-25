@@ -135,6 +135,9 @@ export interface SignOutDeps {
   // reported as unanswered (SIGN_OUT_STEP_LIMIT_MS when absent). Handed in
   // only by the checks, which cannot wait ten seconds per case.
   limitMs?: number
+  // The browser step's own, shorter limit (SIGN_OUT_BROWSER_LIMIT_MS when
+  // absent; limitMs when only that is handed in).
+  browserLimitMs?: number
   // The homeserver this session spoke to, whose browser cache holds the
   // account's pictures (emptyHomeserverCache). Absent, nothing is asked.
   homeserverUrl?: string | null
@@ -183,6 +186,11 @@ export async function emptyHomeserverCache(homeserverUrl: string, send: SignOutF
 // Ten seconds: every step answers in well under one on a working server
 // (logout-live, 2026-12-24), and the person reads the landing while it runs.
 export const SIGN_OUT_STEP_LIMIT_MS = 10_000
+// The browser step holds the revocation back, and the tokens stay live while
+// it waits, so it gets a few seconds rather than the full limit: past that the
+// revocation goes ahead and the screen says the browser was not confirmed
+// signed out (board post 4079).
+export const SIGN_OUT_BROWSER_LIMIT_MS = 5_000
 
 const inWords = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`)
 
@@ -371,6 +379,7 @@ export async function signOutServerSide(creds: SignOutCredentials | (() => SignO
   const send = deps.fetch
   const renew = deps.renew
   const limit = deps.limitMs ?? SIGN_OUT_STEP_LIMIT_MS
+  const browserLimit = deps.browserLimitMs ?? deps.limitMs ?? SIGN_OUT_BROWSER_LIMIT_MS
   const source: TokenSource = { get: () => read().accessToken, refresh: async () => { if (renew) await renew() } }
   // Sent first and never waited on: the revocation does not hold for it, and
   // the result below does not include it.
@@ -379,7 +388,7 @@ export async function signOutServerSide(creds: SignOutCredentials | (() => SignO
     void emptyHomeserverCache(deps.homeserverUrl, send).then((detail) => said?.(detail)).catch(() => {})
   }
   const chain = async (): Promise<SignOutStepResult[]> => {
-    const browser = await withinLimit(limit, send, (f) => endThisBrowserSession(read().issuer, source, f),
+    const browser = await withinLimit(browserLimit, send, (f) => endThisBrowserSession(read().issuer, source, f),
       (detail): SignOutStepResult => ({ step: 'browser', ok: false, detail }))
     const tokens = await withinLimit(limit, send, (f) => revokeTokens(read(), f),
       (detail): SignOutStepResult => ({ step: 'tokens', ok: false, detail }))
