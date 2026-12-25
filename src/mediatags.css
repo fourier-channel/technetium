@@ -75,13 +75,17 @@
   flex: 0 1 auto;
   min-width: 1.75rem;
 }
-/* When the line is tight, what gives way first: the control's words (down to
-   its count, never below -- it is the only way to the rest), then the
-   character, and the creator -- the one tag always shown -- last. */
+/* When the line is tight, what gives way: never the control. It is first in
+   the line and keeps the size it was drawn at, so tags arriving after it with
+   the booru's answer cannot shrink it out from under the pointer (it lost
+   63 px that way; board post 3841). Only a picture narrower than the control
+   itself cuts it, and then its words give way to the count. After it the
+   character gives way first, and the creator -- the one tag always shown --
+   last. */
 /* Weights are whole numbers on purpose: when the factors left shrinking sum
    to less than one, flexbox removes only that fraction of the overflow, and
    the line spills (a 0.2 on the creator did exactly that). */
-.mtags-bubble > .mtags-expose { flex-shrink: 40; min-width: 3.3rem; }
+.mtags-bubble > .mtags-expose { flex-shrink: 0; max-width: 100%; min-width: 3.3rem; }
 .mtags-bubble > .mod-pill--cat-character { flex-shrink: 8; min-width: 0; }
 .mtags-bubble > .mod-pill--cat-artist { flex-shrink: 1; }
 .mod-pill-name {
@@ -123,8 +127,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The count keeps the width of two digits, so the tags after the control
+   barely shift when the booru's answer changes it (board post 3841). */
 .mtags-expose-n {
   flex: none;
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
 }
 /* The booru refused the last edit: said on the line, where it survives the
    popup closing, and in full in the control's title and the popup. */
@@ -161,9 +169,11 @@
 }
 /* Held (board post 3708): the popup keeps the size it opened at
    (AnchoredPopup hold), the head and foot stay where they are, and the tags
-   between them give -- they scroll if the booru's answer brings more than the
-   room. Positioned, so a pill's offsetTop is measured inside it and the hype
-   hover test folds in its scroll (overLayoutBox). */
+   between them are PAGED, never scrolled (board post 3841, the standing rule
+   for panels). The body is the window and never scrolls; .mtags-pages is the
+   whole list, lifted by the page's offset (MediaTags.tsx lays it out from
+   tagPages.ts). Positioned, so a pill's offsetTop is measured inside the list
+   and the hype hover test folds in the lift (overLayoutBox). */
 .tc-anchored-pop[data-held] {
   display: flex;
   flex-direction: column;
@@ -174,17 +184,51 @@
   min-height: 0;
 }
 .mtags-body {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  overflow: hidden;
 }
 .tc-anchored-pop[data-held] .mtags-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
+.mtags-pages {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+/* Laid out but not yet drawn: the tags while the popup waits for the booru,
+   and the rows another page owns. */
+.mtags-pages[data-waiting] .mod-pill,
+.mtags-pages [data-off] {
+  visibility: hidden;
+}
+/* Gone from the booru since this opening drew it: it keeps its place. */
+.mtags-gone {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.mtags-gone .mod-pill-name { text-decoration: line-through; }
+/* The pager, at the foot's far end, styled after the devices page's: idle
+   (one page) it keeps its room and shows nothing. The label has a fixed
+   width, so the arrows never move as the numbers change. */
+.mtags-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--mod-ink-dim);
+  font-size: 11px;
+}
+.mtags-pager[data-idle] { visibility: hidden; }
+.mtags-pager > span {
+  min-width: 11ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.mtags-pager > button:disabled { opacity: 0.4; cursor: default; }
 /* Pinned to the bottom of the held box, so an answer with fewer tags leaves
    its room empty above the foot instead of pulling the foot up. */
 .mtags-foot { margin-top: auto; }
@@ -251,6 +295,17 @@
   cursor: pointer;
   pointer-events: auto;
   backdrop-filter: blur(2px);
+  font-variant-numeric: tabular-nums;
+}
+/* The label glyph in a box of its own width: the colour-emoji face arrives
+   after first paint, and drawn in the fallback face the glyph was 5 px wider,
+   so the chip changed size under the pointer (board post 3841). */
+.mtags-chip-glyph {
+  display: inline-block;
+  width: 1.3em;
+  text-align: center;
+  overflow: hidden;
+  vertical-align: bottom;
 }
 /* A GIF's thumbnail is one still frame; the badge says a click plays it.
    Top-right, clear of the tag chip bottom-left. It takes no clicks, so the

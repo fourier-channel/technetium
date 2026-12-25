@@ -20,25 +20,42 @@
 // appeared in ("tag#3"). Only positions, sizes and counts leave the page, so
 // the probe is safe to point at a page with real tags too.
 //
-// Prints one `tags-shift:` line of JSON, then a verdict. TAGS are allowed to
-// move -- a tag the booru recategorises moves to its shelf, which is the
-// point of the read -- and are reported as named movement. Exit 0: the popup
-// and every control that is not a tag held still relative to the control
-// that opened it. Exit 1: one of those moved; each mover is named with how
-// far and when. Exit 2: not measured (no harness, no popup).
+// Only what a person can SEE is judged: an element counts from the first
+// frame it is visible (computed visibility, not inert-and-hidden while the
+// panel waits for the booru, not on another page), and a frame in which it is
+// hidden is skipped. The layout box carries the page container's translate,
+// so a page that turned on its own would count as movement.
 //
-// usage: PLAYWRIGHT_CORE=<dir> node tools/probe/tags-shift.mjs <dev origin/> firefox|chromium WxH bubble|chip [top|bottom]
+// Prints one `tags-shift:` line of JSON, then a verdict. Since board post
+// 3841 EVERY tag is judged like any other control: a tag that has been drawn
+// does not move while the popup is open. The opening control is judged too,
+// on its position; a change of its size alone is named (the probe does not
+// say why), since nothing sits after it that the change could push. Exit 0: the popup, every
+// control, every tag and the opener held still. Exit 1: something moved; each
+// mover is named with how far and when. Exit 2: not measured.
+//
+// usage: PLAYWRIGHT_CORE=<dir> node tools/probe/tags-shift.mjs <dev origin/> firefox|chromium WxH bubble|chip [top|bottom] [answer=early|fast|late|legacy] [n=N]
 //   top|bottom: where the opener sits in the window. Bottom is where the
 //   newest picture in a chat is, and makes the popup slide up to fit.
+//   answer: when the made-up booru answer lands (the harness says which):
+//   before the popup opens, inside the panel's wait, or after it.
+//   n: how many tags Matrix carries; 60 is more than any panel holds.
+//   answer=legacy runs against a harness from before these modes (a161c6b,
+//   the control that must fail): it has no data-answer, answers at 1200 ms
+//   and ignores n.
 import { createRequire } from 'node:module'
 
 const core = process.env.PLAYWRIGHT_CORE
 if (!core) { console.error('set PLAYWRIGHT_CORE to a playwright-core directory'); process.exit(2) }
 const pw = createRequire(import.meta.url)(core)
-const [base, engine = 'firefox', size = '1366x682', view = 'bubble', at = 'bottom'] = process.argv.slice(2)
+const pos = process.argv.slice(2).filter((a) => !a.includes('='))
+const kv = Object.fromEntries(process.argv.slice(2).filter((a) => a.includes('=')).map((a) => a.split('=', 2)))
+const [base, engine = 'firefox', size = '1366x682', view = 'bubble', at = 'bottom'] = pos
+const answer = kv.answer ?? 'late'
+const nTags = kv.n ?? '24'
 const dims = /^(\d+)x(\d+)$/.exec(size)
-if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine) || !dims || !['bubble', 'chip'].includes(view) || !['top', 'bottom'].includes(at)) {
-  console.error('usage: tags-shift.mjs <origin with trailing slash> firefox|chromium WxH bubble|chip [top|bottom]'); process.exit(2)
+if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine) || !dims || !['bubble', 'chip'].includes(view) || !['top', 'bottom'].includes(at) || !['early', 'fast', 'late', 'legacy'].includes(answer) || !/^\d+$/.test(nTags)) {
+  console.error('usage: tags-shift.mjs <origin with trailing slash> firefox|chromium WxH bubble|chip [top|bottom] [answer=early|fast|late|legacy] [n=N]'); process.exit(2)
 }
 const viewport = { width: +dims[1], height: +dims[2] }
 const phone = viewport.width <= 760
@@ -55,8 +72,11 @@ let report = null
 let unmeasured = null
 try {
   report = await (async () => {
-    await page.goto(`${base}tools/visual/tags-harness.html?view=${view}&at=${at}`)
+    await page.goto(`${base}tools/visual/tags-harness.html?view=${view}&at=${at}&answer=${answer}&n=${nTags}`)
     await page.waitForSelector('[data-harness="ready"]', { timeout: 30000 })
+    // The harness must have understood the mode, or the run measures another.
+    const said = await page.evaluate(() => document.querySelector('[data-harness]')?.getAttribute('data-answer'))
+    if (said !== (answer === 'legacy' ? null : answer)) throw new Error(`harness answered mode ${said}, asked ${answer}: a stale dev server?`)
     // The sampler is installed before the control exists, and presses it the
     // frame it becomes visible.
     await page.evaluate((opener) => {
@@ -70,6 +90,8 @@ try {
         let x = 0, y = 0, n = el
         while (n && n !== pop) {
           x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent
+          // The tag pages slide by a translate: that is movement the eye sees.
+          if (n && n !== pop && n.classList.contains('mtags-pages')) { const m = new DOMMatrix(getComputedStyle(n).transform); x += m.m41; y += m.m42 }
           // A scrolling box inside the popup (the held tag area) is its own
           // offsetParent: fold in its border and scroll.
           if (n && n !== pop) { x += n.clientLeft - n.scrollLeft; y += n.clientTop - n.scrollTop }
@@ -124,6 +146,7 @@ try {
           let tags = 0
           for (const el of pop.querySelectorAll('button, a[href], input, [role="button"], .mtags-rating, .mod-pill')) {
             const b = layout(el, pop, pr); if (!b || (!b[2] && !b[3])) continue
+            if (getComputedStyle(el).visibility !== 'visible' || el.closest('[inert]')) continue
             const k0 = nameOf(el)
             if (k0.startsWith('tag#') && !k0.endsWith('-remove')) tags++
             const n = (seen.get(k0) ?? 0) + 1; seen.set(k0, n)
@@ -164,7 +187,7 @@ try {
 await browser.close().catch(() => {})
 if (unmeasured && !report) { console.log('tags-shift: unmeasured:', unmeasured); process.exit(2) }
 
-console.log(`engine: ${engine}; viewport ${size}; view ${view}; opener at ${at}`)
+console.log(`engine: ${engine}; viewport ${size}; view ${view}; opener at ${at}; answer ${answer}; ${nTags} tags`)
 console.log('tags-shift: ' + JSON.stringify(report))
 if (!report || report.firstFrame === null) { console.log('VERDICT unmeasured: the popup never appeared'); process.exit(2) }
 // Judged where the eye sees it: the viewport, because the harness page never
@@ -176,16 +199,21 @@ const frame = still ? 'viewport' : 'opener'
 const span = (r) => (still ? r.max : r.relMax)
 const moved = (r) => span(r).some((d) => d > 0)
 const isTag = (k) => /^tag#\d+(#\d+)?$/.test(k)
-const movers = [...(report.pop && moved(report.pop) ? [{ key: 'the popup itself', ...report.pop }] : []), ...report.controls.filter((c) => moved(c) && !isTag(c.key))]
-const tagMoves = report.controls.filter((c) => moved(c) && isTag(c.key))
 const am = report.anchor?.max ?? [0, 0, 0, 0]
+const openerMoved = am[0] > 0 || am[1] > 0
+const movers = [
+  ...(report.pop && moved(report.pop) ? [{ key: 'the popup itself', ...report.pop }] : []),
+  ...(openerMoved ? [{ key: 'the opener under the picture', max: am, relMax: am }] : []),
+  ...report.controls.filter((c) => moved(c)),
+]
+const tagMoves = report.controls.filter((c) => moved(c) && isTag(c.key))
 console.log(`judged against the ${frame}`)
 console.log(`pressed at ${report.pressedAt} ms; popup from ${report.firstFrame} ms; tags on screen first ${report.tags[0]}, last ${report.tags[1]}; scrollHeight ${report.scroll?.scrollHeight} in clientHeight ${report.scroll?.clientHeight}; opening control moved ${JSON.stringify(am)}; settled ${report.settled}`)
-for (const c of [{ key: 'popup', ...report.pop }, ...report.controls]) console.log(`  ${moved(c) ? (isTag(c.key) ? 'named' : 'MOVED') : 'still'}  ${c.key}  appeared ${c.appeared} ms  at ${JSON.stringify(c.first)}${moved(c) ? `  vs opener dx,dy,dw,dh ${JSON.stringify(c.relMax)}  absolute ${JSON.stringify(c.max)}  changes ${JSON.stringify(c.changes)}` : ''}`)
+for (const c of [{ key: 'popup', ...report.pop }, ...report.controls]) console.log(`  ${moved(c) ? 'MOVED' : 'still'}  ${c.key}  appeared ${c.appeared} ms  at ${JSON.stringify(c.first)}${moved(c) ? `  vs opener dx,dy,dw,dh ${JSON.stringify(c.relMax)}  absolute ${JSON.stringify(c.max)}  changes ${JSON.stringify(c.changes)}` : ''}`)
 if (!report.settled) console.log('NOTE: not settled within 20 s; movement after the cut is not measured')
-if (tagMoves.length) console.log(`NAMED: ${tagMoves.length} tag(s) moved as the read recategorised them; largest ${JSON.stringify(tagMoves.reduce((m, c) => span(c).map((d, i) => Math.max(d, m[i])), [0, 0, 0, 0]))}`)
-// The opener sits in the line under the picture, outside the popup: creator
-// tags arriving ahead of it slide it along that line. Named, not judged.
-if (am.some((d) => d > 0)) console.log(`NAMED: the opener under the picture moved ${JSON.stringify(am)} as tags entered the line ahead of it`)
+const tagCount = report.controls.filter((c) => isTag(c.key)).length
+if (tagMoves.length) console.log(`TAGS MOVED: ${tagMoves.length} of ${tagCount}; largest ${JSON.stringify(tagMoves.reduce((m, c) => span(c).map((d, i) => Math.max(d, m[i])), [0, 0, 0, 0]))}`)
+if (!openerMoved && (am[2] > 0 || am[3] > 0)) console.log(`NAMED: the opener kept its place; its size changed by ${JSON.stringify(am.slice(2))} (cause not measured)`)
+if (!tagCount) { console.log('VERDICT unmeasured: no tag was ever visible in the popup'); process.exit(2) }
 if (movers.length) { console.log(`VERDICT moved: ${movers.map((m) => `${m.key} ${JSON.stringify(span(m))}`).join('; ')}`); process.exit(1) }
-console.log(`VERDICT still: the popup and ${report.controls.filter((c) => !isTag(c.key)).length} controls held still from first frame to settled`)
+console.log(`VERDICT still: the popup, the opener, ${report.controls.length - tagCount} controls and ${tagCount} tags held still from first visible frame to settled (answer ${answer}, ${nTags} tags)`)

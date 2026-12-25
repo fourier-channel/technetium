@@ -1,8 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseMxc } from '../client/media'
 import { booruPostUrl, booruTagUrl } from '../client/booruUrl'
 import { isHypeTag } from '../client/hypeTags'
-import { useTagDiff, tagKey, type DiffedTag, type TagPhase } from '../client/useTagDiff'
+import { useTagDiff, tagKey, type TagPhase } from '../client/useTagDiff'
+import { firstOrder, nextOrder, LIVE_WAIT_MS, type PanelOrder, type PanelSlot } from '../client/tagPanelOrder'
+import { planTagPages } from './tagPages'
 import '../mediatags.css'
 import { editBooruTags, refreshBooruTags, useMediaTagLine } from '../client/useMediaTags'
 import { lineOnScreen } from '../client/onScreenMedia'
@@ -217,7 +219,7 @@ function TagBubble({
     return (
       <div className="mtags-bubble" ref={lineRef}>
         <button type="button" className="mtags-expose" onClick={onShow} title="Show tags for this image">
-          {'\u{1F3F7}'} {tags.length}
+          <span className="mtags-chip-glyph" aria-hidden="true">{'\u{1F3F7}'}</span> {tags.length}
         </button>
       </div>
     )
@@ -225,9 +227,10 @@ function TagBubble({
 
   return (
     <div className="mtags-bubble" ref={lineRef}>
-      {always.map((d) => (
-        <TagPill key={tagKey(d.tag)} tag={d.tag} phase={d.phase} onTagClick={onTagClick} />
-      ))}
+      {/* FIRST in the line (board post 3841): the creator and character tags
+          arrive with the booru's answer, and before them in the line they
+          pushed the control about 260 px sideways under the pointer. Here
+          nothing can come before it. */}
       <button
         ref={exposeRef}
         type="button"
@@ -249,6 +252,9 @@ function TagBubble({
         <span className="mtags-expose-label">expose tags</span>
         {foldedCount > 0 && <span className="mtags-expose-n">({foldedCount})</span>}
       </button>
+      {always.map((d) => (
+        <TagPill key={tagKey(d.tag)} tag={d.tag} phase={d.phase} onTagClick={onTagClick} />
+      ))}
       {open && (
         <AnchoredPopup anchorRef={exposeRef} onClose={() => setOpen(false)} label="Tags" id={popId} hold>
           <TagPanel
@@ -277,6 +283,15 @@ function TagBubble({
 // as that button unfurling rightward into the list rather than as a second
 // window. Then the controls (rating, edit), then who made it and who is in it,
 // then everything else, then the post and "hide".
+//
+// A DRAWN TAG DOES NOT MOVE (board post 3841). What a person is about to press
+// in this popup is a tag, so the popup draws ONE order per opening and keeps
+// it (client/tagPanelOrder.ts): the booru's answer may colour a tag in place,
+// mark one gone in place, or add tags after the last; sorting into the creator
+// shelf waits for the next opening. Which order is drawn is decided once:
+// opened while the booru's answer is still out, the popup waits for it up to
+// LIVE_WAIT_MS with a reading line in the room, and only if it is later than
+// that draws Matrix's copy. Never both orders in one opening.
 function TagPanel({
   tags,
   mediaId,
@@ -297,12 +312,6 @@ function TagPanel({
   onCollapse: () => void
   onHide?: () => void
 }) {
-  // A retag arrives as a whole new set, so the panel works out which pill
-  // moved before drawing the change rather than the result. Leaving pills stay
-  // in the list until their exit finishes.
-  const diffed = useTagDiff(tags)
-  const { always, folded } = splitForBubble(diffed, (d) => d.tag.category)
-
   // Editing is OFF by default. The x on every pill is a destructive control
   // one pixel from a link people click all day, so it appears only once
   // somebody has said they are tagging.
@@ -311,6 +320,78 @@ function TagPanel({
   // The booru's answer replaces the guess, so nothing here waits on the round
   // trip -- `busy` only dims the input, it does not gate the pill.
   const [busy, setBusy] = useState(false)
+
+  // Only where there is a post to write to. Without one the booru has nothing
+  // to edit, and a control that always fails is worse than no control.
+  const canEdit = meta.postId !== undefined && !!mediaId
+  // The booru's answer is still to come for a picture that has a post. A
+  // picture with no post has nothing coming, and waits for nothing.
+  const reading = meta.postId !== undefined && !meta.live
+
+  // The wait. `late` turns on from a timer, never during render (G-tc01).
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), LIVE_WAIT_MS)
+    return () => window.clearTimeout(t)
+  }, [])
+
+  // The one order of this opening. Drawn on the first render that is not
+  // waiting, then only carried forward (nextOrder keeps every slot).
+  const [order, setOrder] = useState<PanelOrder | null>(null)
+  const waiting = order === null && reading && !late
+  const { always, folded } = splitForBubble(tags, (t) => t.category)
+  // While waiting, this is what would be drawn now: laid out unseen, so the
+  // popup opens at the size it needs, and on a late answer it is exactly
+  // what appears, where it was laid out.
+  const shown = order === null ? firstOrder(always, folded, !!meta.live) : nextOrder(order, tags)
+  if (!waiting && shown !== order) setOrder(shown)
+
+  // Paging (board post 3841, the standing rule for panels): the tags between
+  // the fixed head and foot are cut into pages of whole rows, as on the
+  // devices page, never a scrolling area. Laid out from observers, whose
+  // callbacks run after layout and before paint, so a page is never drawn
+  // wrong first: the rows a page does not own are hidden and inert, and the
+  // list is lifted so the page's first row is at the top (tagPages.ts).
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const pagesRef = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(0)
+  const [pager, setPager] = useState({ label: '', hasPrev: false, hasNext: false })
+  // After your own add, the page that has your tag: set by submit, read by
+  // the layout once a new tag has arrived (the item count grew).
+  const followEnd = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    const box = pagesRef.current
+    if (!body || !box) return
+    const layout = () => {
+      const items = Array.from(box.querySelectorAll<HTMLElement>('[data-pg]'))
+      const boxes = items.map((el) => ({ top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight, tag: el.dataset.pg === 't' }))
+      const plan = planTagPages(boxes, body.clientHeight, page)
+      if (followEnd.current !== null && items.length > followEnd.current) {
+        followEnd.current = null
+        if (plan.pages - 1 !== page) { setPage(plan.pages - 1); return }
+      }
+      if (plan.page !== page) { setPage(plan.page); return }
+      box.style.transform = plan.shift ? `translateY(${-plan.shift}px)` : ''
+      items.forEach((el, i) => {
+        const off = plan.pageOf[i] !== plan.page
+        el.inert = off
+        if (off) el.setAttribute('data-off', '')
+        else el.removeAttribute('data-off')
+      })
+      setPager((cur) =>
+        cur.label === plan.label && cur.hasPrev === plan.hasPrev && cur.hasNext === plan.hasNext
+          ? cur
+          : { label: plan.label, hasPrev: plan.hasPrev, hasNext: plan.hasNext },
+      )
+    }
+    const ro = new ResizeObserver(layout)
+    ro.observe(body)
+    ro.observe(box)
+    const mo = new MutationObserver(layout)
+    mo.observe(box, { childList: true, subtree: true, characterData: true })
+    return () => { ro.disconnect(); mo.disconnect() }
+  }, [page])
 
   const run = (edit: { add?: string[]; remove?: string[] }) => {
     if (!mediaId) return
@@ -321,30 +402,31 @@ function TagPanel({
       .finally(() => setBusy(false))
   }
 
-  // Only where there is a post to write to. Without one the booru has nothing
-  // to edit, and a control that always fails is worse than no control.
-  const canEdit = meta.postId !== undefined && !!mediaId
-  // The booru's answer is still to come for a picture that has a post: its
-  // rating and creator shelf get their room now, so nothing moves when it
-  // lands. A picture with no post has nothing coming, and reserves nothing.
-  const reading = meta.postId !== undefined && !meta.live
-
   const submit = () => {
     const names = parseTagInput(draft)
     if (names.length === 0) return
     setDraft('')
+    followEnd.current = pagesRef.current?.querySelectorAll('[data-pg]').length ?? null
     run({ add: names })
   }
 
-  const pill = (d: DiffedTag) => (
+  const pill = (s: PanelSlot) => (
     <TagPill
-      key={tagKey(d.tag)}
-      tag={d.tag}
-      phase={d.phase}
+      key={s.tag.name}
+      tag={s.tag}
+      phase={s.added ? 'entering' : 'steady'}
+      gone={s.gone}
+      paged
       onTagClick={onTagClick}
-      onRemove={editing ? () => run({ remove: [d.tag.name] }) : undefined}
+      onRemove={editing && !s.gone ? () => run({ remove: [s.tag.name] }) : undefined}
     />
   )
+
+  // The shelf's line when it has no pills: what it waits for, or that the
+  // answer came after this opening was drawn and is sorted at the next.
+  const shelfNote = shown.shelf.length === 0 && (reading || !shown.live)
+    ? reading ? 'reading from the booru' : 'sorted when next opened'
+    : null
 
   return (
     <div className="mtags-pop">
@@ -397,22 +479,23 @@ function TagPanel({
           {error}
         </div>
       )}
-      {/* The tags, between a head and a foot that never move (board post
-          3708): the popup is held at the size it opened at, and this is the
-          part that gives -- it scrolls if the booru's answer brings more tags
-          than the room. Until that answer lands, the creator and character
-          shelf it usually fills is reserved, saying what it waits for. */}
-      <div className="mtags-body">
-        {always.length > 0 ? (
-          <div className="mtags-shelf">{always.map(pill)}</div>
-        ) : (
-          reading && (
+      {/* The tags, between a head and a foot that never move: the popup is
+          held at the size it opened at (board post 3708), and this is the
+          part that pages. While the popup waits for the booru, Matrix's tags
+          are laid out here unseen and inert, so the popup opens at the size
+          they need and, if the answer is late, they appear where they were
+          laid out. */}
+      <div className="mtags-body" ref={bodyRef}>
+        <div className="mtags-pages" ref={pagesRef} data-waiting={waiting || undefined} inert={waiting || undefined}>
+          {shelfNote !== null ? (
             <div className="mtags-shelf is-reading">
-              <span className="mtags-reading">not yet read from the booru</span>
+              <span className="mtags-reading" data-pg="r" role="status">{shelfNote}</span>
             </div>
-          )
-        )}
-        {folded.length > 0 && <div className="mtags-flow">{folded.map(pill)}</div>}
+          ) : (
+            shown.shelf.length > 0 && <div className="mtags-shelf">{shown.shelf.map(pill)}</div>
+          )}
+          {shown.flow.length > 0 && <div className="mtags-flow">{shown.flow.map(pill)}</div>}
+        </div>
       </div>
       <div className="mtags-foot">
         {meta.postId !== undefined && (
@@ -431,6 +514,15 @@ function TagPanel({
             hide
           </button>
         )}
+        <div className="mtags-pager" data-idle={waiting || pager.label === '' || undefined}>
+          <button type="button" className="mtags-ghost" disabled={!pager.hasPrev} onClick={() => setPage((p) => p - 1)} aria-label="Previous tags">
+            {'\u2039'}
+          </button>
+          <span aria-live="polite">{pager.label}</span>
+          <button type="button" className="mtags-ghost" disabled={!pager.hasNext} onClick={() => setPage((p) => p + 1)} aria-label="Next tags">
+            {'\u203a'}
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -475,11 +567,18 @@ function hypeGraceMs(el: HTMLElement): number {
 function TagPill({
   tag,
   phase = 'steady',
+  gone = false,
+  paged = false,
   onTagClick,
   onRemove,
 }: {
   tag: MediaTag
   phase?: TagPhase
+  // The booru no longer has it, but this opening drew it: it stays in its
+  // place, struck through and inert, until the popup closes (board post 3841).
+  gone?: boolean
+  // One item of the popup's paged list (tagPages.ts reads data-pg).
+  paged?: boolean
   onTagClick?: (t: MediaTag) => void
   // Present only while the panel is in edit mode. Its absence is what keeps a
   // destructive control away from a link people click all day.
@@ -513,6 +612,7 @@ function TagPill({
   // A leaving pill is already gone from the data and is on screen only long
   // enough to be seen going, so it must not be clickable on the way out.
   const leaving = phase === 'leaving'
+  const dead = leaving || gone
   const pill = (
     <a
       className={
@@ -536,19 +636,21 @@ function TagPill({
         (hype && spin === 'spinning' ? ' is-spinning' : '') +
         (hype && spin === 'winding' ? ' is-spinning-down' : '') +
         (phase === 'entering' ? ' mod-pill--in' : '') +
-        (leaving ? ' mod-pill--out' : '')
+        (leaving ? ' mod-pill--out' : '') +
+        (gone ? ' mtags-gone' : '')
       }
       ref={ref}
+      data-pg={paged && !(onRemove && !dead) ? 't' : undefined}
       onPointerEnter={hype ? () => setSpin('spinning') : undefined}
       onAnimationEnd={hype ? (e) => { if (e.animationName === 'mod-hype-spin-down') setSpin('idle') } : undefined}
-      aria-hidden={leaving ? 'true' : undefined}
-      tabIndex={leaving ? -1 : undefined}
+      aria-hidden={dead ? 'true' : undefined}
+      tabIndex={dead ? -1 : undefined}
       href={tag.url ?? booruTagUrl(tag.name)}
       target="_blank"
       rel="noreferrer noopener"
       title={tag.score !== undefined ? `${tag.category} - ${Math.round(tag.score * 100)}%` : tag.category}
       onClick={
-        leaving
+        dead
           ? (e) => e.preventDefault()
           : onTagClick
             ? (e) => {
@@ -572,10 +674,10 @@ function TagPill({
   // A leaving pill gets no x either: it is already gone from the data and is on
   // screen only long enough to be seen going, so removing it again is a write
   // that would either do nothing or undo somebody else's.
-  if (!onRemove || leaving) return pill
+  if (!onRemove || dead) return pill
 
   return (
-    <span className="mtags-tagrow">
+    <span className="mtags-tagrow" data-pg={paged ? 't' : undefined}>
       {pill}
       <button
         type="button"
@@ -699,7 +801,7 @@ function TagChip({
         data-error={editError ? 'true' : undefined}
         title={editError ? `The booru refused the last edit: ${editError}` : `${tags.length} tag${tags.length === 1 ? '' : 's'}`}
       >
-        {'\u{1F3F7}'} {tags.length}
+        <span className="mtags-chip-glyph" aria-hidden="true">{'\u{1F3F7}'}</span> {tags.length}
       </button>
       {open && (
         <AnchoredPopup anchorRef={chipRef} onClose={() => setOpen(false)} label="Tags" id={popId} hold>
