@@ -90,3 +90,16 @@ export function firstLink(body: string): string | null {
   const url = m[1].replace(/[.,;:!?)\]}]+$/, '')
   return isPreviewable(url) ? url : null
 }
+
+// The link a message row may preview, or null. Asking for a preview hands the
+// URL to the homeserver and makes it fetch that URL at the moment the row is
+// drawn. In an encrypted room that gives the server a piece of message text
+// only the people in the conversation can read, and tells the link's owner
+// when this reader opened it. So an encrypted room never previews, and a room
+// whose encryption is unknown (not yet loaded) is treated as encrypted:
+// ambiguity resolves to not asking.
+export function previewLinkFor(body: unknown, roomEncrypted: boolean | undefined): string | null {
+  if (roomEncrypted !== false) return null
+  if (typeof body !== 'string') return null
+  return firstLink(body)
+}
