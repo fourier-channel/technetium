@@ -511,7 +511,9 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     if (!plan.signOutServerSide) return Promise.resolve([])
     setSignOut({ phase: 'running' })
     const renew = c ? clientTokenSource(c).refresh : undefined
-    return signOutServerSide(creds, { fetch, csrfToken: booruCsrfToken, booruOrigin: BOORU_ORIGIN, renew })
+    const homeserverUrl = c?.getHomeserverUrl() ?? stored?.homeserverUrl ?? null
+    const cacheSaid = (d: string) => console.info('[sign-out] homeserver cache request:', d)
+    return signOutServerSide(creds, { fetch, csrfToken: booruCsrfToken, booruOrigin: BOORU_ORIGIN, renew, homeserverUrl, cacheSaid })
       .then((results) => {
         const failures = signOutFailures(results, BOORU_ORIGIN, creds().issuer)
         // Said in the console as well as on the screen (G-tc05): the screen

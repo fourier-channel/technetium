@@ -135,6 +135,40 @@ export interface SignOutDeps {
   // reported as unanswered (SIGN_OUT_STEP_LIMIT_MS when absent). Handed in
   // only by the checks, which cannot wait ten seconds per case.
   limitMs?: number
+  // The homeserver this session spoke to, whose browser cache holds the
+  // account's pictures (emptyHomeserverCache). Absent, nothing is asked.
+  homeserverUrl?: string | null
+  // Told what the cache request came back with, for the console (G-tc05):
+  // nothing waits on it, so this is the only place its answer is said.
+  cacheSaid?: (detail: string) => void
+}
+
+// Every picture Technetium shows is fetched from the homeserver's own origin,
+// so the browser's HTTP cache holds the account's pictures under that origin
+// after sign-out, readable from the disk by the next person at the browser.
+// The homeserver's proxy answers a POST to the logout path with
+// `Clear-Site-Data: "cache"`, which empties that origin's cache; this sends
+// it. Synapse under the sign-in server does not take that call itself and
+// answers 404 M_UNRECOGNIZED -- the proxy's header rides on the 404, and
+// Firefox 157 honours it there (measured on a two-origin stand-in,
+// 2026-12-25: the next fetch of a cached picture went to the network, and
+// without the header it did not). The cache emptied is the one keyed to the
+// top-level site the sign-out runs under (Firefox partitions it).
+//
+// A CORS simple request on purpose: no Authorization (the token is about to
+// be revoked and the proxy needs none), no body, no header of our own, so the
+// browser sends it with no preflight and reads the answer under the proxy's
+// `Access-Control-Allow-Origin: *` -- which is why no cookies go either. Its
+// answer, whatever it is, changes nothing about the sign-out: this resolves
+// with a few words for the console and never throws.
+export const HOMESERVER_LOGOUT_PATH = '/_matrix/client/v3/logout'
+export async function emptyHomeserverCache(homeserverUrl: string, send: SignOutFetch): Promise<string> {
+  try {
+    const r = await send(`${homeserverUrl.replace(/\/+$/, '')}${HOMESERVER_LOGOUT_PATH}`, { method: 'POST', credentials: 'omit' })
+    return status(r)
+  } catch (err) {
+    return noAnswer(err)
+  }
 }
 
 // No step waits without end (#3691). Until 2026-12-24 none of these requests
@@ -338,6 +372,12 @@ export async function signOutServerSide(creds: SignOutCredentials | (() => SignO
   const renew = deps.renew
   const limit = deps.limitMs ?? SIGN_OUT_STEP_LIMIT_MS
   const source: TokenSource = { get: () => read().accessToken, refresh: async () => { if (renew) await renew() } }
+  // Sent first and never waited on: the revocation does not hold for it, and
+  // the result below does not include it.
+  if (deps.homeserverUrl) {
+    const said = deps.cacheSaid
+    void emptyHomeserverCache(deps.homeserverUrl, send).then((detail) => said?.(detail)).catch(() => {})
+  }
   const chain = async (): Promise<SignOutStepResult[]> => {
     const browser = await withinLimit(limit, send, (f) => endThisBrowserSession(read().issuer, source, f),
       (detail): SignOutStepResult => ({ step: 'browser', ok: false, detail }))

@@ -15,7 +15,9 @@ import {
   SIGN_OUT_BROWSER_NOTHING,
   SIGN_OUT_RUNNING,
   SIGN_OUT_TEXTS,
+  HOMESERVER_LOGOUT_PATH,
   clearOidcState,
+  emptyHomeserverCache,
   endThisBrowserSession,
   revokeTokens,
   signOutDoneText,
@@ -338,6 +340,57 @@ console.log('== no step waits without end (#3691)')
     /export const SIGN_OUT_STEP_LIMIT_MS = 10_000/.test(read('src/client/signOut.ts')) && !/limitMs/.test(read('src/client/ClientContext.tsx')))
 }
 
+console.log('== the homeserver is asked to empty this browser\'s cache of it')
+{
+  // The answer carries Clear-Site-Data: "cache" (basis's edge), which Firefox
+  // honours on a cross-origin 404 within the page's own site partition. The
+  // request must stay CORS-simple: no headers, no body, no credentials, so no
+  // preflight stands between it and the edge.
+  const HS = 'https://matrix.example'
+  const sent: Call[] = []
+  const said: string[] = []
+  const base = (u: string, i: RequestInit): FetchAnswer | Promise<FetchAnswer> =>
+    u === GQL ? gqlAnswer(i, [], () => OPEN) : metaAnswer(u) ?? ok()
+  const plain = await signOutServerSide(CREDS, { fetch: async (u, i) => base(u, i), csrfToken: async () => 't', booruOrigin: 'https://b' })
+  const asked = await signOutServerSide(CREDS, {
+    fetch: async (u, i) => { if (u.startsWith(HS)) { sent.push({ url: u, init: i }); return { ok: false, status: 404 } } return base(u, i) },
+    csrfToken: async () => 't', booruOrigin: 'https://b', homeserverUrl: HS + '/', cacheSaid: (d) => said.push(d),
+  })
+  await new Promise((r) => setTimeout(r, 0))
+  check('one POST to the homeserver\'s logout path, trailing slash stripped',
+    sent.length === 1 && sent[0].url === HS + HOMESERVER_LOGOUT_PATH && HOMESERVER_LOGOUT_PATH === '/_matrix/client/v3/logout' && sent[0].init.method === 'POST', sent.map((c) => c.url))
+  check('and it is a simple request: no headers, no body, credentials omitted',
+    sent[0]?.init.headers === undefined && sent[0]?.init.body === undefined && sent[0]?.init.credentials === 'omit', sent[0]?.init)
+  check('its 404 changes nothing the sign-out reports', JSON.stringify(asked) === JSON.stringify(plain), { asked, plain })
+  check('and what it got is said', said.length === 1 && /404/.test(said[0]), said)
+  const none: string[] = []
+  await signOutServerSide(CREDS, { fetch: async (u, i) => { none.push(u); return base(u, i) }, csrfToken: async () => 't', booruOrigin: 'https://b', homeserverUrl: null })
+  check('with no homeserver known, nothing is sent there', !none.some((u) => u.includes(HOMESERVER_LOGOUT_PATH)), none)
+  const thrown = await emptyHomeserverCache(HS, async () => { throw new TypeError('network') })
+  check('a request that throws is reported, never raised', typeof thrown === 'string' && thrown.length > 0, thrown)
+  const throwing = await signOutServerSide(CREDS, {
+    fetch: async (u, i) => { if (u.startsWith(HS)) throw new TypeError('network'); return base(u, i) },
+    csrfToken: async () => 't', booruOrigin: 'https://b', homeserverUrl: HS,
+  })
+  check('nor does a throw change the result', JSON.stringify(throwing) === JSON.stringify(plain), throwing)
+  // Never answering: the other steps answer at once; the sign-out must not wait.
+  const t0 = performance.now()
+  let guard: ReturnType<typeof setTimeout> | undefined
+  const hung = await Promise.race([
+    signOutServerSide(CREDS, {
+      fetch: async (u, i) => u.startsWith(HS) ? new Promise<FetchAnswer>(() => {}) : base(u, i),
+      csrfToken: async () => 't', booruOrigin: 'https://b', homeserverUrl: HS, limitMs: 60,
+    }),
+    new Promise<SignOutStepResult[]>((resolve) => { guard = setTimeout(() => resolve([]), 3000) }),
+  ]).finally(() => clearTimeout(guard))
+  const ms = performance.now() - t0
+  check('one that never answers is not waited for', JSON.stringify(hung) === JSON.stringify(plain) && ms < 50, { ms, hung })
+  const ctx = read('src/client/ClientContext.tsx')
+  check('the client hands sign-out its homeserver, read before the session is cleared',
+    /const homeserverUrl = c\?\.getHomeserverUrl\(\) \?\? stored\?\.homeserverUrl \?\? null/.test(ctx)
+      && /signOutServerSide\(creds, \{[^}]*\bhomeserverUrl\b[^}]*\bcacheSaid\b[^}]*\}\)/.test(ctx))
+}
+
 console.log('== all of it, and what the screen says')
 {
   const r = await signOutServerSide(CREDS, {
@@ -376,7 +429,7 @@ console.log('== the teardown, read from source')
   check('the local sign-out finishes before anything goes over the network',
     body.indexOf("setStatus('awaiting_login')") < body.indexOf('signOutServerSide(creds'))
   check('the credentials are a getter, read when each step starts (a renew may rotate them)', /const creds = \(\) => \(\{/.test(body))
-  check('a 401 renews through the client\'s own refresher', /renew = c \? clientTokenSource\(c\)\.refresh/.test(body) && /booruOrigin: BOORU_ORIGIN, renew \}/.test(body))
+  check('a 401 renews through the client\'s own refresher', /renew = c \? clientTokenSource\(c\)\.refresh/.test(body) && /booruOrigin: BOORU_ORIGIN, renew, homeserverUrl, cacheSaid \}/.test(body))
   check('the done screen says what happened to this browser\'s session', /done: signOutDoneText\(results\)/.test(body) && /<p>\{signOut\.phase === 'running' \? SIGN_OUT_RUNNING : signOut\.done\}<\/p>/.test(read('src/ui/SignOutStatus.tsx')))
   check('the server half runs only when the plan says so', /if \(!plan\.signOutServerSide\) return Promise\.resolve\(\[\]\)/.test(body))
   check('mx_oidc_ state is cleared from session storage when the plan says so', /if \(plan\.clearOidcState\)[\s\S]*clearOidcState\(window\.sessionStorage\)/.test(body))
