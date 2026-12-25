@@ -57,7 +57,9 @@ export async function signIn(page, base, settleMs = 12000) {
   }
   page.on('request', onRequest)
   await page.goto(base)
-  await page.getByRole('button', { name: /log in/i }).first().click()
+  // The closed door offers the sign-in in a panel and, beside it, in its
+  // own window: the redirect this sign-in drives is the second.
+  await page.getByRole('button', { name: /log in|open in its own window/i }).first().click()
   await page.waitForSelector('input[name="username"]', { timeout: 30000 })
   await page.click('input[name="username"]'); await page.keyboard.insertText(env.TC_PROBE_USER)
   await page.click('input[name="password"]'); await page.keyboard.insertText(env.TC_PROBE_PASSWORD)

@@ -216,26 +216,40 @@ console.log('== where it is, and what moved into it')
   const pop = css.slice(css.indexOf('.tc-anchored-pop.tc-manage-session {'), css.indexOf('}', css.indexOf('.tc-anchored-pop.tc-manage-session {')))
   check('one fixed width that fits the window, so a phone gets all of it', /width: min\(\d+rem, calc\(100vw - 16px\)\);/.test(pop), pop)
 
-  // Board posts 3691 and 3703: placed once, at its final size. The popup is
-  // placed by its own height, so the body keeps one height from the first
-  // frame and scrolls inside; Done and Log out are pinned to its two ends.
+  // Board posts 3691, 3703 and 3711: placed once, at its final size. The
+  // popup is placed by its own height, so the body keeps one fixed height,
+  // set per width and capped at the window, from the first frame. It never
+  // grows: what lands later lands in a page, which takes the room left
+  // between the head and the foot and gives it back to nobody.
   const rule = (sel: string) => {
     const at = css.indexOf(sel + ' {')
     return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
   }
   const body = rule('.tc-manage-session-body')
-  const fit = /height: min\(\d+rem, calc\(100dvh - (\d+)px\)\);/.exec(body)
+  const fit = /height: min\(var\(--tc-ms-h\), calc\(100dvh - (\d+)px\)\);/.exec(body)
   const base = rule('.tc-anchored-pop')
   const border = Number(/border: (\d+)px solid/.exec(base)?.[1] ?? NaN)
   const POPUP_MARGIN = Number(/export const POPUP_MARGIN = (\d+)/.exec(read('src/ui/popupPlacement.ts'))?.[1] ?? NaN)
-  check('the body is one fixed height, the window less the popup margin and border each side (D-tc01)',
-    !!fit && Number(fit[1]) === 2 * POPUP_MARGIN + 2 * border, { body, border, POPUP_MARGIN })
-  check('and it scrolls inside, so what lands later never resizes the popup',
-    /overflow-y: auto;/.test(body) && /flex-direction: column;/.test(body))
-  const head = rule('.tc-manage-session-head')
-  const foot = rule('.tc-manage-session-foot')
-  check('Done is pinned to the top and Log out to the bottom',
-    /position: sticky;\s*top: 0;/.test(head) && /position: sticky;\s*bottom: 0;/.test(foot) && /margin: auto -14px 0;/.test(foot), { head, foot })
+  const phone = /@media \(max-width: 760px\) \{\s*\.tc-manage-session-body \{ --tc-ms-h: [\d.]+rem; \}/.test(css)
+  check('the body is one fixed height per width, capped at the window less the popup margin and border each side (D-tc01)',
+    !!fit && Number(fit[1]) === 2 * POPUP_MARGIN + 2 * border && /--tc-ms-h: [\d.]+rem;/.test(body) && phone,
+    { body, border, POPUP_MARGIN, phone })
+  const page = rule('.tc-manage-session-body > .tc-manage-session-page')
+  check('and nothing inside resizes it: the body clips, each page takes the room left (flex 1 1 0)',
+    /overflow: hidden;/.test(body) && /flex-direction: column;/.test(body) &&
+    /flex: 1 1 0;/.test(page) && /min-height: 0;/.test(page) &&
+    /\.tc-manage-session-body > \* \{ flex-shrink: 0; \}/.test(css), { body, page })
+  const at = (needle: string) => ui.indexOf(needle)
+  const order = [
+    at('<div className="tc-manage-session-head">'),
+    at('role="tablist"'),
+    at('id="tc-manage-page-session"'),
+    at('<EncryptionOptions page={page} />'),
+    at('<div className="tc-manage-session-foot">'),
+  ]
+  const head = ui.slice(order[0], ui.indexOf('</div>', order[0]))
+  check('Done heads the box and Log out foots it, outside every page, so neither moves when the page does',
+    order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])) && /onClick=\{onClose\}>Done<\/button>/.test(head), order)
   const footJsx = ui.slice(ui.indexOf('<div className="tc-manage-session-foot">'))
   check('Log out is in the foot, shown from the first frame, never withheld',
     /^<div className="tc-manage-session-foot">\s*<button type="button" className="tc-pill" onClick=\{logout\}>Log out<\/button>/.test(footJsx) &&

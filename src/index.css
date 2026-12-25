@@ -4286,36 +4286,104 @@ fourier-dock:not(:defined) { display: none; }
   font-size: 13px;
   line-height: 1.45;
 }
-/* PLACED ONCE, AT ITS FINAL SIZE (board post 3703; no-forced-reflow-law). The
-   body is a fixed height from the first frame and scrolls inside, so the
-   popup's own height -- what AnchoredPopup places by -- never changes as the
-   sections finish reading, and the popup never slides. 18px = the popup's 8px
-   margin each side plus its 1px border each side (popupPlacement POPUP_MARGIN).
-   The head is pinned to the top and the foot to the bottom, so Done and
-   Log out hold still however tall the sections between them turn out.
-   52rem fits the settled panel with no other sessions (about 47rem, measured
-   by tools/probe/manage-shift.mjs) plus about three session rows, so a tall
-   screen shows no scrollbar (panels-never-scroll); a short screen or a long
-   session list still scrolls inside. */
+/* PLACED ONCE, AT ITS FINAL SIZE (board post 3703; no-forced-reflow-law), and
+   THREE PAGES, NOT ONE SCROLL (board posts 3709-3711; panels-never-scroll-
+   prefer-paging). The body is one fixed height from the first frame and for
+   every page, so the popup's own height -- what AnchoredPopup places by --
+   never changes as the sections finish reading or as the pages change, and
+   Done (head), the tabs and Log out (foot) hold still on every page. 18px =
+   the popup's 8px margin each side plus its 1px border each side
+   (popupPlacement POPUP_MARGIN). The popup is a column and the body may
+   shrink in it, so where AnchoredPopup gives it less room than that (it is
+   kept clear of the dock, ui/dockBox.ts) the box is cut at its pages, never
+   at Log out.
+   The height is the tallest page with its longest real text plus room for
+   about three more device rows (board post 3710), measured per width by
+   tools/probe/manage-shift.mjs; capped at the screen. A device list longer
+   than its room pages itself (EncryptionOptions), so the box never grows.
+   The page keeps overflow-y: auto only as a backstop for what no measured
+   state reaches (a very large text size): the probe proves no page scrolls
+   at the sizes it is run at. */
 .tc-manage-session-body {
+  --tc-ms-h: 35rem;
+  --tc-device-row: 32px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: min(52rem, calc(100dvh - 18px));
+  height: min(var(--tc-ms-h), calc(100dvh - 18px));
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  padding: 0 14px;
+}
+.tc-anchored-pop.tc-manage-session { display: flex; flex-direction: column; }
+/* Measured with enc=worst (manage-shift.mjs), the tallest page is encryption
+   with everything left to do: 396px at laptop width (+ 3 rows = 492 of the
+   500 the pages get at 35rem = 630px, the root being 18px there), 517px at
+   390 wide, where the text wraps more and the root is 16px: + 3 rows = 613,
+   and Chromium draws the head, tabs and foot 15px taller than Firefox
+   (145px), so 760px = 47.5rem leaves at least 3 rows in both engines. */
+@media (max-width: 760px) {
+  .tc-manage-session-body { --tc-ms-h: 47.5rem; }
+}
+.tc-manage-session-body > * { flex-shrink: 0; }
+.tc-manage-session-tabs { margin: 0 -14px 4px; padding: 0 8px; }
+.tc-manage-session-body > .tc-manage-session-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 14px;
   scrollbar-width: thin;
   scrollbar-color: var(--mod-ink-faint) transparent;
 }
-.tc-manage-session-body > * { flex-shrink: 0; }
+.tc-manage-session-body > .tc-manage-session-page[hidden] { display: none; }
+.tc-manage-session-page > * { flex-shrink: 0; }
+/* The device list takes whatever height the page leaves it; rows are one
+   fixed height, so one row's height says how many fit (manageSessionPages
+   rowsThatFit). It clips rather than grows: the pager below shows the rest. */
+.tc-manage-devices > .tc-device-room {
+  flex: 1 1 0;
+  min-height: var(--tc-device-row);
+  overflow: hidden;
+}
+.tc-device-room .tc-settings-devices li {
+  box-sizing: border-box;
+  height: var(--tc-device-row);
+  padding: 0;
+}
+/* One line per device at every width: the name gives way (ellipsis, the id
+   with it), the marks and Verify keep their size. */
+.tc-device-room .tc-settings-devices li > * { flex-shrink: 0; white-space: nowrap; }
+.tc-device-room .tc-settings-devices .tc-device-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tc-device-room .tc-settings-devices { margin: 0; }
+.tc-device-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--mod-ink-dim);
+  font-size: 11px;
+}
+.tc-device-pager[data-idle] { visibility: hidden; }
+/* A fixed box for "11-20 of 31", so Previous does not slide sideways as the
+   label's digits change from page to page (board post 3711: nothing moves). */
+.tc-device-pager > span {
+  min-width: 14ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .tc-manage-session-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   display: flex;
   justify-content: flex-end;
-  margin: auto -14px 0;
+  margin: 0 -14px;
   padding: 8px 14px 12px;
   border-top: 1px solid var(--mod-line);
   background: var(--mod-surface);
@@ -4323,9 +4391,6 @@ fourier-dock:not(:defined) { display: none; }
 .tc-token-lives { display: flex; flex-direction: column; align-items: flex-start; }
 .tc-token-lives > .tc-token-life { align-self: stretch; }
 .tc-manage-session-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;

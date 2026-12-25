@@ -1,0 +1,34 @@
+<!doctype html><html><head>
+<!--#head-->
+<title>Manage session, paged -- DRAFT for board post 3708 (session)</title>
+<style>
+  /* DRAFT harness, never shipped: Manage session as pages instead of one
+     scrolling body (board post 3708). Copy is representative, not live. */
+  .h-app { position: fixed; inset: 0; }
+  .h-pop { position: fixed; left: 8px; bottom: 8px; animation: none; }
+  .h-pop .tc-manage-session-body { overflow: hidden; }
+  .h-pop .tc-settings-tabs { margin: 0 -14px 4px; padding: 0 8px; }
+  .h-page { display: flex; flex-direction: column; }
+</style>
+</head><body>
+<div class="h-app"></div>
+<div class="tc-anchored-pop tc-manage-session h-pop" data-placed role="dialog" aria-label="Manage session">
+  <div class="tc-manage-session-body">
+    <div class="tc-manage-session-head"><strong>Manage session</strong><button type="button" class="tc-pill">Done</button></div>
+    <div class="tc-settings-tabs" role="tablist" aria-label="Manage session pages"><button type="button" role="tab" aria-selected="true">This sign-in</button><button type="button" role="tab" aria-selected="false">Devices and sessions</button><button type="button" role="tab" aria-selected="false">Encryption</button></div>
+    <div class="h-page">
+<div class="tc-token-lives">
+  <h3 class="tc-settings-head">This sign-in</h3>
+  <p class="tc-settings-note">@someone:41chan.net, device <code>ABCDEFGHIJ</code>.</p>
+  <dl class="tc-token-life">
+    <div class="tc-token-life-row" data-tone="ok"><dt>Access token</dt><dd>3 min 41 s left. Technetium renews it on its own a minute before it ends.</dd></div>
+    <div class="tc-token-life-row" data-tone="ok"><dt>Refresh token</dt><dd>Issued 2 h 10 min ago. It lasts until you log out or it goes unused for a week.</dd></div>
+    <div class="tc-token-life-row" data-tone="ok" data-booru><dt>Booru account</dt><dd>Signed in as someone.</dd></div>
+    <div class="tc-token-life-row" data-tone="ok" data-booru><dt>Booru picture pass</dt><dd>3 min 41 s left. Technetium trades in a fresh one each time the access token renews.</dd></div>
+  </dl>
+  <button type="button" class="tc-pill">Read the booru's session again</button>
+</div></div>
+    <div class="tc-manage-session-foot"><button type="button" class="tc-pill">Log out</button></div>
+  </div>
+</div>
+</body></html>

@@ -16,6 +16,7 @@ import { startDeviceVerification, type VerificationHandle, type VerificationView
 import { verificationStage } from '../client/verificationStage'
 import { gateBlockers, resetCopy, resetPlan } from '../client/resetPlan'
 import { exportRoomKeys, performReset } from '../client/cryptoReset'
+import { deviceWindow, flowPage, holdPage, nextFirst, prevFirst, rowsThatFit, type ManagePage } from './manageSessionPages'
 
 // ---------------------------------------------------------------------------
 // Encryption: this account's identity, recovery key, key backup, devices and
@@ -66,7 +67,11 @@ const RESTORE_TONE: Record<RestoreOutcome, 'ok' | 'warn' | 'bad'> = {
   'storage-broken': 'bad',
   failed: 'bad',
 }
-export function EncryptionOptions() {
+// Drawn as two of Manage session's three pages (board posts 3709-3711):
+// devices and sessions, and encryption. Both stay mounted while the box is
+// open and only the one named by `page` is visible, so a verification or a
+// half-typed key survives a look at another page.
+export function EncryptionOptions({ page }: { page: ManagePage }) {
   const { client } = useClient()
   const [identity, setIdentity] = useState<CryptoIdentityFacts | null>(null)
   const [backup, setBackup] = useState<KeyBackupFacts | null>(null)
@@ -105,6 +110,49 @@ export function EncryptionOptions() {
   // pauses here while the user goes and does it.
   const [approvalUrl, setApprovalUrl] = useState<string | null>(null)
   const approvalResolve = useRef<((ok: boolean) => void) | null>(null)
+  // The device list's own pages (manageSessionPages.deviceWindow): rows shown
+  // from `first`, as many as the list's room holds. Until the room has been
+  // measured every row is drawn inside it (it clips, it never grows), so the
+  // first frame moves nothing either way.
+  const [devNote, setDevNote] = useState<string | null>(null)
+  const [firstDevice, setFirstDevice] = useState(0)
+  const [perPage, setPerPage] = useState(1000)
+  const room = useRef<HTMLDivElement>(null)
+  const setUpButton = useRef<HTMLButtonElement>(null)
+  const rotateButton = useRef<HTMLButtonElement>(null)
+  // Cancel hands focus back to the button that opened the confirm, once it is
+  // drawn again on the next frame.
+  const refocus = (button: { current: HTMLButtonElement | null }) => {
+    requestAnimationFrame(() => button.current?.focus())
+  }
+
+  // Leaving part-way through something that needs another device or a
+  // written-down key brings the box back to this page next time
+  // (manageSessionPages.openingPage; memory never-let-the-user-lose-their-place).
+  // A module variable, not state: written in an effect, read on the next open.
+  const flow = flowPage({
+    verifying: verifying !== null, keyShown: newKey !== null, confirming, rotating,
+    restoring: typedKey.trim() !== '', resetOpen,
+  })
+  useEffect(() => { holdPage(flow) }, [flow])
+
+  // How many rows the room holds: its own height over one row's (rows are a
+  // fixed height, index.css .tc-device-room .tc-settings-devices li).
+  // Re-measured whenever the room changes size -- a verification or a
+  // sign-out confirm opening below it, the page shown, the screen turned.
+  const roomReady = read && devices !== null
+  useEffect(() => {
+    const el = room.current
+    if (!roomReady || !el || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const row = el.querySelector('li')
+      if (!row || el.clientHeight === 0) return
+      setPerPage(rowsThatFit(el.clientHeight, row.getBoundingClientRect().height))
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [roomReady])
 
   // OBSERVE, never act. Both calls here are read-only on purpose -- see
   // observeKeyBackup, which exists because the connect path enables the backup
@@ -163,7 +211,7 @@ export function EncryptionOptions() {
         result !== 'refused-by-plan'
           ? 'Recovery could not be set up. Nothing was changed that this can see.'
           : plan === 'refuse-would-replace-identity'
-            ? 'Refused: this account already has an encryption identity that this device cannot use. Verify this device against one you already trust, or enter your recovery key. If you have neither, use the reset at the bottom of this panel.'
+            ? 'Refused: this account already has an encryption identity that this device cannot use. Verify this device against one you already trust, or enter your recovery key. If you have neither, use the reset at the bottom of this page.'
             : 'Refused: something already exists that this would have replaced.',
       })
       return
@@ -208,11 +256,11 @@ export function EncryptionOptions() {
 
   const beginVerify = async (deviceId: string) => {
     if (!client) return
-    setNote(null)
+    setDevNote(null)
     setVerifying(deviceId)
     setVview({ phase: null, emoji: [] })
     const handle = await startDeviceVerification(client, deviceId, setVview)
-    if (!handle) { setVerifying(null); setNote({ text: 'Verification could not be started.', tone: 'bad' }); return }
+    if (!handle) { setVerifying(null); setDevNote('Verification could not be started.'); return }
     setVhandle(handle)
   }
 
@@ -235,113 +283,30 @@ export function EncryptionOptions() {
       setReload((n) => n + 1)
     }
   }
+  const win = deviceWindow(devices?.length ?? 0, perPage, firstDevice)
   return (
-    <div className="tc-encryption">
-      <h3 className="tc-settings-head">Encryption</h3>
-
-      {!read ? (
-        <p className="tc-settings-note">Reading this account&apos;s encryption state...</p>
-      ) : (
-        <>
-          <p className={`tc-settings-headline tc-tone-${summary.tone}`}>{summary.headline}</p>
-          <ul className="tc-settings-detail">
-            {summary.detail.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-          {/* Feedback from the controls below, rendered HERE and not at the
-              bottom of the panel. It used to sit under the device list, so
-              pressing "Unlock older messages" flickered the button and put the
-              answer below the fold. Reported 2026-09-10 as the button
-              "disappearing for a second and returning" -- which is precisely
-              what a reply rendered off-screen looks like from the top.
-              Always rendered when the panel has been read, so a success note
-              survives the action list emptying on the re-observe it triggers. */}
-          {note && (
-            <p className={`tc-settings-note tc-settings-feedback tc-tone-${note.tone}`} role="status">{note.text}</p>
-          )}
-          {summary.actions.length > 0 && (
-            <>
-              <h4 className="tc-settings-subhead">What is left to do</h4>
-              <ul className="tc-settings-detail">
-                {summary.actions.map((a) => <li key={a}>{ACTION_TEXT[a]}</li>)}
-              </ul>
-              {/* Only the built ones are offered. The rest stay named but
-                  unoffered: a button that does nothing when pressed is worse
-                  than an honest list. */}
-              {(summary.actions.includes('set-up-recovery') || summary.actions.includes('create-backup')) && (
-                confirming ? (
-                  <div className="tc-settings-confirm">
-                    <p>This creates an identity and a key backup on your account, and gives you a recovery key to write down. It will not replace anything you already have.</p>
-                    <button type="button" className="tc-pill" disabled={busy} onClick={() => { void doCreate() }}>
-                      {busy ? 'Working...' : 'Yes, set it up'}
-                    </button>
-                    <button type="button" className="tc-pill" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-                  </div>
-                ) : (
-                  <button type="button" className="tc-pill" onClick={() => setConfirming(true)}>Set up recovery</button>
-                )
-              )}
-
-              {summary.actions.includes('restore-from-key') && (
-                <div className="tc-settings-restore">
-                  <label htmlFor="tc-recovery-key">Recovery key</label>
-                  <input
-                    className="tc-input"
-                    id="tc-recovery-key"
-                    value={typedKey}
-                    onChange={(e) => setTypedKey(e.target.value)}
-                    placeholder="paste it here"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                  <button type="button" className="tc-pill" disabled={busy || !typedKey.trim()} onClick={() => { void doRestore() }}>
-                    {busy ? 'Working...' : 'Unlock older messages'}
-                  </button>
-                </div>
-              )}
-
-              {summary.actions.includes('connect-backup') && (
-                <p className="tc-settings-note">
-                  Connecting to an existing key backup is not built yet. Verifying a device is --
-                  use the Verify button beside it under Your devices.
-                </p>
-              )}
-            </>
-          )}
-
-          {/* Replacing the recovery key. Offered only when this device holds
-              everything the new storage must carry (recoveryKeyPlan.ts); a
-              refusal says what to do first rather than hiding the control. */}
-          {keyPlan && keyFacts?.secretStorageReady && (
-            <div className="tc-settings-rotate">
-              <h4 className="tc-settings-subhead">Recovery key</h4>
-              {keyPlan !== 'ok' ? (
-                <p className="tc-settings-note">{RECOVERY_KEY_CHANGE_TEXT[keyPlan]}</p>
-              ) : rotating ? (
-                <div className="tc-settings-confirm">
-                  <p>Your current recovery key stops working. Your identity and your key backup stay exactly as they are and move under the new key.</p>
-                  <button type="button" className="tc-pill" disabled={busy} onClick={() => { void doRotate() }}>
-                    {busy ? 'Working...' : 'Yes, make a new key'}
-                  </button>
-                  <button type="button" className="tc-pill" disabled={busy} onClick={() => setRotating(false)}>Cancel</button>
-                </div>
-              ) : (
-                <button type="button" className="tc-pill" onClick={() => setRotating(true)}>Make a new recovery key</button>
-              )}
-            </div>
-          )}
-        </>
-      )}
-
+    <>
+    <div
+      className="tc-manage-session-page tc-manage-devices"
+      id="tc-manage-page-devices"
+      role="tabpanel"
+      aria-labelledby="tc-manage-tab-devices"
+      hidden={page !== 'devices'}
+    >
+      {!read && <p className="tc-settings-note">Reading this account&apos;s devices...</p>}
       {read && (
         <>
           <h3 className="tc-settings-head">Your devices</h3>
+          {devNote && <p className="tc-settings-note tc-settings-feedback tc-tone-bad" role="status">{devNote}</p>}
           {devices === null ? (
             // null is "we could not find out", which must never be drawn as
             // "you have no devices" -- that reads as nothing to verify against.
             <p className="tc-settings-note">This account&apos;s devices could not be read just now.</p>
           ) : (
+            <>
+            <div className="tc-device-room" ref={room}>
             <ul className="tc-settings-devices">
-              {devices.map((d) => (
+              {devices.slice(win.first, win.first + win.count).map((d) => (
                 <li key={d.deviceId} data-device-id={d.deviceId}>
                   {/* The ID is shown ALWAYS, not just as a fallback. Every
                       session of this client picks the same display name, so a
@@ -366,9 +331,55 @@ export function EncryptionOptions() {
                 </li>
               ))}
             </ul>
+            </div>
+            {/* Always laid out, hidden when every row fits, so the list's
+                room is the same whether it pages or not and nothing below it
+                moves when a device is added. */}
+            <div className="tc-device-pager" data-idle={win.label === '' || undefined}>
+              <button type="button" className="tc-pill" disabled={!win.hasPrev} onClick={() => setFirstDevice(prevFirst(win, perPage))}>Previous</button>
+              <span aria-live="polite">{win.label}</span>
+              <button type="button" className="tc-pill" disabled={!win.hasNext} onClick={() => setFirstDevice(nextFirst(win, perPage))}>Next</button>
+            </div>
+            </>
           )}
         </>
       )}
+
+      {verifying && vview && (() => {
+        const stage = verificationStage(vview.phase, vview.emoji.length > 0)
+        return (
+          <div className="tc-verify" role="group" aria-label="Device verification" data-phase={vview.phase ?? ''}>
+            <strong className={`tc-tone-${stage.verified ? 'ok' : stage.name === 'cancelled' ? 'bad' : 'warn'}`}>
+              {stage.headline}
+            </strong>
+            <p className="tc-settings-note">{stage.instruction}</p>
+            {vview.emoji.length > 0 && (
+              <ul className="tc-verify-emoji">
+                {vview.emoji.map((e, i) => (
+                  <li key={`${e.name}-${i}`}><span aria-hidden="true">{e.symbol}</span><span>{e.name}</span></li>
+                ))}
+              </ul>
+            )}
+            <div className="tc-verify-actions">
+              {stage.canConfirm && (
+                <>
+                  <button type="button" className="tc-pill" onClick={() => { void vhandle?.confirm() }}>They match</button>
+                  {/* A separate call from cancel: this tells the other side the
+                      codes differed, which is a security signal rather than
+                      "not now". */}
+                  <button type="button" className="tc-pill" onClick={() => { void vhandle?.mismatch() }}>They do NOT match</button>
+                </>
+              )}
+              {stage.canCancel && (
+                <button type="button" className="tc-pill" onClick={() => { void vhandle?.cancel(); endVerify(false) }}>Stop</button>
+              )}
+              {stage.terminal && (
+                <button type="button" className="tc-pill" onClick={() => endVerify(stage.verified)}>Close</button>
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Sessions, as MAS sees them. The device list above is only the
           sessions holding keys; an account collects many more, and ending
@@ -420,42 +431,124 @@ export function EncryptionOptions() {
         </>
       )}
 
-      {verifying && vview && (() => {
-        const stage = verificationStage(vview.phase, vview.emoji.length > 0)
-        return (
-          <div className="tc-verify" role="group" aria-label="Device verification" data-phase={vview.phase ?? ''}>
-            <strong className={`tc-tone-${stage.verified ? 'ok' : stage.name === 'cancelled' ? 'bad' : 'warn'}`}>
-              {stage.headline}
-            </strong>
-            <p className="tc-settings-note">{stage.instruction}</p>
-            {vview.emoji.length > 0 && (
-              <ul className="tc-verify-emoji">
-                {vview.emoji.map((e, i) => (
-                  <li key={`${e.name}-${i}`}><span aria-hidden="true">{e.symbol}</span><span>{e.name}</span></li>
-                ))}
+    </div>
+    {/* A recovery key being shown, or the reset opened, takes the whole
+        page: each is one thing to read through to the end, and the page
+        keeps its fixed height rather than growing to hold them beside the
+        rest (board post 3710). */}
+    <div
+      className="tc-manage-session-page tc-encryption"
+      id="tc-manage-page-encryption"
+      role="tabpanel"
+      aria-labelledby="tc-manage-tab-encryption"
+      hidden={page !== 'encryption'}
+    >
+      {/* A confirm is a flow like the key and the reset: it takes over the
+          page while it is open, so the page keeps its fixed height and
+          nothing below it moves when it opens (board post 3711). */}
+      {!newKey && !resetOpen && !confirming && !rotating && (
+        <>
+      {/* No "Encryption" heading: the selected tab names the page. */}
+      {!read ? (
+        <p className="tc-settings-note">Reading this account&apos;s encryption state...</p>
+      ) : (
+        <>
+          <p className={`tc-settings-headline tc-tone-${summary.tone}`}>{summary.headline}</p>
+          <ul className="tc-settings-detail">
+            {summary.detail.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+          {/* Feedback from the controls below, rendered HERE and not at the
+              bottom of the panel. It used to sit under the device list, so
+              pressing "Unlock older messages" flickered the button and put the
+              answer below the fold. Reported 2026-09-10 as the button
+              "disappearing for a second and returning" -- which is precisely
+              what a reply rendered off-screen looks like from the top.
+              Always rendered when the panel has been read, so a success note
+              survives the action list emptying on the re-observe it triggers. */}
+          {note && (
+            <p className={`tc-settings-note tc-settings-feedback tc-tone-${note.tone}`} role="status">{note.text}</p>
+          )}
+          {summary.actions.length > 0 && (
+            <>
+              <h4 className="tc-settings-subhead">What is left to do</h4>
+              <ul className="tc-settings-detail">
+                {summary.actions.map((a) => <li key={a}>{ACTION_TEXT[a]}</li>)}
               </ul>
-            )}
-            <div className="tc-verify-actions">
-              {stage.canConfirm && (
-                <>
-                  <button type="button" className="tc-pill" onClick={() => { void vhandle?.confirm() }}>They match</button>
-                  {/* A separate call from cancel: this tells the other side the
-                      codes differed, which is a security signal rather than
-                      "not now". */}
-                  <button type="button" className="tc-pill" onClick={() => { void vhandle?.mismatch() }}>They do NOT match</button>
-                </>
+              {/* Only the built ones are offered. The rest stay named but
+                  unoffered: a button that does nothing when pressed is worse
+                  than an honest list. */}
+              {(summary.actions.includes('set-up-recovery') || summary.actions.includes('create-backup')) && (
+                <button type="button" className="tc-pill" ref={setUpButton} onClick={() => setConfirming(true)}>Set up recovery</button>
               )}
-              {stage.canCancel && (
-                <button type="button" className="tc-pill" onClick={() => { void vhandle?.cancel(); endVerify(false) }}>Stop</button>
+
+              {summary.actions.includes('restore-from-key') && (
+                <div className="tc-settings-restore">
+                  <label htmlFor="tc-recovery-key">Recovery key</label>
+                  <input
+                    className="tc-input"
+                    id="tc-recovery-key"
+                    value={typedKey}
+                    onChange={(e) => setTypedKey(e.target.value)}
+                    placeholder="paste it here"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button type="button" className="tc-pill" disabled={busy || !typedKey.trim()} onClick={() => { void doRestore() }}>
+                    {busy ? 'Working...' : 'Unlock older messages'}
+                  </button>
+                </div>
               )}
-              {stage.terminal && (
-                <button type="button" className="tc-pill" onClick={() => endVerify(stage.verified)}>Close</button>
+
+              {summary.actions.includes('connect-backup') && (
+                <p className="tc-settings-note">
+                  Connecting to an existing key backup is not built yet. Verifying a device is --
+                  use the Verify button beside it on the devices and sessions page.
+                </p>
+              )}
+            </>
+          )}
+
+          {/* Replacing the recovery key. Offered only when this device holds
+              everything the new storage must carry (recoveryKeyPlan.ts); a
+              refusal says what to do first rather than hiding the control. */}
+          {keyPlan && keyFacts?.secretStorageReady && (
+            <div className="tc-settings-rotate">
+              <h4 className="tc-settings-subhead">Recovery key</h4>
+              {keyPlan !== 'ok' ? (
+                <p className="tc-settings-note">{RECOVERY_KEY_CHANGE_TEXT[keyPlan]}</p>
+              ) : (
+                <button type="button" className="tc-pill" ref={rotateButton} onClick={() => setRotating(true)}>Make a new recovery key</button>
               )}
             </div>
-          </div>
-        )
-      })()}
+          )}
+        </>
+      )}
 
+        </>
+      )}
+      {confirming && !newKey && (
+        <div className="tc-settings-confirm" role="group" aria-labelledby="tc-confirm-setup">
+          <h3 className="tc-settings-head" id="tc-confirm-setup">Set up recovery</h3>
+          <p>This creates an identity and a key backup on your account, and gives you a recovery key to write down. It will not replace anything you already have.</p>
+          <button type="button" className="tc-pill" disabled={busy} onClick={() => { void doCreate() }}>
+            {busy ? 'Working...' : 'Yes, set it up'}
+          </button>
+          {/* autoFocus: the button that opened this is gone, so focus lands
+              here rather than on the page body. Cancel, not Yes, so a stray
+              Enter changes nothing. */}
+          <button type="button" className="tc-pill" autoFocus disabled={busy} onClick={() => { setConfirming(false); refocus(setUpButton) }}>Cancel</button>
+        </div>
+      )}
+      {rotating && !newKey && (
+        <div className="tc-settings-confirm" role="group" aria-labelledby="tc-confirm-rotate">
+          <h3 className="tc-settings-head" id="tc-confirm-rotate">Make a new recovery key</h3>
+          <p>Your current recovery key stops working. Your identity and your key backup stay exactly as they are and move under the new key.</p>
+          <button type="button" className="tc-pill" disabled={busy} onClick={() => { void doRotate() }}>
+            {busy ? 'Working...' : 'Yes, make a new key'}
+          </button>
+          <button type="button" className="tc-pill" autoFocus disabled={busy} onClick={() => { setRotating(false); refocus(rotateButton) }}>Cancel</button>
+        </div>
+      )}
       {newKey && (
         <div className="tc-settings-key" role="alertdialog" aria-label="Your recovery key">
           <strong>Write this down now.</strong>
@@ -475,6 +568,8 @@ export function EncryptionOptions() {
         </div>
       )}
 
+      {!newKey && !confirming && !rotating && (
+        <>
       {/* E11 -- the destructive reset.
           LAST in the panel, closed by default, and behind two independent
           gates: an export (or an admission you cannot make one) and your own
@@ -519,7 +614,7 @@ export function EncryptionOptions() {
             // recovery -- one lost device from the hole they just climbed out
             // of. The panel reloads into "set up a recovery key"; this says why
             // that is the next thing and not an optional extra.
-            setResetNote('Done. Now set up a recovery key below -- until you do, losing this device puts you straight back here. Then re-verify your other devices, and import your export if you saved one.')
+            setResetNote('Done. Now set up a recovery key on this page -- until you do, losing this device puts you straight back here. Then re-verify your other devices, and import your export if you saved one.')
             setResetOpen(false)
             setTypedId('')
             setExported(false)
@@ -629,6 +724,9 @@ export function EncryptionOptions() {
           </div>
         )
       })()}
+        </>
+      )}
     </div>
+    </>
   )
 }

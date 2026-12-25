@@ -1,0 +1,40 @@
+<!doctype html><html><head>
+<!--#head-->
+<title>Manage session, paged -- DRAFT for board post 3708 (enc)</title>
+<style>
+  /* DRAFT harness, never shipped: Manage session as pages instead of one
+     scrolling body (board post 3708). Copy is representative, not live. */
+  .h-app { position: fixed; inset: 0; }
+  .h-pop { position: fixed; left: 8px; bottom: 8px; animation: none; }
+  .h-pop .tc-manage-session-body { overflow: hidden; }
+  .h-pop .tc-settings-tabs { margin: 0 -14px 4px; padding: 0 8px; }
+  .h-page { display: flex; flex-direction: column; }
+</style>
+</head><body>
+<div class="h-app"></div>
+<div class="tc-anchored-pop tc-manage-session h-pop" data-placed role="dialog" aria-label="Manage session">
+  <div class="tc-manage-session-body">
+    <div class="tc-manage-session-head"><strong>Manage session</strong><button type="button" class="tc-pill">Done</button></div>
+    <div class="tc-settings-tabs" role="tablist" aria-label="Manage session pages"><button type="button" role="tab" aria-selected="false">This sign-in</button><button type="button" role="tab" aria-selected="false">Devices and sessions</button><button type="button" role="tab" aria-selected="true">Encryption</button></div>
+    <div class="h-page">
+<div class="tc-encryption">
+  <h3 class="tc-settings-head">Encryption</h3>
+  <p class="tc-settings-headline tc-tone-ok">Your direct messages are end-to-end encrypted, and this device can read them.</p>
+  <ul class="tc-settings-detail">
+    <li>This device is verified by your identity.</li>
+    <li>Your message keys are backed up, locked under your recovery key.</li>
+  </ul>
+  <div class="tc-settings-rotate">
+    <h4 class="tc-settings-subhead">Recovery key</h4>
+    <button type="button" class="tc-pill">Make a new recovery key</button>
+  </div>
+  <div class="tc-reset">
+    <h3 class="tc-settings-head">If you have lost everything</h3>
+    <p class="tc-settings-note">Locked out of every device with no recovery key? There is one way back, and it destroys things permanently. Read it before you decide.</p>
+    <button type="button" class="tc-pill">Show me the reset</button>
+  </div>
+</div></div>
+    <div class="tc-manage-session-foot"><button type="button" class="tc-pill">Log out</button></div>
+  </div>
+</div>
+</body></html>

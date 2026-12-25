@@ -12,6 +12,7 @@ import {
 } from '../client/tokenLife'
 import { AnchoredPopup } from './AnchoredPopup'
 import { EncryptionOptions } from './EncryptionOptions'
+import { MANAGE_PAGES, openingPage, type ManagePage } from './manageSessionPages'
 import { useNowEverySecond } from './useNow'
 
 // ---------------------------------------------------------------------------
@@ -32,18 +33,29 @@ import { useNowEverySecond } from './useNow'
 // The button keeps its place whether it is open or shut.
 //
 // PLACED ONCE, AT ITS FINAL SIZE (board posts 3691 and 3703). Its box is a
-// fixed height from the first frame (index.css, .tc-manage-session-body) and
-// scrolls inside, so nothing that finishes reading after it opens can resize
-// it and slide it up the screen. Done is pinned to its head and Log out to its
-// foot, so neither moves however tall the sections between them turn out; the
-// booru rows hold the room of their usual answer while they read
+// fixed height from the first frame (index.css, .tc-manage-session-body), so
+// nothing that finishes reading after it opens can resize it and slide it up
+// the screen. Done sits in its head and Log out in its foot, so neither moves;
+// the booru rows hold the room of their usual answer while they read
 // (tokenLife.booruLines). Before this, Log out moved 66 px and then 339 px in
 // its first 0.43 s on screen, and a click aimed at it landed on what slid
 // under it.
 //
-// What is remembered: nothing. Open or shut is a per-visit gesture, like any
-// popup here -- deliberately not persisted, since a panel that reopened
-// itself on every load would sit over the room list nobody asked to cover.
+// THREE PAGES, NOT ONE SCROLL (board posts 3709-3711, the Developer's "Build
+// it"; memory panels-never-scroll-prefer-paging): this sign-in, devices and
+// sessions, encryption, as tabs under the title in the Options tab style.
+// One fixed height for all three, so switching pages moves nothing; Done and
+// Log out are in the same place on every page. All three stay MOUNTED and
+// only the shown one is visible, so a half-typed key or a verification in
+// progress survives a look at another page. A device list longer than its
+// room pages itself with Previous and Next (EncryptionOptions).
+//
+// What is remembered: open or shut, nothing -- a per-visit gesture, like any
+// popup here, since a panel that reopened itself on every load would sit over
+// the room list nobody asked to cover. The page, while it is open; it opens
+// on "this sign-in" each time, except that someone who left part-way through
+// verifying a device or a recovery key comes back to that page
+// (manageSessionPages.openingPage).
 // ---------------------------------------------------------------------------
 
 export function ManageSession() {
@@ -73,16 +85,44 @@ export function ManageSession() {
 
 function ManageSessionBody({ onClose }: { onClose: () => void }) {
   const { logout } = useClient()
+  const [page, setPage] = useState<ManagePage>(openingPage)
   return (
     <div className="tc-manage-session-body">
       <div className="tc-manage-session-head">
         <strong>Manage session</strong>
         <button type="button" className="tc-pill" onClick={onClose}>Done</button>
       </div>
-      <TokenLives />
-      <EncryptionOptions />
+      {/* The Options tabs' pattern (SettingsDialog): each tab a button in the
+          Tab order, Enter or Space to choose, aria-selected for a screen
+          reader; each page names the tab that labels it. */}
+      <div className="tc-settings-tabs tc-manage-session-tabs" role="tablist" aria-label="Manage session pages">
+        {MANAGE_PAGES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            id={`tc-manage-tab-${p.id}`}
+            aria-controls={`tc-manage-page-${p.id}`}
+            aria-selected={page === p.id}
+            onClick={() => setPage(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="tc-manage-session-page"
+        id="tc-manage-page-session"
+        role="tabpanel"
+        aria-labelledby="tc-manage-tab-session"
+        hidden={page !== 'session'}
+      >
+        <TokenLives />
+      </div>
+      <EncryptionOptions page={page} />
       {/* Log out lives here (Developer 2026-12-13, board post 1374): it is the
-          end of this session, so it sits with the session's other facts. */}
+          end of this session, so it sits with the session's other facts, in
+          the same place on every page. */}
       <div className="tc-manage-session-foot">
         <button type="button" className="tc-pill" onClick={logout}>Log out</button>
       </div>
@@ -129,7 +169,8 @@ function TokenLives() {
 
   return (
     <div className="tc-token-lives">
-      <h3 className="tc-settings-head">This sign-in</h3>
+      {/* No heading: the selected tab above already names this page, and the
+          tabpanel is labelled by it (board post 3711). */}
       <p className="tc-settings-note">
         {client?.getUserId() ?? session?.userId ?? 'Unknown account'}, device{' '}
         <code>{client?.getDeviceId() ?? session?.deviceId ?? 'unknown'}</code>.

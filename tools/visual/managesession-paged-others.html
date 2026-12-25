@@ -1,0 +1,37 @@
+<!doctype html><html><head>
+<!--#head-->
+<title>Manage session, paged -- DRAFT for board post 3708 (others)</title>
+<style>
+  /* DRAFT harness, never shipped: Manage session as pages instead of one
+     scrolling body (board post 3708). Copy is representative, not live. */
+  .h-app { position: fixed; inset: 0; }
+  .h-pop { position: fixed; left: 8px; bottom: 8px; animation: none; }
+  .h-pop .tc-manage-session-body { overflow: hidden; }
+  .h-pop .tc-settings-tabs { margin: 0 -14px 4px; padding: 0 8px; }
+  .h-page { display: flex; flex-direction: column; }
+</style>
+</head><body>
+<div class="h-app"></div>
+<div class="tc-anchored-pop tc-manage-session h-pop" data-placed role="dialog" aria-label="Manage session">
+  <div class="tc-manage-session-body">
+    <div class="tc-manage-session-head"><strong>Manage session</strong><button type="button" class="tc-pill">Done</button></div>
+    <div class="tc-settings-tabs" role="tablist" aria-label="Manage session pages"><button type="button" role="tab" aria-selected="false">This sign-in</button><button type="button" role="tab" aria-selected="true">Devices and sessions</button><button type="button" role="tab" aria-selected="false">Encryption</button></div>
+    <div class="h-page">
+<div class="tc-encryption">
+  <h3 class="tc-settings-head">Your devices</h3>
+  <ul class="tc-settings-devices">
+    <li><span class="tc-device-name">Technetium<span class="tc-device-id"> ABCDEFGHIJ</span></span><span class="tc-device-here"> this device</span><span class="tc-device-trust tc-trust-ok">verified</span></li>
+    <li><span class="tc-device-name">Technetium<span class="tc-device-id"> KLMNOPQRST</span></span><span class="tc-device-trust tc-trust-no">not verified</span><button type="button" class="tc-pill">Verify</button></li>
+    <li><span class="tc-device-name">Technetium<span class="tc-device-id"> UVWXYZABCD</span></span><span class="tc-device-trust tc-trust-ok">verified</span></li>
+  </ul>
+  <h3 class="tc-settings-head">Sessions</h3>
+  <p class="tc-settings-note">5 sessions are signed in to this account, this one included. 2 are not a verified device.</p>
+  <div class="tc-settings-actions">
+    <button type="button" class="tc-pill">Sign out the 2 unverified</button>
+    <button type="button" class="tc-pill">Sign out all 4 others</button>
+  </div>
+</div></div>
+    <div class="tc-manage-session-foot"><button type="button" class="tc-pill">Log out</button></div>
+  </div>
+</div>
+</body></html>
