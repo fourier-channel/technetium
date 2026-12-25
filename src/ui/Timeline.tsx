@@ -48,7 +48,7 @@ import { usePinnedEvents } from '../client/usePinnedEvents'
 import { PinnedPanel } from './PinnedPanel'
 import { SearchPanel } from './SearchPanel'
 import { LinkPreview } from './LinkPreview'
-import { firstLink } from '../client/urlPreview'
+import { previewLinkFor } from '../client/urlPreview'
 import { isPollStart } from '../client/polls'
 import { burPointer } from '../client/booruBur'
 import { BurCard } from './BurCard'
@@ -577,12 +577,11 @@ function BubbleRow({
   const openInteractions = useInteractionTarget()
   // One preview per message: a wall of cards under a link-heavy message is its
   // own problem. Opt-in, because a preview makes the SERVER fetch a third-party
-  // URL on the reader's behalf.
+  // URL on the reader's behalf; never in an encrypted room (previewLinkFor).
   const linkPreviewsEnabled = useLinkPreviewPref()
+  const previewRoomEncrypted = client?.getRoom(event.getRoomId() ?? '')?.hasEncryptionStateEvent()
   const previewUrl =
-    item.kind === 'message' && typeof item.content.body === 'string'
-      ? firstLink(item.content.body)
-      : null
+    item.kind === 'message' ? previewLinkFor(item.content.body, previewRoomEncrypted) : null
   const time = new Date(event.getTs()).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
