@@ -171,10 +171,17 @@ console.log('\n-- edits run one at a time, in the order made --')
   await Promise.allSettled([a, b, c])
   check('finished in the order made, though the first was slowest', order.join('') === 'abc', order)
   check('a failed edit does not stop the next', (await c) === 'c')
-  // SABOTAGE: without the queue the same three finish out of order.
+  // SABOTAGE: without the queue the same three finish out of order. The
+  // finishing order is driven by hand, not by racing timers: under load a
+  // 30 ms and a 1 ms timer can fire in one tick in the order they were set,
+  // and the sabotage then failed for reasons that had nothing to do with it.
   const raw: string[] = []
-  const go = (name: string, ms: number) => new Promise<void>((res) => setTimeout(() => { raw.push(name); res() }, ms))
-  await Promise.all([go('a', 30), go('b', 1), go('c', 1)])
+  const finish: Record<string, () => void> = {}
+  const go = (name: string) => new Promise<void>((res) => { finish[name] = () => { raw.push(name); res() } })
+  const all = Promise.all([go('a'), go('b'), go('c')])
+  check('SABOTAGE unqueued, all three start at once', Object.keys(finish).join('') === 'abc', Object.keys(finish))
+  finish.b(); finish.c(); finish.a()
+  await all
   check('SABOTAGE unqueued, the probe sees them out of order', raw.join('') !== 'abc', raw)
 }
 
