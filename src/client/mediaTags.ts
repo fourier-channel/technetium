@@ -174,7 +174,10 @@ export function parseTagContent(content: unknown, mediaId: string, ts: number): 
     postId,
     rating,
     updatedBy,
-    ts: updatedAt ?? ts,
+    // The writer's own edit time may place a set EARLIER than its arrival,
+    // never later: a future updated_at would otherwise outrank every later
+    // write for good (tagTrust.ts).
+    ts: updatedAt !== undefined ? Math.min(updatedAt, ts) : ts,
   }
 }
 

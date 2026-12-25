@@ -97,8 +97,18 @@ console.log('== the reload')
 check('a 32-hex file_md5 is a version', fileVersionFrom({ post_id: 9, file_md5: 'a'.repeat(32) }) === 'a'.repeat(32))
 check('anything else is none', fileVersionFrom({ file_md5: 'x' }) === null && fileVersionFrom({ post_id: 9 }) === null && fileVersionFrom(null) === null)
 {
-  type Ev = { getType: () => string; getStateKey: () => string; getContent: () => unknown }
-  const ev = (mxc: string, content: unknown): Ev => ({ getType: () => 'net.41chan.media.tags', getStateKey: () => mxc, getContent: () => content })
+  // Shaped as the bridge's room state: a file version is believed only from
+  // the tag writer (tagTrust.ts), so `sender` defaults to the bridge.
+  type Ev = { getType: () => string; getWireType: () => string; getStateKey: () => string; getWireStateKey: () => string; isState: () => boolean; getSender: () => string; getContent: () => unknown }
+  const ev = (mxc: string, content: unknown, sender = '@tunnel:41chan.net'): Ev => ({
+    getType: () => 'net.41chan.media.tags',
+    getWireType: () => 'net.41chan.media.tags',
+    getStateKey: () => mxc,
+    getWireStateKey: () => mxc,
+    isState: () => true,
+    getSender: () => sender,
+    getContent: () => content,
+  })
   const handlers: Array<(e: Ev) => void> = []
   const client = {
     getHomeserverUrl: () => 'https://matrix.example',
@@ -112,6 +122,8 @@ check('anything else is none', fileVersionFrom({ file_md5: 'x' }) === null && fi
   check('a replaced picture\'s download carries v=<new md5>', new URL(replaced).searchParams.get('v') === 'b'.repeat(32), replaced)
   check('and so does its thumbnail', new URL(thumb).searchParams.get('v') === 'b'.repeat(32), thumb)
   check('a picture never replaced keeps the URL it always had (nothing cached is refetched)', !plain.includes('v='), plain)
+  for (const h of handlers) h(ev('mxc://41chan.net/PLAIN', { post_id: 8, file_md5: 'd'.repeat(32) }, '@someone:41chan.net'))
+  check('a file version from anyone but the tag writer is ignored', fileVersionOf(client, 'mxc://41chan.net/PLAIN') === null)
   for (const h of handlers) h(ev('mxc://41chan.net/PLAIN', { post_id: 8, file_md5: 'c'.repeat(32) }))
   check('a replacement landing live changes the URL', fileVersionOf(client, 'mxc://41chan.net/PLAIN') === 'c'.repeat(32) && (mediaUrl(client, 'mxc://41chan.net/PLAIN') ?? '').includes('v=' + 'c'.repeat(32)))
 }

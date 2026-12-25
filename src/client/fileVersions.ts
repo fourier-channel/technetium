@@ -18,6 +18,7 @@
 // sync's required state, all keys) and kept live from state events.
 import { RoomStateEvent, type MatrixClient, type MatrixEvent } from 'matrix-js-sdk'
 import { MEDIA_TAGS_EVENT } from './mediaTags'
+import { trustedTagStateKey } from './tagTrust'
 
 const MD5 = /^[0-9a-f]{32}$/
 
@@ -41,8 +42,8 @@ function storeFor(client: MatrixClient): Store {
   const made: Store = { versions: new Map(), listeners: new Set() }
   stores.set(client, made)
   const take = (ev: MatrixEvent) => {
-    if (ev.getType() !== MEDIA_TAGS_EVENT) return false
-    const mxc = ev.getStateKey()
+    // The bridge's own room state only (tagTrust.ts), as for the tags.
+    const mxc = trustedTagStateKey(ev)
     const v = fileVersionFrom(ev.getContent())
     if (!mxc || !v || made.versions.get(mxc) === v) return false
     made.versions.set(mxc, v)
