@@ -4327,7 +4327,10 @@ fourier-dock:not(:defined) { display: none; }
   .tc-manage-session-body { --tc-ms-h: 47.5rem; }
 }
 .tc-manage-session-body > * { flex-shrink: 0; }
-.tc-manage-session-tabs { margin: 0 -14px 4px; padding: 0 8px; }
+.tc-manage-session-tabs { margin: 0 -14px; padding: 0 6px; gap: 2px; }
+/* No tab label wraps (board post 3833): Chromium at phone width broke
+   "this sign-in" inside the word. The side padding gives first. */
+.tc-manage-session-tabs button { white-space: nowrap; padding: 5px 7px; }
 .tc-manage-session-body > .tc-manage-session-page {
   display: flex;
   flex: 1 1 0;
@@ -4340,6 +4343,18 @@ fourier-dock:not(:defined) { display: none; }
 }
 .tc-manage-session-body > .tc-manage-session-page[hidden] { display: none; }
 .tc-manage-session-page > * { flex-shrink: 0; }
+/* One distance from the tabs to the first line on all three pages, and one
+   gap above the foot (board post 3833): the page's own padding sets both,
+   and whatever comes first on a page brings no top margin of its own. */
+.tc-manage-session-body > .tc-manage-session-page { padding: 10px 0 12px; box-sizing: border-box; }
+.tc-manage-session-page > :first-child,
+.tc-manage-session-page > :first-child > :first-child { margin-top: 0; }
+/* Sessions: one known height in every state -- room for two lines of what
+   it says, then one row of buttons that is always laid out. */
+.tc-sessions-say { min-height: calc(2lh + 6px); font-size: 12px; }
+.tc-sessions-actions { align-items: center; margin: 6px 0 0; }
+.tc-sessions-actions .tc-hold { visibility: hidden; }
+.tc-manage-devices[data-confirming] > .tc-devices-part { display: none; }
 /* The device list takes whatever height the page leaves it; rows are one
    fixed height, so one row's height says how many fit (manageSessionPages
    rowsThatFit). It clips rather than grows: the pager below shows the rest. */

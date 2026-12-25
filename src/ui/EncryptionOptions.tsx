@@ -9,9 +9,9 @@ import { createRecovery, restoreFromRecoveryKey, type RestoreOutcome } from '../
 import { observeRecoveryKeyFacts, changeRecoveryKey } from '../client/recovery'
 import { recoveryKeyChangePlan, RECOVERY_KEY_CHANGE_TEXT, type RecoveryKeyChangeFacts } from '../client/recoveryKeyPlan'
 import { listSessions, endSessions, clientTokenSource, type ListOutcome } from '../client/masSessions'
-import { purgePlan, describeSessions } from '../client/sessionPurgePlan'
+import { purgePlan, describeSessions, purgeOffer, purgeConfirmLine } from '../client/sessionPurgePlan'
 import { loadSession } from '../client/session'
-import { deviceTrustLabel, observeOwnDevices, type OwnDevice } from '../client/ownDevices'
+import { deviceTrust, deviceTrustLabel, observeOwnDevices, type OwnDevice } from '../client/ownDevices'
 import { startDeviceVerification, type VerificationHandle, type VerificationView } from '../client/verification'
 import { verificationStage } from '../client/verificationStage'
 import { gateBlockers, resetCopy, resetPlan } from '../client/resetPlan'
@@ -241,6 +241,7 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
   const verifiedIds = new Set((devices ?? []).filter((d) => d.crossSigningVerified).map((d) => d.deviceId))
   const purgeable = Array.isArray(sessions) ? purgePlan(sessions, client?.getDeviceId() ?? null, verifiedIds) : null
   const purgeList = purgeable && purge ? purgeable[purge] : []
+  const offer = purgeable && Array.isArray(sessions) ? purgeOffer(sessions.length, purgeable) : null
 
   const doPurge = async () => {
     if (!client || !masIssuer || purgeList.length === 0) return
@@ -288,60 +289,117 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
     <>
     <div
       className="tc-manage-session-page tc-manage-devices"
+      data-confirming={purge ? '' : undefined}
       id="tc-manage-page-devices"
       role="tabpanel"
       aria-labelledby="tc-manage-tab-devices"
       hidden={page !== 'devices'}
     >
-      {!read && <p className="tc-settings-note">Reading this account&apos;s devices...</p>}
-      {read && (
-        <>
-          <h3 className="tc-settings-head">Your devices</h3>
-          {devNote && <p className="tc-settings-note tc-settings-feedback tc-tone-bad" role="status">{devNote}</p>}
-          {devices === null ? (
-            // null is "we could not find out", which must never be drawn as
-            // "you have no devices" -- that reads as nothing to verify against.
-            <p className="tc-settings-note">This account&apos;s devices could not be read just now.</p>
+      {/* Sessions FIRST (board post 3833): it is a block of one known
+          height -- a heading, one or two lines, one row of buttons -- drawn
+          from the first frame, "reading" included, so it holds its place and
+          nothing moves when the answer arrives. The device list follows and
+          takes what is left; a short list leaves its empty room at the
+          bottom, like the other two pages. Sessions as MAS sees them: the
+          device list is only the sessions holding keys, and an account
+          collects many more. */}
+      <div className="tc-sessions">
+        <h3 className="tc-settings-head">Sessions</h3>
+        <div className="tc-sessions-say">
+          {!read ? (
+            <p className="tc-settings-note">Reading this account&apos;s sessions...</p>
+          ) : sessions === 'no-scope' ? (
+            <p className="tc-settings-note">
+              This sign-in is from before session management was added here. Sign out and back in, and this panel can end sessions in bulk.
+              {masIssuer && (
+                <>
+                  {' '}Until then, <a href={`${masIssuer}account/?action=org.matrix.sessions_list`} target="_blank" rel="noopener noreferrer">manage them on the account page</a>.
+                </>
+              )}
+            </p>
+          ) : !offer ? (
+            <p className="tc-settings-note">This account&apos;s sessions could not be read just now.</p>
           ) : (
-            <>
-            <div className="tc-device-room" ref={room}>
-            <ul className="tc-settings-devices">
-              {devices.slice(win.first, win.first + win.count).map((d) => (
-                <li key={d.deviceId} data-device-id={d.deviceId}>
-                  {/* The ID is shown ALWAYS, not just as a fallback. Every
-                      session of this client picks the same display name, so a
-                      real account ends up with a column of identical rows and
-                      no way to tell which one you are about to trust --
-                      measured on the test account: fourteen devices, one
-                      name. A verification you cannot aim is not a
-                      verification. */}
-                  <span className="tc-device-name">
-                    {d.displayName || 'unnamed device'}
-                    <span className="tc-device-id"> {d.deviceId}</span>
-                  </span>
-                  {d.isThisDevice && <span className="tc-device-here"> this device</span>}
-                  <span className={`tc-device-trust tc-trust-${d.crossSigningVerified ? 'ok' : d.locallyVerified ? 'local' : 'no'}`}>
-                    {deviceTrustLabel(d)}
-                  </span>
-                  {/* This device cannot verify itself, and one already
-                      cross-signed has nothing to gain. */}
-                  {!d.isThisDevice && !d.crossSigningVerified && !verifying && (
-                    <button type="button" className="tc-pill" onClick={() => { void beginVerify(d.deviceId) }}>Verify</button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            </div>
-            {/* Always laid out, hidden when every row fits, so the list's
-                room is the same whether it pages or not and nothing below it
-                moves when a device is added. */}
-            <div className="tc-device-pager" data-idle={win.label === '' || undefined}>
-              <button type="button" className="tc-pill" disabled={!win.hasPrev} onClick={() => setFirstDevice(prevFirst(win, perPage))}>Previous</button>
-              <span aria-live="polite">{win.label}</span>
-              <button type="button" className="tc-pill" disabled={!win.hasNext} onClick={() => setFirstDevice(nextFirst(win, perPage))}>Next</button>
-            </div>
-            </>
+            <p className="tc-settings-note">{offer.line}</p>
           )}
+        </div>
+        {purge ? (
+          <div className="tc-settings-confirm">
+            <p>{purgeConfirmLine(purgeList.length)}</p>
+            <ul className="tc-settings-detail">
+              {describeSessions(purgeList).map((line) => <li key={line}>{line}</li>)}
+            </ul>
+            <button type="button" className="tc-pill" disabled={purgeBusy} onClick={() => { void doPurge() }}>
+              {purgeBusy ? 'Signing out...' : 'Sign them out'}
+            </button>
+            <button type="button" className="tc-pill" disabled={purgeBusy} onClick={() => setPurge(null)}>Cancel</button>
+          </div>
+        ) : (
+          // Always laid out: with nothing to offer (the only session, or not
+          // read yet) the row keeps its room with a held, invisible pill, so
+          // the device list under it starts at one place in every state.
+          <div className="tc-settings-actions tc-sessions-actions">
+            {purgeNote && <span className="tc-settings-feedback tc-tone-ok" role="status">{purgeNote}</span>}
+            {offer && offer.buttons.length > 0
+              ? offer.buttons.map((b) => (
+                <button key={b.which} type="button" className="tc-pill" onClick={() => { setPurgeNote(null); setPurge(b.which) }}>
+                  {b.label}
+                </button>
+              ))
+              : <button type="button" className="tc-pill tc-hold" disabled tabIndex={-1} aria-hidden="true">Sign out</button>}
+          </div>
+        )}
+      </div>
+
+      {/* The device section steps aside while a sign-out confirm is open
+          (the confirm takes the page, as the encryption page's flows do);
+          hidden, not unmounted, so the room keeps its measured size. */}
+      <h3 className="tc-settings-head tc-devices-part">Your devices</h3>
+      {devNote && <p className="tc-settings-note tc-settings-feedback tc-tone-bad tc-devices-part" role="status">{devNote}</p>}
+      {!read ? (
+        <p className="tc-settings-note tc-devices-part">Reading this account&apos;s devices...</p>
+      ) : devices === null ? (
+        // null is "we could not find out", which must never be drawn as
+        // "you have no devices" -- that reads as nothing to verify against.
+        <p className="tc-settings-note tc-devices-part">This account&apos;s devices could not be read just now.</p>
+      ) : (
+        <>
+        <div className="tc-device-room tc-devices-part" ref={room}>
+        <ul className="tc-settings-devices">
+          {devices.slice(win.first, win.first + win.count).map((d) => (
+            <li key={d.deviceId} data-device-id={d.deviceId}>
+              {/* The ID is shown ALWAYS, not just as a fallback. Every
+                  session of this client picks the same display name, so a
+                  real account ends up with a column of identical rows and
+                  no way to tell which one you are about to trust --
+                  measured on the test account: fourteen devices, one
+                  name. A verification you cannot aim is not a
+                  verification. */}
+              <span className="tc-device-name">
+                {d.displayName || 'unnamed device'}
+                <span className="tc-device-id"> {d.deviceId}</span>
+              </span>
+              {d.isThisDevice && <span className="tc-device-here"> this device</span>}
+              <span className={`tc-device-trust tc-trust-${deviceTrust(d)}`}>
+                {deviceTrustLabel(d)}
+              </span>
+              {/* This device cannot verify itself, and one already
+                  cross-signed has nothing to gain. */}
+              {!d.isThisDevice && !d.crossSigningVerified && !verifying && (
+                <button type="button" className="tc-pill" onClick={() => { void beginVerify(d.deviceId) }}>Verify</button>
+              )}
+            </li>
+          ))}
+        </ul>
+        </div>
+        {/* Always laid out, hidden when every row fits, so the list's
+            room is the same whether it pages or not and nothing below it
+            moves when a device is added. */}
+        <div className="tc-device-pager tc-devices-part" data-idle={win.label === '' || undefined}>
+          <button type="button" className="tc-pill" disabled={!win.hasPrev} onClick={() => setFirstDevice(prevFirst(win, perPage))}>Previous</button>
+          <span aria-live="polite">{win.label}</span>
+          <button type="button" className="tc-pill" disabled={!win.hasNext} onClick={() => setFirstDevice(nextFirst(win, perPage))}>Next</button>
+        </div>
         </>
       )}
 
@@ -380,56 +438,6 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
           </div>
         )
       })()}
-
-      {/* Sessions, as MAS sees them. The device list above is only the
-          sessions holding keys; an account collects many more, and ending
-          them one at a time on the account page is the thing this replaces. */}
-      {read && sessions !== null && (
-        <>
-          <h3 className="tc-settings-head">Sessions</h3>
-          {sessions === 'no-scope' ? (
-            <p className="tc-settings-note">
-              This sign-in is from before session management was added here. Sign out and back in, and this panel can end sessions in bulk.
-              {masIssuer && (
-                <>
-                  {' '}Until then, <a href={`${masIssuer}account/?action=org.matrix.sessions_list`} target="_blank" rel="noopener noreferrer">manage them on the account page</a>.
-                </>
-              )}
-            </p>
-          ) : sessions === 'failed' || !purgeable ? (
-            <p className="tc-settings-note">This account&apos;s sessions could not be read just now.</p>
-          ) : (
-            <>
-              <p className="tc-settings-note">
-                {sessions.length} session{sessions.length === 1 ? ' is' : 's are'} signed in to this account, this one included.
-                {' '}{purgeable.unverified.length} {purgeable.unverified.length === 1 ? 'is' : 'are'} not a verified device.
-              </p>
-              {purgeNote && <p className="tc-settings-note tc-tone-ok" role="status">{purgeNote}</p>}
-              {purge ? (
-                <div className="tc-settings-confirm">
-                  <p>These {purgeList.length} sessions will be signed out. Any of them that held keys not backed up loses them.</p>
-                  <ul className="tc-settings-detail">
-                    {describeSessions(purgeList).map((line) => <li key={line}>{line}</li>)}
-                  </ul>
-                  <button type="button" className="tc-pill" disabled={purgeBusy} onClick={() => { void doPurge() }}>
-                    {purgeBusy ? 'Signing out...' : 'Sign them out'}
-                  </button>
-                  <button type="button" className="tc-pill" disabled={purgeBusy} onClick={() => setPurge(null)}>Cancel</button>
-                </div>
-              ) : (
-                <div className="tc-settings-actions">
-                  <button type="button" className="tc-pill" disabled={purgeable.unverified.length === 0} onClick={() => { setPurgeNote(null); setPurge('unverified') }}>
-                    Sign out the {purgeable.unverified.length} unverified
-                  </button>
-                  <button type="button" className="tc-pill" disabled={purgeable.others.length === 0} onClick={() => { setPurgeNote(null); setPurge('others') }}>
-                    Sign out all {purgeable.others.length} others
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
 
     </div>
     {/* A recovery key being shown, or the reset opened, takes the whole

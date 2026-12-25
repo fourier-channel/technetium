@@ -58,6 +58,7 @@ const pw = createRequire(import.meta.url)(core)
 const [base, engine = 'firefox', size = '1366x682', ...opts] = process.argv.slice(2)
 const opt = Object.fromEntries(opts.map((o) => o.split('=')))
 const fake = opt.fake ? Number(opt.fake) : 0
+const mutations = [] // any session mutation the page sent; a probe run must have none
 const shots = opt.shots ?? null
 const encWorst = opt.enc === 'worst'
 const dims = /^(\d+)x(\d+)$/.exec(size)
@@ -178,6 +179,29 @@ try {
         return true
       }, fake)
       if (!ok) throw new Error('fake=N needs a dev origin: no window.mxClient or no crypto')
+      // Each made-up device is a made-up session too, so the sessions line
+      // and its buttons match the list (board post 3833). The account's own
+      // listing is fetched and the made-up ones appended; any mutation (a
+      // sign-out) is refused here, so the probe can never end a session.
+      await page.route('**/graphql', async (route) => {
+        const body = route.request().postData() ?? ''
+        // Only the client's own sign-out mutations are refused; MAS's sign-in
+        // page sends its own (endBrowserSession) and passes untouched.
+        if (!/compatSessions|endCompatSession|endOauth2Session/.test(body)) return route.continue()
+        if (/mutation/.test(body)) {
+          const op = (/mutation[^{]*\{\s*(\w+)/.exec(JSON.parse(body).query ?? '') ?? [])[1] ?? 'unknown'
+          const focus = await page.evaluate(() => (document.activeElement?.textContent ?? '').trim().slice(0, 40)).catch(() => '?')
+          console.log(`REFUSED a mutation ${op} (focus on "${focus}"): the probe must never press one`); mutations.push(op); return route.abort()
+        }
+        const res = await route.fetch()
+        if (!/compatSessions/.test(body)) return route.fulfill({ response: res })
+        const json = await res.json()
+        const page_ = json?.data?.viewer?.compatSessions
+        if (page_ && !JSON.parse(body).variables?.after) {
+          for (let i = 0; i < fake; i++) { const id = 'MADEUP' + String(i).padStart(4, '0'); page_.edges.push({ node: { id: `madeup-${i}`, deviceId: id, humanName: `Made-up device ${i + 1}`, userAgent: null, lastActiveAt: null, createdAt: '2026-01-01T00:00:00Z' } }) }
+        }
+        return route.fulfill({ response: res, json })
+      })
     }
     if (encWorst) {
       const ok = await page.evaluate(() => {
@@ -234,7 +258,30 @@ try {
       const cs = getComputedStyle(pg)
       const avail = pg.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
       const body = document.querySelector('.tc-manage-session-body')
+      // Board post 3833: the first line sits one distance under the tabs on
+      // every page; the lowest thing drawn keeps a gap above the foot; no tab
+      // label wraps and the tab row does not overflow.
+      const list = document.querySelector('.tc-manage-session-tabs')
+      const foot = document.querySelector('.tc-manage-session-foot')
+      const seen = (n) => { const r = n.getBoundingClientRect(); const st = getComputedStyle(n.parentElement); return r.height > 0 && st.visibility !== 'hidden' }
+      const walker = document.createTreeWalker(pg, NodeFilter.SHOW_TEXT)
+      let firstTop = null, lowest = null
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+        if (!t.textContent.trim() || !t.parentElement || !seen(t.parentElement)) continue
+        const rg = document.createRange(); rg.selectNodeContents(t)
+        // The first line's place is its block's top (the line box), not the
+        // glyph box, which moves with font size inside the same line.
+        if (firstTop === null) { let b = t.parentElement; while (b && b !== pg && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement; const bs = getComputedStyle(b); firstTop = b.getBoundingClientRect().top + parseFloat(bs.paddingTop) + parseFloat(bs.borderTopWidth) }
+        for (const r of rg.getClientRects()) { if (r.height <= 0) continue; lowest = Math.max(lowest ?? -1e9, r.bottom) }
+      }
+      for (const b of pg.querySelectorAll('button, input, select')) { if (seen(b)) lowest = Math.max(lowest ?? -1e9, b.getBoundingClientRect().bottom) }
+      const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size }
+      const tabsWrap = list ? [...list.querySelectorAll('[role=tab]')].filter((t) => lines(t) > 1).map((t) => t.textContent) : []
+      const tabsOverflow = list ? list.scrollWidth > list.clientWidth + 0.5 : null
+      const firstGap = list && firstTop !== null ? Math.round((firstTop - list.getBoundingClientRect().bottom) * 10) / 10 : null
+      const footGap = foot && lowest !== null ? Math.round((foot.getBoundingClientRect().top - lowest) * 10) / 10 : null
       return {
+        firstGap, footGap, tabsWrap, tabsOverflow,
         id, shown: !pg.hidden && pg.getBoundingClientRect().height > 0, selected: tab.getAttribute('aria-selected'),
         scrollHeight: pg.scrollHeight, clientHeight: pg.clientHeight, scrolls: pg.scrollHeight > pg.clientHeight,
         bodyScrolls: body ? body.scrollHeight > body.clientHeight : null, bodyHeight: body ? Math.round(body.getBoundingClientRect().height) : null,
@@ -359,8 +406,15 @@ for (const w of report.walk) {
   if (w.missing || !w.shown || w.selected !== 'true') faults.push(`page ${w.id} not shown with its tab selected`)
   if (w.scrolls || w.bodyScrolls) faults.push(`page ${w.id} scrolls`)
   if (w.roomClips) faults.push(`page ${w.id} clips a device row`)
+  console.log(`  page ${w.id}: first line ${w.firstGap} px under the tabs; ${w.footGap} px above the foot; tabs wrap [${w.tabsWrap.join(', ')}] overflow ${w.tabsOverflow}`)
+  if (w.tabsWrap.length) faults.push(`a tab label wraps: ${w.tabsWrap.join(', ')}`)
+  if (w.tabsOverflow) faults.push('the tab row overflows')
+  if (w.footGap !== null && w.footGap < 6) faults.push(`page ${w.id}: ${w.footGap} px above the foot, under 6`)
 }
 const bodies = new Set(report.walk.map((w) => w.bodyHeight))
+if (mutations.length) faults.push(`a session mutation was sent (refused): ${mutations.join(', ')}`)
+const gaps = new Set(report.walk.filter((w) => !w.confirming && w.firstGap !== null).map((w) => Math.round(w.firstGap)))
+if (gaps.size !== 1) faults.push(`the first line is not one distance under the tabs: ${[...gaps].join(', ')} px`)
 if (bodies.size !== 1) faults.push(`the body is not one height across pages: ${[...bodies].join(', ')}`)
 if (report.pager) {
   const p = report.pager

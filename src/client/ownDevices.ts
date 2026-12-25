@@ -63,8 +63,23 @@ export async function observeOwnDevices(client: MatrixClient): Promise<OwnDevice
 
 // What the list means as one sentence, for a panel that must not imply a
 // device is trusted when it is only trusted here.
+//
+// THIS device's row never says "verified on this device only": a device
+// always trusts itself, so that local mark is true of every session ever
+// started and tells the user nothing. Read as the encryption page reads it
+// (cross-signed or not), it says "not verified", the same words that page
+// uses for the same device (board post 3833).
+export type DeviceTrust = 'ok' | 'local' | 'no'
+export function deviceTrust(d: OwnDevice): DeviceTrust {
+  if (d.crossSigningVerified) return 'ok'
+  if (d.locallyVerified && !d.isThisDevice) return 'local'
+  return 'no'
+}
+const TRUST_LABEL: Record<DeviceTrust, string> = {
+  ok: 'verified',
+  local: 'verified on this device only',
+  no: 'not verified',
+}
 export function deviceTrustLabel(d: OwnDevice): string {
-  if (d.crossSigningVerified) return 'verified'
-  if (d.locallyVerified) return 'verified on this device only'
-  return 'not verified'
+  return TRUST_LABEL[deviceTrust(d)]
 }

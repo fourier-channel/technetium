@@ -7,7 +7,7 @@
 // SDK's cannot be asked for it and a quiet revert would make the Sessions
 // section report every login as 'no-scope' forever.
 import { readFileSync } from 'node:fs'
-import { purgePlan, describeSessions, type PurgeableSession } from '../src/client/sessionPurgePlan.ts'
+import { purgePlan, describeSessions, purgeOffer, purgeConfirmLine, type PurgeableSession } from '../src/client/sessionPurgePlan.ts'
 import { deviceIdFromScope } from '../src/client/masSessions.ts'
 import { loginScope, hasGraphqlScope, MAS_GRAPHQL_SCOPE } from '../src/client/oidcAuthorize.ts'
 
@@ -46,6 +46,31 @@ check('a pre-change token has no scope', !hasGraphqlScope('openid urn:matrix:org
 
 const ctx = readFileSync(new URL('../src/client/ClientContext.tsx', import.meta.url), 'utf8')
 check('login builds its URL through oidcAuthorize, not the SDK', /generateLoginUrl\(/.test(ctx) && !/generateOidcAuthorizationUrl\(/.test(ctx))
+
+// purgeOffer (board post 3833): never a zero, never a button that does
+// nothing or the same thing as its neighbour, over every small account.
+{
+  const mk = (i: number, dev: string | null): PurgeableSession => ({ id: 's' + i, kind: 'oauth', deviceId: dev, label: 'x', lastActiveAt: null })
+  let bad: unknown = null
+  for (let others = 0; others <= 6 && !bad; others++) {
+    for (let ver = 0; ver <= others && !bad; ver++) {
+      const sess = [mk(0, 'HERE'), ...Array.from({ length: others }, (_, i) => mk(i + 1, 'D' + i))]
+      const verified = new Set(Array.from({ length: ver }, (_, i) => 'D' + i))
+      const plan = purgePlan(sess, 'HERE', verified)
+      const offer = purgeOffer(sess.length, plan)
+      const text = [offer.line, ...offer.buttons.map((b) => b.label)].join(' | ')
+      const u = others - ver
+      const ok = !/\b0\b/.test(text)
+        && (others === 0 ? offer.buttons.length === 0 && /only session/.test(offer.line) : offer.buttons.some((b) => b.which === 'others'))
+        && offer.buttons.some((b) => b.which === 'unverified') === (u > 0 && u < others)
+        && (u === 0) === !/not (a )?verified|None of the others/.test(offer.line)
+        && (others < 2 || offer.buttons.every((b) => b.label.includes(String(b.which === 'others' ? others : u)) || /one$/.test(b.label)))
+      if (!ok) bad = { others, ver, text }
+    }
+  }
+  check('purgeOffer names only what exists: no zero, alone draws nothing, unverified only when it differs from others', bad === null, bad)
+  check('the confirmation never says "These 1 sessions"', !/These 1 /.test(purgeConfirmLine(1)) && /These 3 sessions/.test(purgeConfirmLine(3)))
+}
 
 if (failures > 0) { console.log(`\n${failures} check(s) failed`); process.exit(1) }
 console.log('\nall sessionPurgePlan checks passed')
