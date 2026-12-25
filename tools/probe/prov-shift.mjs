@@ -56,7 +56,11 @@ const browser = await pw[engine].launch(launch)
 const page = await (await browser.newContext({ viewport })).newPage()
 let blocked = 0
 let statusAsked = 0
-await page.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, async (r) => {
+// "This origin" is the one given on the command line, in whatever form it
+// was given (numeric loopback or its name); everything else is answered
+// here or refused (board post 3875).
+const origin = new URL(base).origin
+await page.route((u) => /^https?:$/.test(u.protocol) && u.origin !== origin, async (r) => {
   if (!/status\.json/.test(r.request().url())) { blocked++; return r.abort() }
   statusAsked++
   if (mode === 'early') return r.fulfill({ body: snap, contentType: 'application/json' })
@@ -140,7 +144,9 @@ let report = null
 let unmeasured = null
 try {
   report = await (async () => {
-    await page.goto(`${base}tools/visual/provenance-sizes.html?layer&at=${at}`)
+    await page.goto(`${base}tools/visual/provenance-sizes.html?layer&at=${at}`).catch((e) => {
+      throw new Error(`the harness did not load from ${origin} (${String(e?.message ?? e).split('\n')[0]}); is the dev server listening on that exact host? It binds the numeric loopback, so a name that resolves elsewhere (::1) does not reach it`)
+    })
     await page.waitForFunction(() => /^anchors \d+$/.test(document.getElementById('result')?.textContent ?? ''), null, { timeout: 30000 })
     const n = +(await page.textContent('#result')).split(' ')[1]
     if (+idx >= n) throw new Error(`anchor ${idx} asked, the harness has ${n}`)
