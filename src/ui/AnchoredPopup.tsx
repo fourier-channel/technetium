@@ -107,17 +107,27 @@ export function AnchoredPopup({
       const dock = dockBox(pop.ownerDocument)
       const key = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
       if (key !== last) {
-        last = key
-        const p = placeUnfurl(
-          { left: a.left - nudgeX, top: a.top - nudgeY, right: a.right, bottom: a.bottom },
-          { w: pop.offsetWidth, h: pop.scrollHeight },
-          { w: window.innerWidth, h: window.innerHeight },
-          POPUP_MARGIN,
-          dock,
-        )
-        pop.style.left = `${p.x}px`
-        pop.style.top = `${p.y}px`
-        pop.style.maxHeight = `${p.maxH}px`
+        // SETTLED BEFORE PAINT (board post 3832): the cap written here can
+        // shrink a popup whose body is flexible (Manage session's, on a short
+        // phone beside the dock), which changes the height this placement
+        // was computed from, and the next frame would place it again a few
+        // pixels off -- a visible jump. So place, re-read, and place again in
+        // this same frame until the height stops changing.
+        for (let pass = 0; pass < 3; pass++) {
+          const h = pop.scrollHeight
+          const p = placeUnfurl(
+            { left: a.left - nudgeX, top: a.top - nudgeY, right: a.right, bottom: a.bottom },
+            { w: pop.offsetWidth, h },
+            { w: window.innerWidth, h: window.innerHeight },
+            POPUP_MARGIN,
+            dock,
+          )
+          pop.style.left = `${p.x}px`
+          pop.style.top = `${p.y}px`
+          pop.style.maxHeight = `${p.maxH}px`
+          if (pop.scrollHeight === h) break
+        }
+        last = `${a.left},${a.top},${pop.offsetWidth},${pop.scrollHeight},${window.innerWidth},${window.innerHeight},${dockKey(dock)}`
         pop.dataset.placed = 'true'
       }
       raf = requestAnimationFrame(place)

@@ -635,17 +635,21 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
         }
         return (
           <div className="tc-reset">
-            <h3 className="tc-settings-head">If you have lost everything</h3>
+            {/* ONE ROW WHILE CLOSED (board post 3832): the heading and the
+                warning belong to the takeover, where they are read. As three
+                rows here they ran the worst-state page 35-46 px past a short
+                phone's box, and the way back was the part cut off. */}
             {!resetOpen ? (
-              <>
-                <p className="tc-settings-note">
-                  Locked out of every device with no recovery key? There is one way back, and it
-                  destroys things permanently. Read it before you decide.
-                </p>
+              <p className="tc-settings-note tc-reset-teaser">
+                Locked out of every device, with no recovery key?{' '}
                 <button type="button" className="tc-pill" onClick={() => setResetOpen(true)}>Show me the reset</button>
-              </>
+              </p>
             ) : (
               <>
+                <h3 className="tc-settings-head">If you have lost everything</h3>
+                <p className="tc-settings-note">
+                  There is one way back, and it destroys things permanently. Read it before you decide.
+                </p>
                 <p className="tc-settings-note tc-tone-warn">
                   This cannot be undone by you, by anyone else, or by the server.
                 </p>
