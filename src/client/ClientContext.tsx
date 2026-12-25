@@ -15,6 +15,7 @@ import { watchTokenLife } from './earlyRefreshWatch'
 import { signInExpiry } from './earlyRefresh'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
 import { planSessionEnd, type SessionEndReason } from './sessionEnd'
+import { clearAccountKeys } from './localKeys'
 import { executePurge } from './browserPurge'
 import { clearOidcState, signOutDoneText, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
 import { clientTokenSource } from './masSessions'
@@ -478,6 +479,14 @@ export function ClientProvider({ children }: { children: ReactNode }) {
       if (uid) deleteSyncStore(uid)
     }
     if (plan.clearStoredSession) clearSession()
+    if (plan.clearAccountLocalKeys) {
+      try {
+        const left = clearAccountKeys(window.localStorage).failed
+        if (left.length) reportIgnored('sign-out: local storage', new Error(`${left.length} account entries could not be removed`))
+      } catch (err) {
+        reportIgnored('sign-out: local storage', err)
+      }
+    }
     if (plan.clearOidcState) {
       try {
         if (clearOidcState(window.sessionStorage).failed) reportIgnored('sign-out: session storage', new Error('an mx_oidc_ entry could not be removed'))

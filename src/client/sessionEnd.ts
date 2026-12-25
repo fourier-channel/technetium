@@ -56,6 +56,13 @@ export interface SessionEndPlan {
   // those are another tab's live login, and revoking them would sign that
   // tab out from under its user.
   signOutServerSide: boolean
+  // Remove the local-storage keys derived from the account (client/localKeys.ts
+  // 'account': room ids, names, the server's shape as this person saw it). For
+  // the same three reasons: the next person at this browser is not entitled to
+  // them. Not on a failed resume (the same person is coming back and the stale
+  // room list is what paints first) nor on foreign tokens (another tab is
+  // still signed in as them and is using those keys).
+  clearAccountLocalKeys: boolean
   // NEVER true, for any reason. Losing device keys is the harm E8 exists to
   // prevent, and no sign-out is worth it. Present as a field so the check can
   // assert it across every reason rather than trusting prose.
@@ -70,6 +77,7 @@ export function planSessionEnd(reason: SessionEndReason): SessionEndPlan {
     clearStoredSession: true,
     clearOidcState: true,
     signOutServerSide: reason === 'logout' || reason === 'revoked' || reason === 'purge',
+    clearAccountLocalKeys: reason === 'logout' || reason === 'revoked' || reason === 'purge',
     deleteCryptoStore: false,
   }
 }

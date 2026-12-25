@@ -62,11 +62,17 @@ check(
 )
 // And in the server-side sign-out (client/signOut.ts, 2026-10-05): a failed
 // resume's tokens are presumed dead and its user is likely coming straight
-// back, so nothing is sent on its behalf. Those two fields and no others.
+// back, so nothing is sent on its behalf. And in the account's local-storage
+// keys (client/localKeys.ts): the same returning user keeps their background
+// and room-list choices. Those three fields and no others.
 check(
-  'resume_failed differs from logout in exactly the cache and server-side fields',
-  JSON.stringify({ ...resumeFailed, deleteSyncStore: logout.deleteSyncStore, signOutServerSide: logout.signOutServerSide })
-    === JSON.stringify(logout),
+  'resume_failed differs from logout in exactly the cache, server-side and local-key fields',
+  JSON.stringify({
+    ...resumeFailed,
+    deleteSyncStore: logout.deleteSyncStore,
+    signOutServerSide: logout.signOutServerSide,
+    clearAccountLocalKeys: logout.clearAccountLocalKeys,
+  }) === JSON.stringify(logout),
   { resumeFailed, logout },
 )
 
