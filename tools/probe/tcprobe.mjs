@@ -318,7 +318,7 @@ async function reachConsent(page) {
 
 // The device id only, out of the app's stored session; the tokens beside it
 // never leave the page.
-async function rememberDevice(page) {
+export async function rememberDevice(page) {
   const id = await page.evaluate(() => {
     try { return JSON.parse(localStorage.getItem('matrix-client:session') ?? 'null')?.deviceId ?? null } catch { return null }
   }).catch(() => null)
@@ -481,7 +481,7 @@ export async function accountSignIn(m) {
 
 const firstLine = (e) => String(e?.message ?? e).split('\n')[0].slice(0, 160)
 
-async function appLogOut(page) {
+export async function appLogOut(page) {
   // Log out sits in the Manage session dropdown, under the avatar in the
   // room list's header (Developer 2026-12-13, board #1374).
   const manage = page.locator('button.tc-manage-session-btn')
