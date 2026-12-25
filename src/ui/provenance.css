@@ -17,11 +17,20 @@
 }
 .tc-prov-badge:hover { background: var(--mod-active-bg); }
 
+/* Placed once, at its final size (board post 3853, the #3703 standard): one
+ * width for every state, so a box opened while the roadmap is read is as wide
+ * as the answer. The cap is on the content, not the popup, because the
+ * popup's own max-height is written inline by its placement. Held
+ * (AnchoredPopup hold): the key and the foot stay put and the body between
+ * them is PAGED, never scrolled (ProvenanceLayer.tsx, tagPages.ts). The flex
+ * column is the box's own, held or not, so the body is what gives way when
+ * the window has less room than the cap. */
 .tc-prov-box {
+  width: min(380px, calc(100vw - 24px));
   max-width: min(380px, calc(100vw - 24px));
-  max-height: min(60vh, 420px);
-  max-height: min(60dvh, 420px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--mod-surface);
   color: var(--mod-ink);
   border: 1px solid var(--mod-line-strong);
@@ -31,6 +40,49 @@
   line-height: 1.4;
   box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
 }
+/* 22px = the box's padding and border, top and bottom. */
+.tc-prov-pop {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(min(60vh, 420px) - 22px);
+  max-height: calc(min(60dvh, 420px) - 22px);
+}
+/* The room of a usual answer, reserved while the roadmap is read: the median
+ * box over the bundled keys (tools/visual/provenance-sizes.html). A shorter
+ * answer leaves room below it; a longer one pages. */
+.tc-prov-pop[data-state="loading"] { min-height: 14rem; }
+.tc-prov-body { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.tc-prov-pages { position: relative; display: flow-root; }
+.tc-prov-pages [data-off] { visibility: hidden; }
+.tc-prov-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.tc-prov-pager {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 11px/1 var(--mod-face-data);
+  color: var(--mod-ink-dim);
+}
+.tc-prov-pager[data-idle] { visibility: hidden; }
+.tc-prov-pager > button {
+  font: inherit;
+  color: var(--mod-ink);
+  background: transparent;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: var(--mod-pill-radius, 999px);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.tc-prov-pager > button:hover:not(:disabled) { background: var(--mod-active-bg); }
+.tc-prov-pager > button:disabled { opacity: 0.4; cursor: default; }
 .tc-prov-key { font: 600 11px/1.2 var(--mod-face-data); color: var(--mod-ink-dim); margin: 0 0 6px; }
 .tc-prov-head { font-weight: 600; margin: 8px 0 2px; color: var(--mod-ink-dim); font-size: 11px; text-transform: lowercase; letter-spacing: 0.04em; }
 .tc-prov-list { list-style: none; margin: 0; padding: 0; }
@@ -41,7 +93,7 @@
 .tc-prov-note { margin: 0; color: var(--mod-ink-dim); }
 .tc-prov-inferred { margin: 6px 0 0; padding-left: 8px; border-left: 2px dashed var(--mod-line-strong); }
 .tc-prov-inferred mark { background: var(--mod-active-bg); color: var(--mod-ink); outline: 1px solid var(--mod-active-line); }
-.tc-prov-hint { margin: 8px 0 0; color: var(--mod-ink-faint); font-size: 11px; }
+.tc-prov-hint { margin: 0; color: var(--mod-ink-faint); font-size: 11px; }
 
 /* The goal sheen (spec sec 6.3; P5: built to be looked at). A static ring
  * drawn with OUTLINE, which paints over the element and takes no space, plus

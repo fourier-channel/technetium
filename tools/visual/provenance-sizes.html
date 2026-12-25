@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- board post 3853: every key of the bundled provenance file, drawn by the
+     REAL ProvenanceBox inside the real popup's classes, against horizon's
+     status.json as the driver serves it (page.route; never horizon itself).
+     Only sizes leave the page. Harness only -- never shipped. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // ?layer mounts the real layer, switched on in this browser before it loads.
+  if (location.search.includes('layer')) {
+    if (location.search.includes('at=bottom')) document.documentElement.dataset.at = 'bottom'
+    try { localStorage.setItem('net.41chan.provenance_mode', '1'); localStorage.removeItem('net.41chan.provenance_dwell_ms') } catch (e) { /* the probe finds no badge */ }
+  }
+</script>
+<style>
+  html, body { margin: 0; background: #12110f; color: #ddd; }
+  #root { position: relative; }
+  .ps-anchors { display: flex; flex-wrap: wrap; gap: 24px; padding: 40px 16px; }
+  .ps-anchor { border: 1px solid #444; padding: 10px; width: 120px; }
+  /* The page itself never scrolls, so window positions are what the eye sees. */
+  #root { height: auto; min-height: 0; }
+  #result { position: fixed; right: 0; top: 0; margin: 0; font-size: 10px; }
+  /* at=bottom: the anchors sit at the bottom of the window, so a box opens
+     upward and has to fit above them. */
+  html[data-at="bottom"] .ps-anchors { position: fixed; left: 0; right: 0; bottom: 0; padding-bottom: 16px; }
+</style>
+</head><body><div id="root"></div><pre id="result"></pre>
+<script type="module" src="./provenance-sizes.tsx"></script>
+</body></html>

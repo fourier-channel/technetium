@@ -4388,6 +4388,47 @@ fourier-dock:not(:defined) { display: none; }
   font-size: 11px;
 }
 .tc-device-pager[data-idle] { visibility: hidden; }
+/* A finger's area (board post 3853, the reply): the buttons are wide
+   enough and 21 px tall; on a touch screen they take a tap 40 px tall. Up
+   9.5 px stays clear of a Verify button on the last row (11 px away: the
+   list's 6 px margin, the row's 4 px padding and its rule); below is the
+   page's own room. */
+@media (pointer: coarse) {
+  .tc-device-pager > button {
+    --tc-hit-up: 9.5px;
+    --tc-hit-down: 9.5px;
+  }
+}
+/* The one rule for a finger's area on a touch screen (board post 3853, the
+   reply). An ::after on the control itself, so a tap on the area IS a tap
+   on the control, and nothing about how it looks or where anything sits
+   changes. Each use sets how far it may reach, from the room around it:
+   --tc-hit-up, --tc-hit-down, --tc-hit-side, each measured from the
+   control's outer edge. An absolute box is placed from the padding edge, so
+   the control's border (--tc-hit-border, 1px on these pills) is added back.
+   A hidden control's area is hidden with it (visibility is inherited). */
+@media (pointer: coarse) {
+  .mtags-pager,
+  .tc-device-pager {
+    --tc-hit-up: 0px;
+    --tc-hit-down: 0px;
+    --tc-hit-side: 0px;
+    --tc-hit-border: 1px;
+  }
+  .mtags-pager > button,
+  .tc-device-pager > button {
+    position: relative;
+  }
+  .mtags-pager > button::after,
+  .tc-device-pager > button::after {
+    content: '';
+    position: absolute;
+    top: calc(-1 * (var(--tc-hit-up) + var(--tc-hit-border)));
+    bottom: calc(-1 * (var(--tc-hit-down) + var(--tc-hit-border)));
+    left: calc(-1 * (var(--tc-hit-side) + var(--tc-hit-border)));
+    right: calc(-1 * (var(--tc-hit-side) + var(--tc-hit-border)));
+  }
+}
 /* A fixed box for "11-20 of 31", so Previous does not slide sideways as the
    label's digits change from page to page (board post 3711: nothing moves). */
 .tc-device-pager > span {

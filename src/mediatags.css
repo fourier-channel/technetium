@@ -229,6 +229,24 @@
   font-variant-numeric: tabular-nums;
 }
 .mtags-pager > button:disabled { opacity: 0.4; cursor: default; }
+/* A finger's area on a touch screen (board post 3853, the reply): Previous
+   and Next look 17 by 19 px and take a tap across 44 by 40, through the
+   shared rule in index.css. Its reach comes from the room around them: up
+   13 px = the popup's 6 px gap above the foot plus the 7 px this foot keeps
+   on touch screens (taken from the tags' window, so the area never reaches
+   a tag), down 8 px = the popup's bottom padding, sideways 13.5 px. The
+   pager keeps 14 px on its left, so the Previous area never reaches Hide.
+   Nothing moves: the foot is pinned to the bottom, so its padding grows it
+   upward, and the pager's padding is taken from its auto margin. */
+@media (pointer: coarse) {
+  .mtags-foot { padding-top: 7px; }
+  .mtags-pager { padding-left: 14px; }
+  .mtags-pager > button {
+    --tc-hit-up: 13px;
+    --tc-hit-down: 8px;
+    --tc-hit-side: 13.5px;
+  }
+}
 /* Pinned to the bottom of the held box, so an answer with fewer tags leaves
    its room empty above the foot instead of pulling the foot up. */
 .mtags-foot { margin-top: auto; }
