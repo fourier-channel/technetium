@@ -625,9 +625,11 @@ async function endBrowserSession(page, issuer) {
  *  the sign-out can use it (measured 2026-12-06). Answers fn's result; a failed
  *  sign-out is thrown after fn's own error is printed, so neither hides the
  *  other. */
-export async function probeRun(browserType, base, fn, { launch = {}, context = {}, settleMs } = {}) {
+export async function probeRun(browserType, base, fn, { launch = {}, context = {}, settleMs, onContext = null } = {}) {
   const browser = await browserType.launch({ ...launch, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false })
-  const page = await (await browser.newContext(context)).newPage()
+  const ctx = await browser.newContext(context)
+  if (onContext) await onContext(ctx) // e.g. serveDist, before the first navigation
+  const page = await ctx.newPage()
   let cleaning = null
   const cleanUp = () => (cleaning ??= signOut(page).finally(() => browser.close().catch(() => {})))
   let signalled = false
