@@ -93,36 +93,87 @@ console.log('== the sign-in leftovers in session storage')
   check('a removal that throws is reported, not swallowed', clearOidcState(broken).failed === true)
 }
 
-console.log('== the booru: its own sign-out, then the gate')
+console.log('== the booru: the gate first, asked to end the booru session too')
+const at = (r: SignOutStepResult[], step: string) => r.find((x) => x.step === step)
+const jsonAnswer = (status: number, body: unknown): FetchAnswer => ({ ok: status >= 200 && status < 300, status, json: async () => body })
+const GATE_ENDED = { ok: true, revoked: null, gate: { ok: true, revoked: null }, booru: { asked: true, ok: true, detail: 'ended' } }
+const GATE_BOORU_FAILED = { ok: false, revoked: null, gate: { ok: true, revoked: null }, booru: { asked: true, ok: false, detail: 'not-303' } }
+const GATE_OLD = { ok: true, revoked: null }
+const GATE_REFUSED = { ok: false, reason: 'origin-not-allowed', error: 'only Technetium may ask. Fix: ...' }
 {
-  const { f, calls } = fakeFetch(() => ({ ok: false, status: 0, type: 'opaqueredirect' }))
-  const deps: SignOutDeps = { fetch: async (u, i) => (u.endsWith('/fourier/logout') ? ok() : f(u, i)), csrfToken: async () => 'tok+/=', booruOrigin: 'https://booru.example' }
+  // The gate ends both: our own token read and DELETE /session are skipped.
   const seen: Call[] = []
-  const r = await signOutOfBooru({ ...deps, fetch: async (u, i) => { seen.push({ url: u, init: i }); return deps.fetch(u, i) } })
-  const del = seen[0]
-  check('the account sign-out goes to /session first', del?.url === 'https://booru.example/session', seen.map((c) => c.url))
-  check('as a POST Rails reads as DELETE, with the form token in the BODY',
+  let csrfReads = 0
+  const r = await signOutOfBooru({
+    fetch: async (u, i) => { seen.push({ url: u, init: i }); return u.endsWith('/fourier/logout') ? jsonAnswer(200, GATE_ENDED) : ok() },
+    csrfToken: async () => { csrfReads++; return 't' }, booruOrigin: 'https://booru.example',
+  })
+  const g = seen[0]
+  check('the gate is asked first, POST /fourier/logout, with cookies',
+    g?.url === 'https://booru.example/fourier/logout' && g.init.method === 'POST' && g.init.credentials === 'include', seen.map((c) => c.url))
+  check('carrying booru=end as a form body', String(g?.init.body) === 'booru=end' &&
+    new URLSearchParams(String(g?.init.body)).get('booru') === 'end', g?.init)
+  check('with the form\'s content type and no other header: CORS-simple, no preflight',
+    corsSimple(g?.init ?? {}) && JSON.stringify(g?.init.headers) === JSON.stringify({ 'Content-Type': 'application/x-www-form-urlencoded' }), g?.init.headers)
+  check('booru.ok true: no form-token read and no DELETE /session of our own',
+    csrfReads === 0 && seen.length === 1 && !seen.some((c) => c.url.endsWith('/session')), { csrfReads, seen: seen.map((c) => c.url) })
+  check('and both steps are confirmed, the booru one as the gate\'s doing',
+    at(r, 'gate')?.ok === true && at(r, 'booru')?.ok === true && at(r, 'booru')?.detail === 'ended by the picture gate', r)
+}
+for (const [name, answer] of [['booru.ok false', GATE_BOORU_FAILED], ['no booru in the answer (an older gate)', GATE_OLD]] as const) {
+  const seen: Call[] = []
+  const r = await signOutOfBooru({
+    fetch: async (u, i) => { seen.push({ url: u, init: i }); return u.endsWith('/fourier/logout') ? jsonAnswer(200, answer) : { ok: false, status: 0, type: 'opaqueredirect' } },
+    csrfToken: async () => 'tok+/=', booruOrigin: 'https://booru.example',
+  })
+  const del = seen.find((c) => c.url.endsWith('/session'))
+  check(`${name}: the gate is asked once, then our own DELETE /session goes`,
+    seen.length === 2 && seen[0].url.endsWith('/fourier/logout') && del?.url === 'https://booru.example/session', seen.map((c) => c.url))
+  check(`${name}: as a POST Rails reads as DELETE, with the form token in the BODY`,
     del?.init.method === 'POST' && new URLSearchParams(String(del.init.body)).get('_method') === 'delete' &&
     new URLSearchParams(String(del.init.body)).get('authenticity_token') === 'tok+/=', del?.init)
-  check('with the browser\'s cookies, and the redirect not followed', del?.init.credentials === 'include' && del?.init.redirect === 'manual')
-  check('and CORS-simple: no preflight for the edge to refuse', corsSimple(del?.init ?? {}), del?.init.headers)
-  const gate = seen[1]
-  check('then the gate\'s session, POST /fourier/logout, with cookies, CORS-simple',
-    gate?.url === 'https://booru.example/fourier/logout' && gate.init.method === 'POST' && gate.init.credentials === 'include' && corsSimple(gate.init), gate)
-  check('an opaque redirect (the booru\'s 303) counts as signed out', r[0].ok === true && r[0].step === 'booru', r)
-  check('a 200 from the gate counts', r[1].ok === true && r[1].step === 'gate', r)
-  void calls
+  check(`${name}: with the browser's cookies, the redirect not followed, CORS-simple`,
+    del?.init.credentials === 'include' && del?.init.redirect === 'manual' && corsSimple(del?.init ?? {}), del?.init)
+  check(`${name}: the booru's 303 counts as signed out, and so does the gate's 200`,
+    at(r, 'booru')?.ok === true && at(r, 'booru')?.detail === 'a redirect' && at(r, 'gate')?.ok === true, r)
+}
+{
+  // A 400: the gate refused the field and ended NEITHER session.
+  const seen: Call[] = []
+  const r = await signOutOfBooru({
+    fetch: async (u, i) => {
+      seen.push({ url: u, init: i })
+      if (u.endsWith('/fourier/logout')) return i.body === undefined ? jsonAnswer(200, GATE_OLD) : jsonAnswer(400, GATE_REFUSED)
+      return { ok: false, status: 0, type: 'opaqueredirect' }
+    },
+    csrfToken: async () => 't', booruOrigin: 'https://b',
+  })
+  const gates = seen.filter((c) => c.url === 'https://b/fourier/logout')
+  check('a 400: the plain request goes again, without the field, then our own DELETE /session',
+    JSON.stringify(seen.map((c) => c.url)) === JSON.stringify(['https://b/fourier/logout', 'https://b/fourier/logout', 'https://b/session']) &&
+    String(gates[0].init.body) === 'booru=end' && gates[1].init.body === undefined && gates[1].init.headers === undefined, seen.map((c) => [c.url, c.init.body]))
+  check('a 400: the result is the plain request\'s and our own booru call\'s, one each',
+    r.length === 2 && at(r, 'gate')?.ok === true && at(r, 'gate')?.detail === 'HTTP 200' && at(r, 'booru')?.ok === true, r)
 }
 {
   const r = await signOutOfBooru({ fetch: async (u) => (u.endsWith('/session') ? ok(422) : ok(500)), csrfToken: async () => 't', booruOrigin: 'https://b' })
-  check('a refused form token is a failure that names its status', !r[0].ok && r[0].detail === 'HTTP 422', r[0])
-  check('a gate error is a failure that names its status', !r[1].ok && r[1].detail === 'HTTP 500', r[1])
+  check('a refused form token is a failure that names its status', at(r, 'booru')?.ok === false && at(r, 'booru')?.detail === 'HTTP 422', r)
+  check('a gate error is a failure that names its status, and our own booru call still goes', at(r, 'gate')?.ok === false && at(r, 'gate')?.detail === 'HTTP 500', r)
+}
+{
+  // A 200 whose body is not JSON says nothing about the booru.
+  const seen: string[] = []
+  const r = await signOutOfBooru({
+    fetch: async (u) => { seen.push(u); return u.endsWith('/fourier/logout') ? { ok: true, status: 200, json: async () => { throw new SyntaxError('not json') } } : ok() },
+    csrfToken: async () => 't', booruOrigin: 'https://b',
+  })
+  check('a gate answer that is not JSON: our own DELETE /session goes', seen.includes('https://b/session') && at(r, 'booru')?.detail === 'HTTP 200', { r, seen })
 }
 {
   const seen: string[] = []
   const r = await signOutOfBooru({ fetch: async (u) => { seen.push(u); return ok() }, csrfToken: async () => null, booruOrigin: 'https://b' })
-  check('no form token: the account sign-out is NOT sent, and says why', !r[0].ok && /form token/.test(r[0].detail) && !seen.includes('https://b/session'), { r, seen })
-  check('and the gate is still signed out', r[1].ok && seen.includes('https://b/fourier/logout'))
+  check('no form token: the account sign-out is NOT sent, and says why', at(r, 'booru')?.ok === false && /form token/.test(at(r, 'booru')?.detail ?? '') && !seen.includes('https://b/session'), { r, seen })
+  check('and the gate is still signed out', at(r, 'gate')?.ok === true && seen.includes('https://b/fourier/logout'))
 }
 {
   const r = await signOutOfBooru({ fetch: async () => { throw new TypeError('network') }, csrfToken: async () => 't', booruOrigin: 'https://b' })
@@ -323,15 +374,20 @@ console.log('== no step waits without end (#3691)')
   check('a revocation never answered is reported unanswered, with the session list to finish it',
     t?.ok === false && /no answer in/.test(t.detail) && tf.length === 1 && tf[0].step === 'tokens' && /End it from the session list/.test(tf[0].text) && hangRevoke.ms < LIMIT + SLACK, { t, tf, ms: hangRevoke.ms })
 
-  const hangGate = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : u.endsWith('/fourier/logout') ? never() : metaAnswer(u) ?? ok()))
-  const booru = hangGate.r.find((x) => x.step === 'booru')
-  const gate = hangGate.r.find((x) => x.step === 'gate')
+  const hangSession = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : u.endsWith('/session') ? never() : metaAnswer(u) ?? ok()))
+  const booru = hangSession.r.find((x) => x.step === 'booru')
+  const gate = hangSession.r.find((x) => x.step === 'gate')
   check('the booru pair keeps the half that answered and marks only the silent one',
-    booru?.ok === true && gate?.ok === false && /no answer in/.test(gate.detail) && hangGate.r.length === 4, hangGate.r)
+    gate?.ok === true && booru?.ok === false && /no answer in/.test(booru.detail) && hangSession.r.length === 4, hangSession.r)
+
+  const hangGate = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : u.endsWith('/fourier/logout') ? never() : metaAnswer(u) ?? ok()))
+  check('a gate that never answers is marked unanswered, and so is the booru step it held back',
+    hangGate.r.length === 4 && hangGate.r.filter((x) => x.step === 'booru' || x.step === 'gate').every((x) => !x.ok && /no answer in/.test(x.detail)) && hangGate.ms < LIMIT + SLACK, hangGate.r)
 
   const hangCsrf = await timed(async (u, i) => (u === GQL ? gqlAnswer(i, [], () => OPEN) : metaAnswer(u) ?? ok()), { csrfToken: () => new Promise<string | null>(() => {}) })
-  check('a form-token read that never ends fails both booru steps at the limit',
-    hangCsrf.r.length === 4 && hangCsrf.r.filter((x) => x.step === 'booru' || x.step === 'gate').every((x) => !x.ok && /no answer in/.test(x.detail)) && hangCsrf.ms < LIMIT + SLACK, hangCsrf.r)
+  check('a form-token read that never ends fails the booru step at the limit; the gate\'s answer stands',
+    hangCsrf.r.length === 4 && hangCsrf.r.find((x) => x.step === 'gate')?.ok === true &&
+    hangCsrf.r.filter((x) => x.step === 'booru').every((x) => !x.ok && /no answer in/.test(x.detail)) && hangCsrf.ms < LIMIT + SLACK, hangCsrf.r)
 
   const hangAll = await timed(() => never(), { renew: () => new Promise<void>(() => {}) })
   check('everything silent: all four reported, within two limits (browser, then revocation)',

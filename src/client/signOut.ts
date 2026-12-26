@@ -33,6 +33,16 @@ import { gql, END_BROWSER, type TokenSource } from './masSessions'
 //              form token rides in the body for the same reason.
 //   gate    -- the picture gate's session, POST /fourier/logout, the booru
 //              purge's second call. The gate destroys it and expires its cookie.
+//              Asked FIRST, with the body field booru=end: a gate that knows the
+//              field ends the booru session as well, from inside, and says so
+//              in `booru.ok`; then the two booru calls above are not made. A
+//              gate that does not know it (no `booru` in the answer), or whose
+//              booru half failed (`booru.ok` false), leaves them to us, done as
+//              before. A 400 means the gate refused the field and ended
+//              NEITHER session: the plain request is sent, then our own two.
+//              The field rides as a form body, the one header a form needs and
+//              no other, so the request stays CORS-simple: a preflight is
+//              answered by nobody on that path.
 //   tokens  -- RFC 7009 revocation at the sign-in server, refresh token first
 //              (ending it ends the whole session there, and with it this
 //              device), then the access token.
@@ -230,6 +240,55 @@ function booruAccepted(r: FetchAnswer): boolean {
 // words ride along.
 const noAnswer = (err: unknown) => `no answer: ${err instanceof Error ? err.message : String(err)}`
 
+// The gate's sign-out, with or without asking it to end the booru session.
+// `booruEnded` is true only when the gate itself says its booru half worked.
+async function gateLogout(send: SignOutFetch, booruOrigin: string, endBooru: boolean): Promise<{ result: SignOutStepResult; status: number; booruEnded: boolean }> {
+  const init: RequestInit = endBooru
+    ? { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'booru=end' }
+    : { method: 'POST', credentials: 'include' }
+  try {
+    const r = await send(`${booruOrigin}/fourier/logout`, init)
+    let booruEnded = false
+    if (endBooru && r.ok && r.json) {
+      try {
+        const answer = (await r.json()) as { booru?: { ok?: unknown } } | null
+        booruEnded = answer?.booru?.ok === true
+      } catch {
+        // An answer that is not JSON says nothing about the booru: our own
+        // two calls end it, and their result is what the screen reports.
+        booruEnded = false
+      }
+    }
+    return { result: { step: 'gate', ok: r.ok, detail: status(r) }, status: r.status, booruEnded }
+  } catch (err) {
+    return { result: { step: 'gate', ok: false, detail: noAnswer(err) }, status: 0, booruEnded: false }
+  }
+}
+
+// The booru's own sign-out from here: its form token, then DELETE /session.
+async function booruOwnSignOut(send: SignOutFetch, deps: SignOutDeps): Promise<SignOutStepResult> {
+  let token: string | null
+  try {
+    token = await deps.csrfToken()
+  } catch {
+    token = null
+  }
+  if (!token) return { step: 'booru', ok: false, detail: "its form token could not be read, so the sign-out was not sent" }
+  try {
+    const body = new URLSearchParams({ _method: 'delete', authenticity_token: token })
+    const r = await send(`${deps.booruOrigin}/session`, {
+      method: 'POST',
+      credentials: 'include',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'text/html' },
+      body: body.toString(),
+    })
+    return { step: 'booru', ok: booruAccepted(r), detail: status(r) }
+  } catch (err) {
+    return { step: 'booru', ok: false, detail: noAnswer(err) }
+  }
+}
+
 // `out` collects each result as it lands, so a caller whose time limit runs
 // out mid-way still has the half that answered.
 export async function signOutOfBooru(deps: SignOutDeps, out: SignOutStepResult[] = []): Promise<SignOutStepResult[]> {
@@ -241,35 +300,12 @@ export async function signOutOfBooru(deps: SignOutDeps, out: SignOutStepResult[]
   // browser, reported as "no answer", while the bare call in revokeTokens
   // worked. Held by checks/signOut.check.ts with a fetch that refuses a `this`.
   const send = deps.fetch
-  let token: string | null
-  try {
-    token = await deps.csrfToken()
-  } catch {
-    token = null
-  }
-  if (!token) {
-    out.push({ step: 'booru', ok: false, detail: "its form token could not be read, so the sign-out was not sent" })
-  } else {
-    try {
-      const body = new URLSearchParams({ _method: 'delete', authenticity_token: token })
-      const r = await send(`${deps.booruOrigin}/session`, {
-        method: 'POST',
-        credentials: 'include',
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'text/html' },
-        body: body.toString(),
-      })
-      out.push({ step: 'booru', ok: booruAccepted(r), detail: status(r) })
-    } catch (err) {
-      out.push({ step: 'booru', ok: false, detail: noAnswer(err) })
-    }
-  }
-  try {
-    const r = await send(`${deps.booruOrigin}/fourier/logout`, { method: 'POST', credentials: 'include' })
-    out.push({ step: 'gate', ok: r.ok, detail: status(r) })
-  } catch (err) {
-    out.push({ step: 'gate', ok: false, detail: noAnswer(err) })
-  }
+  let gate = await gateLogout(send, deps.booruOrigin, true)
+  if (gate.status === 400) gate = await gateLogout(send, deps.booruOrigin, false)
+  out.push(gate.result)
+  out.push(gate.booruEnded
+    ? { step: 'booru', ok: true, detail: 'ended by the picture gate' }
+    : await booruOwnSignOut(send, deps))
   return out
 }
 
@@ -400,7 +436,10 @@ export async function signOutServerSide(creds: SignOutCredentials | (() => SignO
     const missing = (['booru', 'gate'] as const).filter((step) => !answered.some((r) => r.step === step))
     return [...answered, ...missing.map((step): SignOutStepResult => ({ step, ok: false, detail }))]
   })
-  const [booru, [browser, tokens]] = await Promise.all([booruPair, chain()])
+  const [pair, [browser, tokens]] = await Promise.all([booruPair, chain()])
+  // The gate is asked first now, but the screen keeps the order a person
+  // reads: the booru account, then the gate.
+  const booru = (['booru', 'gate'] as const).flatMap((step) => pair.filter((r) => r.step === step))
   return [browser, ...booru, tokens]
 }
 
