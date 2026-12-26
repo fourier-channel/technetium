@@ -10,7 +10,7 @@
 //   - nav:  the identity provider lives on a host the first allow-list missed
 
 const { parseArgv } = require('../quickqueue')
-const { isFirstParty, externalUrl, frameMayLoad, permissionAllowed, isConsentSender } = require('../navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad, opensInApp, permissionAllowed, isConsentSender } = require('../navpolicy')
 
 const APP_PATH = '/opt/technetium/resources/app'
 const APP_ORIGIN = 'https://tc.41chan.net'
@@ -98,6 +98,35 @@ for (const [name, url, want] of frameCases) {
   const got = frameMayLoad(url, APP_ORIGIN)
   report(got === want, name, `${got} ${url}`)
 }
+
+// What a new window opens INSIDE the app rather than in the user's browser: a
+// first-party picture or video, which the media gate answers from the cookie
+// this app's session holds and the system browser does not. Pages, other
+// first-party paths and every other site still leave.
+const inAppCases = [
+  ['booru original', 'https://booru.41chan.net/data/original/ab/cd/abcd.png', true],
+  ['booru gate address', 'https://booru.41chan.net/fourier/booru/abcd.png?w=850', true],
+  ['matrix download', 'https://matrix.41chan.net/_matrix/client/v1/media/download/41chan.net/madeUpId01', true],
+  ['matrix thumbnail', 'https://matrix.41chan.net/_matrix/client/v1/media/thumbnail/41chan.net/madeUpId01?width=96', true],
+  ['legacy matrix media', 'https://matrix.41chan.net/_matrix/media/v3/download/41chan.net/madeUpId01', true],
+  ['booru post page', 'https://booru.41chan.net/posts/1', false],
+  ['account page', 'https://auth.41chan.net/account/', false],
+  ['the client itself', 'https://tc.41chan.net/room/x', false],
+  ['a path that only starts alike', 'https://booru.41chan.net/database', false],
+  ['media path off-site', 'https://attacker.example/_matrix/client/v1/media/download/x/y', false],
+  ['media path, lookalike host', 'https://tc.41chan.net.evil.tld/data/x.png', false],
+  ['media path over http', 'http://booru.41chan.net/data/x.png', false],
+  ['credentials in a media address', 'https://u:p@booru.41chan.net/data/x.png', false],
+  ['file url', 'file:///data/x.png', false],
+  ['not a string', undefined, false],
+]
+console.log('-- navpolicy.opensInApp')
+for (const [name, url, want] of inAppCases) {
+  const got = typeof opensInApp === 'function' ? opensInApp(url, APP_ORIGIN) : 'missing'
+  report(got === want, name, `${got} ${url}`)
+}
+report(typeof opensInApp === 'function' && opensInApp('http://localhost:5173/data/x.png', 'http://localhost:5173') === false,
+  'dev origin opens nothing', 'false')
 
 // What a page may be granted. Electron approves everything with no handler,
 // openExternal included, so the table pins the refusals as well as the grants.

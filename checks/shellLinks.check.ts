@@ -7,6 +7,9 @@
 //     every openExternal, and framed pages policed as well as the main frame;
 //   - the client: a tag's url, written by whoever wrote the tag event, is kept
 //     only when it is http(s), the same rule `source` already had.
+// A first-party picture or video opened in a new window is the one exception:
+// it opens in an app window sharing the session (navpolicy.opensInApp), since
+// the media gate answers from a cookie the system browser does not hold.
 // The shell's own table (electron/tests/run.js) runs here so the gate covers it.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -24,6 +27,7 @@ console.log('== the shell table (electron/tests/run.js)')
   const out = (r.stdout ?? '') + (r.stderr ?? '')
   check('the shell table ran and passed', r.status === 0 && /ALL CHECKS PASS/.test(out), out.split('\n').filter((l) => /FAIL|Error/.test(l)).slice(0, 8).join('\n'))
   check('it covers the hand-off to the OS', /navpolicy\.externalUrl/.test(out) && /navpolicy\.frameMayLoad/.test(out))
+  check('it covers what opens in an app window', /navpolicy\.opensInApp/.test(out))
 }
 
 console.log('== the shell wiring (electron/main.js)')
@@ -32,7 +36,14 @@ console.log('== the shell wiring (electron/main.js)')
   const calls = main.match(/shell\.openExternal\(/g) ?? []
   check('openExternal is called in exactly one place', calls.length === 1, calls.length)
   check('and only with what externalUrl returned', /const href = externalUrl\(url\)[\s\S]{0,200}shell\.openExternal\(href\)/.test(main))
-  check('window.open goes through openOutside', /setWindowOpenHandler\([\s\S]{0,80}openOutside\(url\)/.test(main))
+  check('window.open goes through openOutside', /setWindowOpenHandler\([\s\S]{0,160}else openOutside\(url\)/.test(main))
+  check('only a first-party media address opens in the app', /setWindowOpenHandler\([\s\S]{0,80}if \(opensInApp\(url, APP_ORIGIN\)\) openInApp\(url, openOutside\)/.test(main))
+  const inApp = main.match(/function openInApp\([\s\S]*?\n}\n/)?.[0] ?? ''
+  check('the media window exists', inApp.length > 0)
+  check('it shares the default session (no partition)', inApp.length > 0 && !/partition|session:/.test(inApp.split('webPreferences')[1]?.split('})')[0] ?? 'partition'))
+  check('it runs with no preload and the three flags', /nodeIntegration: false,\s*contextIsolation: true,\s*sandbox: true,\s*}/.test(inApp) && !/preload/.test(inApp))
+  check('it sends any other address outside', /'will-navigate'[\s\S]{0,120}if \(opensInApp\(target, APP_ORIGIN\)\) return[\s\S]{0,60}openOutside\(target\)/.test(inApp))
+  check('it loads no frames', /'will-frame-navigate'[\s\S]{0,80}details\.preventDefault\(\)/.test(inApp))
   check('a framed page is policed too', /'will-frame-navigate'/.test(main) && /frameMayLoad\(details\.url, APP_ORIGIN\)/.test(main))
 }
 

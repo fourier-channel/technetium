@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { app, BrowserWindow, Menu, shell, ipcMain, session } = require('electron')
 const settings = require('./settings')
 const quickqueue = require('./quickqueue')
-const { isFirstParty, externalUrl, frameMayLoad, permissionAllowed, isConsentSender } = require('./navpolicy')
+const { isFirstParty, externalUrl, frameMayLoad, opensInApp, permissionAllowed, isConsentSender } = require('./navpolicy')
 
 const APP_ORIGIN = process.env.TECHNETIUM_ORIGIN || 'https://tc.41chan.net'
 const CONSENT_PATH = path.join(__dirname, 'consent', 'consent.html')
@@ -138,8 +138,11 @@ function createWindow(s) {
     shell.openExternal(href)
   }
 
+  // A first-party picture or video opens in an app window instead
+  // (navpolicy.opensInApp says why); everything else leaves as before.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    openOutside(url)
+    if (opensInApp(url, APP_ORIGIN)) openInApp(url, openOutside)
+    else openOutside(url)
     return { action: 'deny' }
   })
 
@@ -177,6 +180,58 @@ function createWindow(s) {
   }
   mainWindow.on('close', remember)
   mainWindow.on('closed', () => { mainWindow = null })
+}
+
+// A window for one first-party picture or video. It shares the default session,
+// so the media gate sees the cookie the client signed in with; the system
+// browser has none and would be refused. It is our own window, not one the
+// page opened: no opener, no preload, the same three flags as the main window.
+// It shows media and nothing else -- any other address it is sent to goes to
+// the user's browser, as from the main window.
+function openInApp(url, openOutside) {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 800,
+    title: 'Technetium',
+    backgroundColor: '#101317',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  })
+  win.on('page-title-updated', (event) => event.preventDefault())
+
+  const route = (target) => {
+    if (opensInApp(target, APP_ORIGIN)) openInApp(target, openOutside)
+    else openOutside(target)
+  }
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    route(target)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, target) => {
+    if (opensInApp(target, APP_ORIGIN)) return
+    event.preventDefault()
+    openOutside(target)
+  })
+  win.webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return
+    details.preventDefault()
+  })
+
+  // A save link answers with a download, which leaves this window blank. Hide
+  // it while the download runs and close it when the download ends.
+  const onDownload = (_event, item, wc) => {
+    if (wc !== win.webContents) return
+    win.hide()
+    item.once('done', () => { if (!win.isDestroyed()) win.close() })
+  }
+  session.defaultSession.on('will-download', onDownload)
+  win.on('closed', () => session.defaultSession.removeListener('will-download', onDownload))
+
+  win.loadURL(url)
 }
 
 function openConsent() {

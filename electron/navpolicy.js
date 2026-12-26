@@ -83,6 +83,31 @@ function frameMayLoad(url, appOrigin) {
   return isFirstParty(url, appOrigin)
 }
 
+// What a NEW WINDOW opens inside the app instead of in the user's browser. A
+// picture or video on a first-party host is gated by a cookie the app's own
+// session holds; the system browser holds none, so an original opened there is
+// refused for anyone signed in only here. Those open in an app window that
+// shares the session. Everything else -- pages, other first-party paths, other
+// sites -- still goes to the browser, which has an address bar.
+//
+// The media paths are listed, and a path missing from the list falls back to
+// the browser, which is what happened before: the failure is a refused picture,
+// never a page trapped in a window with no address bar.
+//   /_matrix/client/v1/media/  homeserver downloads and thumbnails
+//   /_matrix/media/            the same, older API
+//   /fourier/                  the booru's door onto the media gate
+//   /data/                     the booru's own file store
+const MEDIA_PATHS = ['/_matrix/client/v1/media/', '/_matrix/media/', '/fourier/', '/data/']
+
+function opensInApp(url, appOrigin) {
+  const href = externalUrl(url)
+  if (!href) return false
+  const u = new URL(href)
+  if (u.protocol !== 'https:') return false
+  if (!isFirstParty(href, appOrigin)) return false
+  return MEDIA_PATHS.some((p) => u.pathname.startsWith(p))
+}
+
 // What a page may be granted. Electron approves every permission request when
 // no handler is installed, and that includes 'openExternal': a framed page
 // that navigates itself to a registered scheme would launch the OS handler
@@ -117,4 +142,4 @@ function isConsentSender(senderUrl, consentUrl) {
   return a.protocol === 'file:' && b.protocol === 'file:' && a.host === b.host && a.pathname === b.pathname
 }
 
-module.exports = { isFirstParty, baseDomainOf, externalUrl, frameMayLoad, permissionAllowed, isConsentSender }
+module.exports = { isFirstParty, baseDomainOf, externalUrl, frameMayLoad, opensInApp, permissionAllowed, isConsentSender }
