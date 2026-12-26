@@ -589,8 +589,13 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
  * (her consent line is shorter than her login line, 184px against 224 at
  * 2560x1440, which moved a centred column's box 20px) and a phone's consent
  * frame (its floor, 548px, against the login form's 466) (board post 4225).
- * The same window heights as the box's own rule above (D-tc01). */
-@media (min-width: 761px) and (min-height: 813px), (max-width: 760px) and (min-height: 950px) {
+ * Where the window is too short for the box her area still shows above the
+ * frame, and her line on MAS's error page is shorter than on login, which
+ * moved the frame 95px at 390x949 and 17px at 761x812 (door-pages.mjs). So
+ * the rule starts where her area does: one pixel above the heights at which
+ * the short-screen rule hides her (D-tc01). Below them every page but consent
+ * is one layout, and consent is the door's one change of layout. */
+@media (min-width: 761px) and (min-height: 773px), (max-width: 760px) and (min-height: 842px) {
   .tc-door-panels { justify-content: safe flex-end; }
 }
 

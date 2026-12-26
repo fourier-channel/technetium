@@ -260,9 +260,17 @@ console.log('== the stylesheet and the wiring')
       !!keysAt && consentAt.length === 1 && consentAt[0][1] === keysAt[1] && consentAt[0][2] === keysAt[2], [keysAt?.slice(1), consentAt.map((m) => m.slice(1))])
     // A centred column moved the box 20px on consent, because Fourier's line
     // there is shorter: where the box shows, the column stands on its foot.
+    // Without the box her area still shows above the frame from the height the
+    // short-screen rule stops hiding it, and her line on MAS's error page is
+    // shorter than on login (95px at 390x949, 17px at 761x812, door-pages.mjs):
+    // the column stands on its foot from that height, which covers the box's.
     const footAt = [...bare.matchAll(/@media \(min-width: 761px\) and \(min-height: (\d+)px\), \(max-width: 760px\) and \(min-height: (\d+)px\) \{\s*\.tc-door-panels \{ justify-content: safe flex-end; \}/g)]
-    check('the column stands on its foot from the very height the box appears, so nothing above moves it (D-tc01)',
-      !!keysAt && footAt.length === 1 && footAt[0][1] === keysAt[1] && footAt[0][2] === keysAt[2], [keysAt?.slice(1), footAt.map((m) => m.slice(1))])
+    const shortAt = bare.match(/@media \(max-width: 760px\) and \(max-height: (\d+)px\), \(min-width: 761px\) and \(max-height: (\d+)px\) \{\s*\.tc-door-panels:not\(\[data-page='consent'\]\) \{ padding-top/)
+    check('the column stands on its foot from the very height Fourier\'s area appears, so her line never moves the frame (D-tc01)',
+      !!shortAt && footAt.length === 1 && +footAt[0][1] === +shortAt[2] + 1 && +footAt[0][2] === +shortAt[1] + 1,
+      [shortAt?.slice(1), footAt.map((m) => m.slice(1))])
+    check('the box\'s heights are inside the foot rule\'s, so the box never moves either',
+      !!keysAt && footAt.length === 1 && +footAt[0][1] <= +keysAt[1] && +footAt[0][2] <= +keysAt[2], [keysAt?.slice(1), footAt.map((m) => m.slice(1))])
   }
   // Every rule that sets an animation is an opening or closing rule, or the
   // reduced-motion rule that sets none: nothing moves at idle.
