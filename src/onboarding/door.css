@@ -291,26 +291,27 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
  * bubbles only (FourierSay.tsx); anything left after that centres the column.
  *
  * The thresholds are sums of parts measured with tools/probe/door-fit.mjs,
- * which prints them (Firefox and Chromium, 2026-12-24), each with 2px to
- * spare. A desktop window needs 670px for the column without the keys box or
- * Fourier: the dock's 40px reserve, paddings 28, the sign-in panel 542 and the
- * foot 50, and a gap. The keys box adds 200 (190 and a gap), so it shows from
- * 872px. Her shortest whole bubble needs 101 (her last line, 83, the area's
- * padding and a gap), so without the keys box she shows from 773px and beside
- * it from 973px. At 390px wide the parts are the panel 591, the foot 47
- * (49 in Chromium), the keys box 172 and her last line 103, and the column
- * they make measured a few px over their sum (a 112px area for a 103px line,
- * fractional heights), so a phone's lines are set from the measured column,
- * each with 2px to spare: Fourier alone from 842px, the keys box from 901px,
- * both from 1024px. A narrower phone wraps more; her area may then hold no
- * whole line and draws no box, and its column may scroll, as a phone's
+ * which prints them (Firefox and Chromium), each with 2px to spare. A desktop
+ * window needs 670px for the column without the keys box or Fourier: the
+ * dock's 40px reserve, paddings 28, the sign-in panel 542 and the foot 50, and
+ * a gap. The keys box, one line of text since board post 4225, adds 141 (131
+ * and a gap), so it shows from 813px. Her shortest whole bubble needs 101 (her
+ * last line, 83, the area's padding and a gap), so without the keys box she
+ * shows from 773px and beside it from 914px. At 390px wide the column with
+ * the keys box measured 824 (the panel 591, the box 137, the foot 47, 49 in
+ * Chromium, and the gaps); consent's frame is 82px taller there (below) and
+ * the box shows only where consent fits it too, so a phone shows it from
+ * 950px. Her area adds 123 on the login page, so with the box she shows from
+ * 991px, and on consent gives up what its frame needs. A phone shows Fourier
+ * without the box from 842px. A narrower phone wraps more; her area may then
+ * hold no whole line and draws no box, and its column may scroll, as a phone's
  * always may. */
-@media (min-width: 761px) and (min-height: 872px), (max-width: 760px) and (min-height: 901px) {
+@media (min-width: 761px) and (min-height: 813px), (max-width: 760px) and (min-height: 950px) {
   .tc-door-panel[data-panel='keys'] { display: block; }
 }
-@media (min-width: 761px) and (min-height: 872px) and (max-height: 972px),
-  (max-width: 760px) and (min-height: 901px) and (max-height: 1023px) {
-  .tc-door-panels:not([data-page='consent']) .tc-door-fourier { display: none; }
+@media (min-width: 761px) and (min-height: 813px) and (max-height: 913px),
+  (max-width: 760px) and (min-height: 950px) and (max-height: 990px) {
+  .tc-door-fourier { display: none; }
 }
 /* Shorter than the form with Fourier fits, her area and our heading stand
  * aside and the paddings tighten; the line naming where you sign in stays. */
@@ -324,12 +325,13 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
 /* Consent is the one MAS page that sizes the column (board post 3240), and the
  * one change of layout on the door, in one step, brought by the person's own
  * click. Its Continue must be on screen without scrolling the frame
- * (panels-never-scroll-prefer-paging). The keys card has nothing to say until
- * the sign-in is given, so it stands aside; the frame holds a floor that
+ * (panels-never-scroll-prefer-paging). Where the window has no room for the
+ * keys box (it is absent on every page there), the frame holds a floor that
  * keeps Continue in view and takes what the column has, and Fourier's area
- * gives up what the floor needs, down to one line. This is unchanged by board
- * post 3712: MAS's consent page below its Continue has not been measured, so
- * its frame is not fixed to the form's height as the sign-in page's is.
+ * gives up what the floor needs, down to one line. Where it has room, the box
+ * stays where the login page put it (board post 4225, rules below). MAS's
+ * consent page below its Continue has not been measured, so its frame is not
+ * fixed to the form's height as the sign-in page's is.
  *
  * The floors are measured, not derived: MAS's consent puts Continue 415px
  * down its page at the desktop frame's width (it does not reflow wider) and
@@ -338,7 +340,6 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
  * probe's "consent does not fit" is the signal to raise them. A phone under
  * about 700px tall cannot show it whole; its column scrolls, as a phone's
  * always may. */
-.tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='keys'] { display: none; }
 .tc-door-panels[data-page='consent'] .tc-door-fourier {
   height: clamp(110px, 17vh, 200px);
   height: clamp(110px, 17dvh, 200px);
@@ -355,6 +356,19 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
 }
 @media (max-width: 760px) {
   .tc-door-panels[data-page='consent'] .tc-door-slot { min-height: 548px; }
+}
+/* Where the window has room for the encryption box, consent is laid out as
+ * the login page is, so the box stays where it was, whole, through every MAS
+ * page (board post 4225): Fourier's area at its own height, the sign-in panel
+ * and the frame held. Desktop's frame already shows Continue (415px down a
+ * 441px view); a phone's frame there is consent's floor on every page (below). */
+@media (min-width: 761px) and (min-height: 813px), (max-width: 760px) and (min-height: 950px) {
+  .tc-door-panels[data-page='consent'] .tc-door-fourier { height: auto; flex: 0 1 auto; min-height: 0; }
+  .tc-door-panels[data-page='consent'] .tc-door-panel[data-panel='signin'] { flex: none; }
+  .tc-door-panels[data-page='consent'] .tc-door-slot { flex: none; height: var(--tc-door-frame-h); min-height: 0; }
+}
+@media (max-width: 760px) and (min-height: 950px) {
+  .tc-door-panels[data-page='consent'] .tc-door-slot { height: 548px; }
 }
 /* A short screen (board post 3397): at 360x640 the frame began 182px down, so
  * Continue (546px into the frame) sat at 728, below the fold. On consent, and
@@ -568,6 +582,16 @@ html[data-fourier-dock-corner$='right'] .tc-door .tc-signout-status {
   .tc-door-wave { left: calc(50% - 20px); }
   .tc-door-panels { left: calc(50% - var(--tc-door-column) / 2); justify-content: flex-start; }
   .tc-door-medallion { display: none; }
+}
+/* Wherever the window has room for the encryption box, the column stands on
+ * the screen's foot, so the box and the foot keep their place from page to
+ * page and whatever changes height above them grows upward: Fourier's area
+ * (her consent line is shorter than her login line, 184px against 224 at
+ * 2560x1440, which moved a centred column's box 20px) and a phone's consent
+ * frame (its floor, 548px, against the login form's 466) (board post 4225).
+ * The same window heights as the box's own rule above (D-tc01). */
+@media (min-width: 761px) and (min-height: 813px), (max-width: 760px) and (min-height: 950px) {
+  .tc-door-panels { justify-content: safe flex-end; }
 }
 
 /* Reduced motion: the finished state, at once. */

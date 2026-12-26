@@ -218,10 +218,11 @@ export const PAGE_HEADING: Readonly<Record<MasPage, string>> = Object.freeze({
   other: 'Sign in',
 })
 
-/** The encryption panel's progress words before sign-in, where the box's own
- *  'Waiting' would read as a stall. */
+/** The encryption panel's progress words before sign-in: none. The box's
+ *  own 'Waiting' would read as a stall, and its sentence already says the
+ *  download comes with the sign-in (board post 4225). */
 export function keysLabel(state: CryptoLoadState): string | undefined {
-  return state.phase === 'idle' ? 'Installs when you sign in' : undefined
+  return state.phase === 'idle' ? '' : undefined
 }
 
 /** What the sign-in panel is doing, in order. */

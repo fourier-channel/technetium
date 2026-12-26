@@ -35,30 +35,14 @@
 // Exit 0 PASS, 1 FAIL, 2 usage, 3 UNMEASURED (the form or the dock never
 // appeared: nothing is known about the fit).
 import { createRequire } from 'node:module'
-import { readFileSync, existsSync, statSync } from 'node:fs'
-import { join, extname } from 'node:path'
+import { serveDist } from './serveDist.mjs'
 
 const core = process.env.PLAYWRIGHT_CORE
 if (!core) { console.error('set PLAYWRIGHT_CORE to a playwright-core directory (see the header)'); process.exit(2) }
 const pw = createRequire(import.meta.url)(core)
 // DOOR_FIT_DIST=<dir>: answer the page's own origin from a local build
-// (npm run build's dist/) instead of the network, so a change is measured at
-// the origin the sign-in frame accepts before anything is published. Only
-// same-origin requests are answered; the sign-in frame is the real one.
+// (serveDist.mjs) instead of the network.
 const dist = process.env.DOOR_FIT_DIST || null
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.ico': 'image/x-icon', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' }
-async function serveDist(ctx) {
-  const origin = new URL(process.argv[2]).origin
-  await ctx.route((u) => u.origin === origin, (route) => {
-    const path = decodeURIComponent(new URL(route.request().url()).pathname)
-    let file = join(dist, path)
-    if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) {
-      if (extname(path)) return route.fulfill({ status: 404, body: '' })
-      file = join(dist, 'index.html')
-    }
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) })
-  })
-}
 const [base, engine = 'firefox', sizeArg = '1920x1243,2560x1300,1920x1080,1920x950,1440x789,1366x768,1366x650,390x844,390x664,375x553,360x640'] = process.argv.slice(2)
 if (!base || !base.endsWith('/') || !['firefox', 'chromium'].includes(engine)) {
   console.error('usage: door-fit.mjs <origin with trailing slash> firefox|chromium [WxH,...]'); process.exit(2)
@@ -132,7 +116,7 @@ console.log(`colour scheme: ${SCHEME}`)
 for (const [w, h] of sizes) {
   const size = `${w}x${h}`
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, colorScheme: SCHEME })
-  if (dist) await serveDist(ctx)
+  if (dist) await serveDist(ctx, new URL(base).origin, dist)
   await ctx.addInitScript(() => { try { localStorage.setItem('net.41chan.door_opt_in', '1') } catch { /* reported by the wait below */ } })
   const page = await ctx.newPage()
   try {

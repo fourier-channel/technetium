@@ -132,7 +132,7 @@ console.log('== when the door is up')
   check('an error screen is never covered', doorPhase(true, true, 'error', false) === 'none')
   check('off: never', doorPhase(false, true, 'awaiting_login', false) === 'none')
   check('a door not yet shown is never up', doorPhase(true, false, 'ready', true) === 'none')
-  check('before sign-in the encryption box says when it installs, not "Waiting"', keysLabel(CRYPTO_LOAD_IDLE) === 'Installs when you sign in')
+  check('before sign-in the encryption box adds no status line to its sentence (board post 4225)', keysLabel(CRYPTO_LOAD_IDLE) === '')
   check('the door unmounts only after the last leaf has travelled',
     DOOR_MOTION_MS === DOOR_CENTRE_MS + DOOR_LATCH_MS + DOOR_WING_MS && DOOR_OPEN_MS > DOOR_MOTION_MS)
   const tr = wingTravel()
@@ -160,7 +160,7 @@ console.log('== when the door is up')
       /const \[installed\] = useState\(state\.phase === 'ready'\)/.test(ka)
         && /const whole = idle \|\| installed/.test(ka)
         && /data-keys-gone=\{!whole && !c\.keep/.test(ka)
-        && /installed: '[^']*already has the vodozemac encryption module installed/.test(ka))
+        && /installed: 'vodozemac is installed\. It encrypts your private chats\.'/.test(ka))
     check('the keys body lays every state in one grid cell, only the current one visible',
       /KEYS_BODIES\.map\(/.test(ka) && /gridArea: '1 \/ 1'/.test(ka) && /display: 'grid',\s*margin: '0 0 1\.25rem'/.test(ka)
         && /visibility: k === shown \? 'visible' : 'hidden'/.test(ka))
@@ -250,6 +250,18 @@ console.log('== the stylesheet and the wiring')
     const besideAt = bare.match(/@media \(min-width: 761px\) and \(min-height: (\d+)px\) and \(max-height: (\d+)px\),\s*\(max-width: 760px\) and \(min-height: (\d+)px\) and \(max-height: (\d+)px\)/)
     check('Fourier stands aside for the encryption box from the very height it appears (D-tc01)',
       !!keysAt && !!besideAt && keysAt[1] === besideAt[1] && keysAt[2] === besideAt[3], [keysAt?.slice(1), besideAt?.slice(1)])
+    // Board post 4225: where the window has room for the box on the login
+    // page it keeps it on every MAS page, consent included, in the same place.
+    check('no rule hides the encryption box on consent',
+      !/data-page='consent'\][^{]*data-panel='keys'\][^{]*\{[^}]*display: none/.test(bare))
+    const consentAt = [...bare.matchAll(/@media \(min-width: 761px\) and \(min-height: (\d+)px\), \(max-width: 760px\) and \(min-height: (\d+)px\) \{\s*\.tc-door-panels\[data-page='consent'\]/g)]
+    check('consent makes its room for the box from the very height the box appears (D-tc01)',
+      !!keysAt && consentAt.length === 1 && consentAt[0][1] === keysAt[1] && consentAt[0][2] === keysAt[2], [keysAt?.slice(1), consentAt.map((m) => m.slice(1))])
+    // A centred column moved the box 20px on consent, because Fourier's line
+    // there is shorter: where the box shows, the column stands on its foot.
+    const footAt = [...bare.matchAll(/@media \(min-width: 761px\) and \(min-height: (\d+)px\), \(max-width: 760px\) and \(min-height: (\d+)px\) \{\s*\.tc-door-panels \{ justify-content: safe flex-end; \}/g)]
+    check('the column stands on its foot from the very height the box appears, so nothing above moves it (D-tc01)',
+      !!keysAt && footAt.length === 1 && footAt[0][1] === keysAt[1] && footAt[0][2] === keysAt[2], [keysAt?.slice(1), footAt.map((m) => m.slice(1))])
   }
   // Every rule that sets an animation is an opening or closing rule, or the
   // reduced-motion rule that sets none: nothing moves at idle.

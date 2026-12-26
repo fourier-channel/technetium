@@ -92,8 +92,11 @@ export async function signIn(page, base, settleMs = 12000) {
  *  deadline proves the alert stays away. Throws when the sign-in does not
  *  complete. signOut works on it as on signIn. `fresh: false` signs in again
  *  at the door already on screen, with no reload: the way a person signs back
- *  in after a Log out (#2594). */
-export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true, consentShot = null, reach = false } = {}) {
+ *  in after a Log out (#2594). `onStage(page, 'login' | 'consent')`, when
+ *  given, runs once the login form is up and again once consent is (before
+ *  anything is typed or pressed there), for a probe that measures the door on
+ *  each MAS page (keys-steady.mjs). */
+export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { fresh = true, consentShot = null, reach = false, onStage = null } = {}) {
   const env = creds()
   const onRequest = (r) => {
     const u = new URL(r.url())
@@ -129,6 +132,7 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { 
   const frame = page.frameLocator('iframe.tc-door-frame')
   await frame.locator('input[name="username"]').waitFor({ timeout: 30000 })
   if (dwellMs) await page.waitForTimeout(dwellMs)
+  if (onStage) await onStage(page, 'login')
   // Who is speaking on the login page: Tc's area, and MAS's own bubbles in
   // the frame (which stand down when framed, synapse-deploy a6bbe17).
   const speakers = {
@@ -153,6 +157,7 @@ export async function signInFramed(page, base, settleMs = 12000, dwellMs = 0, { 
     // The column changes shape for consent (door.css): measure once it has.
     await page.locator(".tc-door-panels[data-page='consent']").waitFor({ state: 'attached', timeout: 3000 }).catch(() => {})
     await page.waitForTimeout(600)
+    if (onStage) await onStage(page, 'consent')
     consent = await measureConsent(page).catch((e) => ({ error: firstLine(e) }))
     if (consentShot) await page.screenshot({ path: consentShot }).catch(() => {})
     if (reach && consent && !consent.error) consent.reach = await reachConsent(page).catch((e) => ({ error: firstLine(e) }))

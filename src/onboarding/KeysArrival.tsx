@@ -16,9 +16,9 @@ import { KEYS_RESIDUE, KEYS_SENTENCE, keysFlickerDelay, keysTitle } from '../ui/
 // doing. It is shown once, effectively ever: the asset is content-hashed and
 // served immutable, so it is not re-fetched on later logins or deploys.
 //
-// The box states plainly what it is installing and what that will and will not
-// encrypt, because "encryption is on" without a scope is the kind of half-truth
-// that makes people trust the wrong room.
+// The box states plainly what it is installing and what that encrypts: your
+// private chats, by name, because "encryption is on" without a scope is the
+// kind of half-truth that makes people trust the wrong room.
 // ---------------------------------------------------------------------------
 
 export function KeysArrival({ state, onDismiss }: { state: CryptoLoadState; onDismiss?: () => void }) {
@@ -73,8 +73,7 @@ export function KeysArrivalCard({ state, onDismiss, label, compact = false }: {
               aria-hidden={k === shown ? undefined : true}
               style={{ ...bodyCell, visibility: k === shown ? 'visible' : 'hidden' }}
             >
-              {KEYS_BODY_HEAD[k]}
-              {KEYS_BODY_TAIL}
+              {KEYS_BODY[k]}
             </p>
           ))}
         </div>
@@ -106,7 +105,11 @@ export function KeysArrivalCard({ state, onDismiss, label, compact = false }: {
 
         <div style={failed ? { ...meta, color: 'var(--cpd-color-text-critical-primary, #d6483b)' } : meta}
              role="status" aria-live="polite">
-          {label ?? cryptoProgressLabel(state)}
+          {/* Only what the sentence above does not say: how much has come,
+              that it is installing, or why it failed. Where it would only
+              repeat the sentence (before sign-in, installed) it is empty but
+              keeps its line, so the box is one height in every state. */}
+          {(label ?? (shown === 'installed' ? '' : cryptoProgressLabel(state))) || '\u00a0'}
         </div>
 
         {failed && onDismiss && (
@@ -203,16 +206,16 @@ const body: CSSProperties = {
   color: 'var(--cpd-color-text-secondary, #a9b2bc)',
 }
 
-// The body's three states (board post 3794). The tail is the same in all.
+// The body's three states (board post 3794): what is downloaded and what it
+// is for, one short line each (board post 4225). Nothing else: the scope is
+// the line's whole content, so it is never buried under a paragraph.
 type KeysBody = 'idle' | 'loading' | 'installed'
 const KEYS_BODIES: readonly KeysBody[] = ['idle', 'loading', 'installed']
-const KEYS_BODY_HEAD: Record<KeysBody, string> = {
-  idle: 'When you sign in, Technetium retrieves and installs the vodozemac encryption module. ',
-  loading: 'Retrieving and installing the vodozemac encryption module. ',
-  installed: 'Technetium already has the vodozemac encryption module installed. ',
+const KEYS_BODY: Record<KeysBody, string> = {
+  idle: 'Downloads vodozemac, which encrypts your private chats.',
+  loading: 'Downloading vodozemac, which encrypts your private chats.',
+  installed: 'vodozemac is installed. It encrypts your private chats.',
 }
-const KEYS_BODY_TAIL =
-  'End-to-End Encryption (E2EE) will be active in private chats by default. It will be otherwise inactive in most rooms on this server.'
 const bodyCell: CSSProperties = { gridArea: '1 / 1', margin: 0 }
 
 const titleCompact: CSSProperties = { ...title, fontSize: 'min(0.95rem, 3.4vw)', marginBottom: '0.4rem' }
