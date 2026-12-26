@@ -42,8 +42,20 @@ console.log('== the shell wiring (electron/main.js)')
   check('the media window exists', inApp.length > 0)
   check('it shares the default session (no partition)', inApp.length > 0 && !/partition|session:/.test(inApp.split('webPreferences')[1]?.split('})')[0] ?? 'partition'))
   check('it runs with no preload and the three flags', /nodeIntegration: false,\s*contextIsolation: true,\s*sandbox: true,\s*}/.test(inApp) && !/preload/.test(inApp))
-  check('it sends any other address outside', /'will-navigate'[\s\S]{0,120}if \(opensInApp\(target, APP_ORIGIN\)\) return[\s\S]{0,60}openOutside\(target\)/.test(inApp))
-  check('it loads no frames', /'will-frame-navigate'[\s\S]{0,80}details\.preventDefault\(\)/.test(inApp))
+  // Each handler's body is compared whole, so dropping a preventDefault or a
+  // test inside it fails rather than still matching a looser pattern.
+  const body = (name: string) => {
+    const m = inApp.match(new RegExp(`\\.on\\('${name}', \\([^)]*\\) => \\{\\n([\\s\\S]*?)\\n  \\}\\)`))
+    return m ? m[1].split('\n').map((l) => l.trim()).filter(Boolean).join('\n') : ''
+  }
+  check('it sends any other address outside', body('will-navigate') ===
+    ['if (opensInApp(target, APP_ORIGIN)) return', 'event.preventDefault()', 'openOutside(target)'].join('\n'))
+  check('a redirect away from media is stopped, sent outside, and the window closes', body('will-redirect') ===
+    ['if (!details.isMainFrame) return', 'if (opensInApp(details.url, APP_ORIGIN)) return', 'details.preventDefault()',
+      'openOutside(details.url)', 'setImmediate(() => { if (!win.isDestroyed()) win.close() })'].join('\n'))
+  check('only the media window polices redirects (sign-in redirects in the main one)', (main.match(/'will-redirect'/g) ?? []).length === 1)
+  check('it loads no frames', body('will-frame-navigate') ===
+    ['if (details.isMainFrame) return', 'details.preventDefault()'].join('\n'))
   check('a framed page is policed too', /'will-frame-navigate'/.test(main) && /frameMayLoad\(details\.url, APP_ORIGIN\)/.test(main))
 }
 

@@ -216,6 +216,18 @@ function openInApp(url, openOutside) {
     event.preventDefault()
     openOutside(target)
   })
+  // A server redirect does not fire will-navigate, so without this a media
+  // address answering with a redirect to a page would open that page here. A
+  // redirect to media passes; anything else is stopped, handed outside, and
+  // the window closes. Only this window: sign-in in the main window is a
+  // chain of redirects. Frames are refused below.
+  win.webContents.on('will-redirect', (details) => {
+    if (!details.isMainFrame) return
+    if (opensInApp(details.url, APP_ORIGIN)) return
+    details.preventDefault()
+    openOutside(details.url)
+    setImmediate(() => { if (!win.isDestroyed()) win.close() })
+  })
   win.webContents.on('will-frame-navigate', (details) => {
     if (details.isMainFrame) return
     details.preventDefault()
