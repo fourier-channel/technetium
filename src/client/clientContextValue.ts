@@ -45,6 +45,12 @@ export interface ClientContextValue {
   // (E8). Null means we could not find out -- which callers must NOT render as
   // "no backup", since that tells a protected user they are at risk.
   keyBackup: KeyBackupFacts | null
+  // True once this page completed a sign-in; false after a resume or reload.
+  // Held in memory only, so the after-sign-in recovery card never returns on
+  // a reload (arrivalRecovery.ts).
+  freshSignIn: boolean
+  // Re-read the identity and backup facts after the user changed them.
+  recheckIdentity: () => Promise<void>
   // 'create' opens MAS on its register page (OIDC prompt=create) rather than
   // its login page; MAS links between the two either way.
   login: (intent?: 'create') => Promise<void>

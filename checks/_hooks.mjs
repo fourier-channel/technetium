@@ -8,7 +8,7 @@
 //
 // registerHooks is synchronous and in-thread, so a single --import applies it
 // before the check module is loaded.
-import { registerHooks } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve as resolvePath } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -22,6 +22,24 @@ const EXTENSIONS = ['.ts', '.tsx']
 // is an empty object, which is what a module reading an optional VITE_* var
 // expects to fall back from.
 globalThis.__TC_ENV__ ??= { DEV: false, PROD: true, MODE: 'test' }
+
+// A .tsx module carries JSX, which Node's type stripping does not compile.
+// It goes through the same transformer the build uses (Vite's oxc, reached
+// through Vite so the version is the one Vite runs), with React's automatic
+// runtime, so a check can render a component exactly as the app ships it.
+// Loaded on first use: most checks never import a component.
+let tsxTransform = null
+function compileTsx(path, source) {
+  if (!tsxTransform) {
+    const fromVite = createRequire(createRequire(import.meta.url).resolve('vite'))
+    tsxTransform = fromVite('rolldown/experimental').transformSync
+  }
+  const out = tsxTransform(path, source, { lang: 'tsx', jsx: { runtime: 'automatic' } })
+  if (out.errors?.length) {
+    throw new Error(`checks/_hooks.mjs: ${path} did not compile: ${out.errors.map((e) => e.message).join('; ')}. Fix: npx --no-install tsc --noEmit -p tsconfig.app.json names the line.`)
+  }
+  return out.code
+}
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -42,12 +60,16 @@ registerHooks({
   load(url, context, nextLoad) {
     if (url.startsWith('file:') && /\.tsx?$/.test(url)) {
       const path = fileURLToPath(url)
-      const source = readFileSync(path, 'utf8')
-      if (source.includes('import.meta.env')) {
+      const raw = readFileSync(path, 'utf8')
+      const source = raw.includes('import.meta.env') ? raw.replaceAll('import.meta.env', 'globalThis.__TC_ENV__') : raw
+      if (url.endsWith('.tsx')) {
+        return { format: 'module', shortCircuit: true, source: compileTsx(path, source) }
+      }
+      if (raw.includes('import.meta.env')) {
         return {
           format: 'module-typescript',
           shortCircuit: true,
-          source: source.replaceAll('import.meta.env', 'globalThis.__TC_ENV__'),
+          source,
         }
       }
     }

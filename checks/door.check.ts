@@ -155,7 +155,8 @@ console.log('== when the door is up')
   {
     // Board post 3794: a box that mounts with the module in place says it is
     // installed under the whole sentence, and every state has one height.
-    const ka = read('onboarding/KeysArrival.tsx')
+    // The frame's styles are shared with the recovery card (arrivalFrame.ts).
+    const ka = read('onboarding/KeysArrival.tsx') + read('onboarding/arrivalFrame.ts')
     check('a keys box that mounts ready keeps the whole title and says the module is installed',
       /const \[installed\] = useState\(state\.phase === 'ready'\)/.test(ka)
         && /const whole = idle \|\| installed/.test(ka)

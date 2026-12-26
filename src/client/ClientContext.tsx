@@ -84,6 +84,11 @@ export function ClientProvider({ children }: { children: ReactNode }) {
   const [identityAction, setIdentityAction] = useState<IdentityAction | null>(null)
   const [identityFacts, setIdentityFacts] = useState<CryptoIdentityFacts | null>(null)
   const [keyBackup, setKeyBackup] = useState<KeyBackupFacts | null>(null)
+  // True once this document has completed a sign-in (completeLogin), false
+  // after a resume or a reload. Deliberately not remembered: the after-sign-in
+  // recovery card (arrivalRecovery.ts) is offered right after a sign-in and
+  // never on a reload, so nothing about it may outlive the page.
+  const [freshSignIn, setFreshSignIn] = useState(false)
   // The server-side half of the last sign-out, for the signed-out screen:
   // running, then what did not happen. Null when there is nothing to say.
   const [signOut, setSignOut] = useState<SignOutProgress | null>(null)
@@ -279,6 +284,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
       })
 
       setUserId(myUserId)
+      setFreshSignIn(true)
       await startSyncedClient({
         homeserverUrl,
         accessToken,
@@ -499,6 +505,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     clientRef.current = null
     setClient(null)
     setUserId(null)
+    setFreshSignIn(false)
     // Every module-level cache of the account's view (pictures, tags, what the
     // booru withheld), for every reason: the page is not reloaded, and the
     // next account signed in to this document must start from empty.
@@ -658,6 +665,15 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     identityAction,
     identityFacts,
     keyBackup,
+    freshSignIn,
+    // Re-read the identity and the backup after the user acted on them (the
+    // recovery card's Unlock), through the same path start-up uses.
+    recheckIdentity: async () => {
+      const c = clientRef.current
+      if (!c) return
+      await settleIdentity(c)
+      setKeyBackup(await connectKeyBackup(c))
+    },
     error,
     userId,
     login,
