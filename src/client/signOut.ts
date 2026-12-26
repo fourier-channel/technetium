@@ -240,28 +240,39 @@ function booruAccepted(r: FetchAnswer): boolean {
 // words ride along.
 const noAnswer = (err: unknown) => `no answer: ${err instanceof Error ? err.message : String(err)}`
 
+// What the gate's answer settles about the booru session, or null when it
+// settles nothing and our own two calls must run. Two answers settle it: the
+// gate ended it (`booru.ok` true), or there was none to end (detail
+// "no-cookie": this browser holds no booru session). The second is not a
+// failure, and our own token read would by then go out without the sign-in
+// cookie, meet the edge's challenge, and tell a person who never opened the
+// booru that it did not confirm. Every other detail is a failure, left to us.
+function booruSettled(answer: { booru?: { ok?: unknown; detail?: unknown } } | null): SignOutStepResult | null {
+  if (answer?.booru?.ok === true) return { step: 'booru', ok: true, detail: 'ended by the picture gate' }
+  if (answer?.booru?.ok === false && answer.booru.detail === 'no-cookie') return { step: 'booru', ok: true, detail: 'there was no booru session in this browser' }
+  return null
+}
+
 // The gate's sign-out, with or without asking it to end the booru session.
-// `booruEnded` is true only when the gate itself says its booru half worked.
-async function gateLogout(send: SignOutFetch, booruOrigin: string, endBooru: boolean): Promise<{ result: SignOutStepResult; status: number; booruEnded: boolean }> {
+async function gateLogout(send: SignOutFetch, booruOrigin: string, endBooru: boolean): Promise<{ result: SignOutStepResult; status: number; booru: SignOutStepResult | null }> {
   const init: RequestInit = endBooru
     ? { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'booru=end' }
     : { method: 'POST', credentials: 'include' }
   try {
     const r = await send(`${booruOrigin}/fourier/logout`, init)
-    let booruEnded = false
+    let booru: SignOutStepResult | null = null
     if (endBooru && r.ok && r.json) {
       try {
-        const answer = (await r.json()) as { booru?: { ok?: unknown } } | null
-        booruEnded = answer?.booru?.ok === true
+        booru = booruSettled((await r.json()) as { booru?: { ok?: unknown; detail?: unknown } } | null)
       } catch {
         // An answer that is not JSON says nothing about the booru: our own
         // two calls end it, and their result is what the screen reports.
-        booruEnded = false
+        booru = null
       }
     }
-    return { result: { step: 'gate', ok: r.ok, detail: status(r) }, status: r.status, booruEnded }
+    return { result: { step: 'gate', ok: r.ok, detail: status(r) }, status: r.status, booru }
   } catch (err) {
-    return { result: { step: 'gate', ok: false, detail: noAnswer(err) }, status: 0, booruEnded: false }
+    return { result: { step: 'gate', ok: false, detail: noAnswer(err) }, status: 0, booru: null }
   }
 }
 
@@ -301,11 +312,11 @@ export async function signOutOfBooru(deps: SignOutDeps, out: SignOutStepResult[]
   // worked. Held by checks/signOut.check.ts with a fetch that refuses a `this`.
   const send = deps.fetch
   let gate = await gateLogout(send, deps.booruOrigin, true)
+  // Only a 400 is the gate refusing the field; any other status is its
+  // answer, and asking again would not change it.
   if (gate.status === 400) gate = await gateLogout(send, deps.booruOrigin, false)
   out.push(gate.result)
-  out.push(gate.booruEnded
-    ? { step: 'booru', ok: true, detail: 'ended by the picture gate' }
-    : await booruOwnSignOut(send, deps))
+  out.push(gate.booru ?? await booruOwnSignOut(send, deps))
   return out
 }
 

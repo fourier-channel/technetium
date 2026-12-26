@@ -161,6 +161,38 @@ for (const [name, answer] of [['booru.ok false', GATE_BOORU_FAILED], ['no booru 
   check('a gate error is a failure that names its status, and our own booru call still goes', at(r, 'gate')?.ok === false && at(r, 'gate')?.detail === 'HTTP 500', r)
 }
 {
+  // "no-cookie": this browser holds no booru session, so there was nothing to
+  // end. Done, in words that say so, and neither request of our own.
+  const seen: string[] = []
+  let csrfReads = 0
+  const r = await signOutOfBooru({
+    fetch: async (u) => { seen.push(u); return u.endsWith('/fourier/logout') ? jsonAnswer(200, { ...GATE_BOORU_FAILED, booru: { asked: true, ok: false, detail: 'no-cookie' } }) : ok() },
+    csrfToken: async () => { csrfReads++; return 't' }, booruOrigin: 'https://b',
+  })
+  check('booru detail no-cookie: nothing to end, so no form-token read and no DELETE /session',
+    csrfReads === 0 && JSON.stringify(seen) === JSON.stringify(['https://b/fourier/logout']), { csrfReads, seen })
+  check('and the booru step is done, saying there was no booru session in this browser',
+    at(r, 'booru')?.ok === true && at(r, 'booru')?.detail === 'there was no booru session in this browser' && at(r, 'gate')?.ok === true, r)
+}
+for (const detail of ['no-token', 'refused', 'not-303', 'timeout', 'unreachable']) {
+  // Every other failing detail is left to our own two calls.
+  const seen: string[] = []
+  await signOutOfBooru({
+    fetch: async (u) => { seen.push(u); return u.endsWith('/fourier/logout') ? jsonAnswer(200, { ...GATE_BOORU_FAILED, booru: { asked: true, ok: false, detail } }) : ok() },
+    csrfToken: async () => 't', booruOrigin: 'https://b',
+  })
+  check(`booru detail ${detail}: our own DELETE /session goes`, seen.includes('https://b/session'), seen)
+}
+for (const code of [401, 403, 404, 409, 429, 500, 502, 503]) {
+  // Only a 400 is the gate refusing the field: no other status brings the retry.
+  const seen: Call[] = []
+  await signOutOfBooru({
+    fetch: async (u, i) => { seen.push({ url: u, init: i }); return u.endsWith('/fourier/logout') ? ok(code) : ok() },
+    csrfToken: async () => 't', booruOrigin: 'https://b',
+  })
+  check(`a gate ${code} brings no plain retry`, seen.filter((c) => c.url.endsWith('/fourier/logout')).length === 1, seen.map((c) => c.url))
+}
+{
   // A 200 whose body is not JSON says nothing about the booru.
   const seen: string[] = []
   const r = await signOutOfBooru({
