@@ -36,9 +36,11 @@ export function RecoveryArrival({ username, onUnlock, onClose }: RecoveryArrival
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<RestoreOutcome | null>(null)
 
-  // Empty the field when the card goes, whatever took it away.
+  // Focus moves into the card when it opens, and the field is emptied when
+  // the card goes, whatever took it away.
   useEffect(() => {
     const el = keyRef.current
+    el?.focus()
     return () => { if (el) el.value = '' }
   }, [])
 
@@ -51,6 +53,11 @@ export function RecoveryArrival({ username, onUnlock, onClose }: RecoveryArrival
     let result: RestoreOutcome
     try {
       result = await onUnlock(key)
+    } catch {
+      // The recovery path reports its own failures as outcomes; a throw past
+      // it is shown as 'failed' and keeps the card. The error is not passed
+      // on: it came from handling the key and could carry it.
+      result = 'failed'
     } finally {
       setBusy(false)
     }
@@ -75,7 +82,7 @@ export function RecoveryArrival({ username, onUnlock, onClose }: RecoveryArrival
           style={form}
           onSubmit={(e) => { e.preventDefault(); void unlock() }}
         >
-          <div style={body}>Enter your recovery key to unlock older messages on this device.</div>
+          <div style={body}>Enter your recovery key to verify this device and unlock older messages.</div>
           <input
             type="text"
             name="username"

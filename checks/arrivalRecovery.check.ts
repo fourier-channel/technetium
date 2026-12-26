@@ -10,7 +10,11 @@
 //    user name field holding the full Matrix ID, the key in a password field;
 //  - a wrong key says so, keeps the card and keeps what was typed;
 //  - the field is emptied after success, on Not now and on unmount;
-//  - the card's source reaches no storage, URL, log, error report or bug form.
+//  - the card's source reaches no storage, URL, log, error report or bug form;
+//  - a recovery path that throws reads 'failed' and keeps the card;
+//  - the wiring: a fresh sign-in shows the card and nothing else does, Not now
+//    closes it, a failing identity re-read is caught and reported, and the
+//    session's sign-in and sign-out set and clear the fresh mark.
 
 import { readFileSync } from 'node:fs'
 import {
@@ -155,7 +159,7 @@ interface Mounted {
   field: () => HTMLInputElement | null
 }
 
-async function mount(answer: RestoreOutcome): Promise<Mounted> {
+async function mount(answer: RestoreOutcome | 'throws'): Promise<Mounted> {
   const host = dom.window.document.createElement('div')
   dom.window.document.body.appendChild(host)
   const root = createRoot(host)
@@ -164,7 +168,11 @@ async function mount(answer: RestoreOutcome): Promise<Mounted> {
   await React.act(async () => {
     root.render(React.createElement(RecoveryArrival, {
       username: GOOD_ID,
-      onUnlock: async (k: string) => { calls.push(k); return answer },
+      onUnlock: async (k: string) => {
+        calls.push(k)
+        if (answer === 'throws') throw new Error('stub recovery path threw')
+        return answer
+      },
       onClose: () => { closes++ },
     }))
   })
@@ -268,6 +276,149 @@ for (const o of OUTCOMES.filter(x => x !== 'restored')) {
   check('Not now empties the field', key?.value === '')
   check('Not now asks the recovery path nothing', m.calls.length === 0)
   await React.act(async () => { m.root.unmount() })
+}
+
+// A recovery path that throws: says 'failed', keeps the card and the key, and
+// leaves no rejection unhandled.
+{
+  const unhandled: unknown[] = []
+  const onRej = (r: unknown) => { unhandled.push(r) }
+  process.on('unhandledRejection', onRej)
+  const m = await mount('throws')
+  const key = m.field()
+  if (key) key.value = KEY
+  await submit(m)
+  await new Promise(r => setTimeout(r, 20))
+  const status = m.host.querySelector('[role="status"]')
+  check('a throwing recovery path says it failed', status?.textContent === RESTORE_TEXT.failed,
+    `said ${JSON.stringify(status?.textContent)}`)
+  check('a throwing recovery path keeps the card and the key',
+    m.closed() === 0 && m.host.querySelector('form') !== null && m.field()?.value === KEY)
+  check('a throwing recovery path leaves the field usable', m.field()?.disabled === false)
+  check('a throwing recovery path leaves no unhandled rejection', unhandled.length === 0)
+  await React.act(async () => { m.root.unmount() })
+  process.off('unhandledRejection', onRej)
+}
+
+// Focus moves into the card when it opens.
+{
+  const m = await mount('restored')
+  check('the key field has focus when the card opens',
+    dom.window.document.activeElement === m.field() && m.field() !== null)
+  await React.act(async () => { m.root.unmount() })
+}
+
+// --- the wiring: CryptoArrival with a stubbed client context ----------------
+const { CryptoArrival } = await import('../src/onboarding/CryptoArrival.tsx')
+type ArrivalCtx = Parameters<typeof CryptoArrival>[0]['ctx']
+
+interface Wired {
+  root: ReturnType<typeof createRoot>
+  host: HTMLElement
+  rechecks: () => number
+  restores: string[]
+  form: () => HTMLFormElement | null
+}
+
+async function wire(freshSignIn: boolean, recheck: 'ok' | 'rejects' = 'ok'): Promise<Wired> {
+  const host = dom.window.document.createElement('div')
+  dom.window.document.body.appendChild(host)
+  const root = createRoot(host)
+  let rechecks = 0
+  const restores: string[] = []
+  const ctx = {
+    cryptoLoad: { phase: 'ready', received: 0, total: null, error: null },
+    client: {} as ArrivalCtx['client'],
+    userId: GOOD_ID,
+    identityAction: 'recover-from-secret-storage',
+    freshSignIn,
+    recheckIdentity: async () => {
+      rechecks++
+      if (recheck === 'rejects') throw new Error('stub re-read failed')
+    },
+  } as ArrivalCtx
+  await React.act(async () => {
+    root.render(React.createElement(CryptoArrival, {
+      ctx,
+      restore: async (_c: unknown, k: string) => { restores.push(k); return 'wrong-key' as RestoreOutcome },
+    }))
+  })
+  return {
+    root, host, restores,
+    rechecks: () => rechecks,
+    form: () => host.querySelector<HTMLFormElement>('form'),
+  }
+}
+
+{
+  const w = await wire(false)
+  check('wired: no card when the sign-in is not fresh', w.form() === null)
+  await React.act(async () => { w.root.unmount() })
+}
+{
+  const w = await wire(true)
+  check('wired: a fresh sign-in shows the card', w.form() !== null)
+  const key = w.host.querySelector<HTMLInputElement>('#recovery-arrival-key')
+  if (key) key.value = KEY
+  await React.act(async () => {
+    w.form()?.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  check('wired: Unlock reaches the injected recovery path', w.restores.length === 1 && w.restores[0] === KEY.trim())
+  const btn = [...w.host.querySelectorAll('button')].find(b => b.textContent === 'Not now')
+  await React.act(async () => {
+    btn?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  })
+  check('wired: Not now closes the card', w.form() === null)
+  check('wired: closing re-reads the identity once', w.rechecks() === 1)
+  await React.act(async () => { w.root.unmount() })
+}
+{
+  const unhandled: unknown[] = []
+  const onRej = (r: unknown) => { unhandled.push(r) }
+  process.on('unhandledRejection', onRej)
+  const warned: unknown[][] = []
+  const warn = console.warn
+  console.warn = (...a: unknown[]) => { warned.push(a) }
+  const w = await wire(true, 'rejects')
+  const btn = [...w.host.querySelectorAll('button')].find(b => b.textContent === 'Not now')
+  await React.act(async () => {
+    btn?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  })
+  await new Promise(r => setTimeout(r, 20))
+  console.warn = warn
+  check('wired: a failing re-read still closes the card', w.form() === null)
+  check('wired: a failing re-read leaves no unhandled rejection', unhandled.length === 0)
+  check('wired: a failing re-read is reported', warned.length === 1)
+  await React.act(async () => { w.root.unmount() })
+  process.off('unhandledRejection', onRej)
+}
+
+// --- the wiring's other two ends, read from source -------------------------
+function bodyOf(src: string, head: string): string {
+  const at = src.indexOf(head)
+  if (at < 0) return ''
+  const open = src.indexOf('{', src.indexOf(')', at))
+  let depth = 0
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++
+    else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1)
+  }
+  return ''
+}
+{
+  const src = readFileSync(new URL('../src/client/ClientContext.tsx', import.meta.url), 'utf8')
+  const code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
+  const login = bodyOf(code, 'async function completeLogin(')
+  const end = bodyOf(code, 'function endSession(')
+  check('ClientContext: completeLogin marks the sign-in fresh', /setFreshSignIn\(true\)/.test(login))
+  check('ClientContext: nothing else marks a sign-in fresh', (code.match(/setFreshSignIn\(true\)/g) ?? []).length === 1)
+  check('ClientContext: ending the session clears the mark', /setFreshSignIn\(false\)/.test(end))
+  check('ClientContext: the context hands the mark on', /\bfreshSignIn[,\s}]/.test(code.slice(code.lastIndexOf('recheckIdentity') - 2000)))
+}
+{
+  const src = readFileSync(new URL('../src/onboarding/CryptoArrivalHost.tsx', import.meta.url), 'utf8')
+  check('the host hands the live context and the real recovery path to CryptoArrival',
+    /<CryptoArrival ctx=\{useClient\(\)\} restore=\{restoreFromRecoveryKey\} \/>/.test(src))
 }
 
 dom.window.close()
