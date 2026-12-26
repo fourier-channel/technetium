@@ -117,6 +117,8 @@ for (const { w, h, none } of sizes) {
         const d = Math.max(Math.abs(L.keys.x - C.keys.x), Math.abs(L.keys.y - C.keys.y), Math.abs(L.keys.w - C.keys.w), Math.abs(L.keys.h - C.keys.h))
         if (d > MOVE_MAX) why.push(`the box moves ${r1(d)}px between pages`)
       }
+      if (!C.frame) why.push('no frame on consent')
+      else if (C.frame.y < -0.5) why.push(`the frame's top is ${r1(-C.frame.y)}px above the window`)
       if (!C.cont) why.push('no Continue on consent')
       else {
         if (C.frameScrollTop !== 0) why.push(`the frame is scrolled ${C.frameScrollTop}px`)
@@ -124,7 +126,7 @@ for (const { w, h, none } of sizes) {
         if (C.contInFrame.bottom > C.frameClientHeight + 0.5) why.push(`Continue ends ${r1(C.contInFrame.bottom - C.frameClientHeight)}px below the frame's view`)
         if (C.cont.bottom > h + 0.5) why.push(`Continue ends ${r1(C.cont.bottom - h)}px below the viewport`)
       }
-      const line = `keys login ${rect(L.keys)} consent ${rect(C.keys)}; Continue ${C.cont ? `${r1(C.cont.y)}-${r1(C.cont.bottom)}` : 'none'} of ${h}, frame view ${C.frameClientHeight}`
+      const line = `keys login ${rect(L.keys)} consent ${rect(C.keys)}; Continue ${C.cont ? `${r1(C.cont.y)}-${r1(C.cont.bottom)}` : 'none'} of ${h}, frame view ${C.frameClientHeight}; frame login ${rect(L.frame)} consent ${rect(C.frame)}`
       if (why.length) { fail = true; console.log(`FAIL ${size}: ${why.join('; ')} | ${line}`) } else console.log(`PASS ${size}: ${line}`)
       if (why.length) console.log(`  login parts: ${L.parts}\n  consent parts: ${C.parts}`)
     }
