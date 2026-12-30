@@ -71,6 +71,11 @@ function validKey(k: PictureKey): boolean {
 }
 const samePath = (a: PictureKey, b: PictureKey) => a.folder === b.folder && a.path === b.path
 const sameKey = (a: PictureKey, b: PictureKey) => samePath(a, b) && a.size === b.size && a.modified === b.modified
+/** The mark or item names this file: same key, and the md5 agrees or one
+ *  side is not read yet. A kept md5 is never replaced by another (setMd5),
+ *  so a file with the same key and other bytes never matches it. */
+const matches = (m: { key: PictureKey; md5: string | null }, key: PictureKey, md5?: string) =>
+  sameKey(m.key, key) && (m.md5 === null || md5 === undefined || m.md5 === md5)
 const sameTarget = (a: QueueTarget | null, b: QueueTarget | null) =>
   a === null || b === null ? a === b : a.room === b.room && (a.thread ?? null) === (b.thread ?? null)
 
@@ -89,30 +94,39 @@ export function ensureQueue(state: BrowseState, want: { id: string; name: string
   return { state: { ...state, queues: [...state.queues, { id: want.id, name: want.name, target: want.target, items: [] }] }, queueId: want.id }
 }
 
-export type QueueOutcome = 'queued' | 'already-queued' | 'binned' | 'refused'
-export function queuePicture(state: BrowseState, queueId: string, key: PictureKey): { state: BrowseState; outcome: QueueOutcome; queueName: string | null } {
+/** 'other-file-queued': this queue holds an item with this key whose md5
+ *  is another file's; nothing changes, and a send refuses that item.
+ *  Pass the md5 when it is known: without it a mark or item is judged by
+ *  key alone, so a mark stale by md5 only would answer 'binned'. Browse
+ *  passes it, or runs dropStaleAt with it first. */
+export type QueueOutcome = 'queued' | 'already-queued' | 'other-file-queued' | 'binned' | 'refused'
+export function queuePicture(state: BrowseState, queueId: string, key: PictureKey, md5?: string): { state: BrowseState; outcome: QueueOutcome; queueName: string | null } {
   const queue = state.queues.find((q) => q.id === queueId)
-  if (!queue || !validKey(key)) return { state, outcome: 'refused', queueName: queue?.name ?? null }
-  if (state.bin.some((m) => sameKey(m.key, key))) return { state, outcome: 'binned', queueName: queue.name }
-  if (queue.items.some((i) => sameKey(i.key, key))) return { state, outcome: 'already-queued', queueName: queue.name }
-  const queues = state.queues.map((q) => q.id === queueId ? { ...q, items: [...q.items, { key, md5: null }] } : q)
+  if (!queue || !validKey(key) || (md5 !== undefined && !MD5.test(md5))) return { state, outcome: 'refused', queueName: queue?.name ?? null }
+  if (state.bin.some((m) => matches(m, key, md5))) return { state, outcome: 'binned', queueName: queue.name }
+  const held = queue.items.find((i) => sameKey(i.key, key))
+  if (held) return { state, outcome: matches(held, key, md5) ? 'already-queued' : 'other-file-queued', queueName: queue.name }
+  const queues = state.queues.map((q) => q.id === queueId ? { ...q, items: [...q.items, { key, md5: md5 ?? null }] } : q)
   return { state: { ...state, queues, undo: push(state, { kind: 'queue', queueId, key }) }, outcome: 'queued', queueName: queue.name }
 }
 
 /** Bin the picture: mark it, and take it out of every queue. A stale mark
- *  at the same path (another file) is replaced; undo brings it back. */
-export function binPicture(state: BrowseState, key: PictureKey): { state: BrowseState; outcome: 'binned' | 'already-binned' | 'refused' } {
-  if (!validKey(key)) return { state, outcome: 'refused' }
-  if (state.bin.some((m) => sameKey(m.key, key))) return { state, outcome: 'already-binned' }
+ *  at the same path (another file, by key or by md5) is replaced; undo
+ *  brings it back. Pass the md5 when it is known: without it a mark stale
+ *  by md5 only answers 'already-binned'. Browse passes it, or runs
+ *  dropStaleAt with it first. An item kept with another file's md5 stays
+ *  in its queue (a send refuses it). */
+export function binPicture(state: BrowseState, key: PictureKey, md5?: string): { state: BrowseState; outcome: 'binned' | 'already-binned' | 'refused' } {
+  if (!validKey(key) || (md5 !== undefined && !MD5.test(md5))) return { state, outcome: 'refused' }
+  if (state.bin.some((m) => matches(m, key, md5))) return { state, outcome: 'already-binned' }
   const replaced = state.bin.filter((m) => samePath(m.key, key))
   const removed: { queueId: string; index: number; item: QueueItem }[] = []
   const queues = state.queues.map((q) => {
-    if (!q.items.some((i) => sameKey(i.key, key))) return q
-    q.items.forEach((item, index) => { if (sameKey(item.key, key)) removed.push({ queueId: q.id, index, item }) })
-    return { ...q, items: q.items.filter((i) => !sameKey(i.key, key)) }
+    if (!q.items.some((i) => matches(i, key, md5))) return q
+    q.items.forEach((item, index) => { if (matches(item, key, md5)) removed.push({ queueId: q.id, index, item }) })
+    return { ...q, items: q.items.filter((i) => !matches(i, key, md5)) }
   })
-  const md5 = removed.find((r) => r.item.md5)?.item.md5 ?? null
-  const mark: BinMark = { key, md5 }
+  const mark: BinMark = { key, md5: md5 ?? removed.find((r) => r.item.md5)?.item.md5 ?? null }
   const bin = [...state.bin.filter((m) => !samePath(m.key, key)), mark]
   return { state: { queues, bin, undo: push(state, { kind: 'bin', mark, replaced, removed }) }, outcome: 'binned' }
 }
@@ -156,7 +170,7 @@ export function undoLast(state: BrowseState): { state: BrowseState; undone: Brow
 export function binStateAt(state: BrowseState, key: PictureKey, md5?: string): 'binned' | 'not-binned' | 'stale' {
   const marks = state.bin.filter((m) => samePath(m.key, key))
   if (marks.length === 0) return 'not-binned'
-  const exact = marks.find((m) => sameKey(m.key, key) && (m.md5 === null || md5 === undefined || m.md5 === md5))
+  const exact = marks.find((m) => matches(m, key, md5))
   return exact ? 'binned' : 'stale'
 }
 
@@ -169,27 +183,38 @@ export function markedPaths(state: BrowseState, folder: string): Set<string> {
 /** Drop marks at this path that belong to another file. Not an undo step:
  *  the mark no longer names anything. `dropped` lets the caller say so. */
 export function dropStaleAt(state: BrowseState, key: PictureKey, md5?: string): { state: BrowseState; dropped: number } {
-  const stale = state.bin.filter((m) => samePath(m.key, key) && !(sameKey(m.key, key) && (m.md5 === null || md5 === undefined || m.md5 === md5)))
+  const stale = state.bin.filter((m) => samePath(m.key, key) && !matches(m, key, md5))
   if (stale.length === 0) return { state, dropped: 0 }
   return { state: { ...state, bin: state.bin.filter((m) => !stale.includes(m)) }, dropped: stale.length }
 }
 
-/** Record the md5 read after the swipe, on every item and mark for exactly
- *  this file. Not an undo step. */
+/** Record the md5 read after the swipe, on every item and mark for this
+ *  key that has none yet, the ones held in undo steps included (so an undo
+ *  brings it back). A kept md5 is NEVER replaced: a different one means
+ *  another file with the same key, and replacing it would hide that file
+ *  (a mark) or let a send post it (an item). Not an undo step. */
 export function setMd5(state: BrowseState, key: PictureKey, md5: string): BrowseState {
   if (!MD5.test(md5)) return state
   let changed = false
+  const fill = <T extends { key: PictureKey; md5: string | null }>(x: T): T => {
+    if (x.md5 !== null || !sameKey(x.key, key)) return x
+    changed = true
+    return { ...x, md5 }
+  }
   const queues = state.queues.map((q) => {
-    if (!q.items.some((i) => sameKey(i.key, key) && i.md5 !== md5)) return q
-    changed = true
-    return { ...q, items: q.items.map((i) => sameKey(i.key, key) ? { ...i, md5 } : i) }
+    const items = q.items.map(fill)
+    return items.every((x, n) => x === q.items[n]) ? q : { ...q, items }
   })
-  const bin = state.bin.map((m) => {
-    if (!sameKey(m.key, key) || m.md5 === md5) return m
-    changed = true
-    return { ...m, md5 }
+  const bin = state.bin.map(fill)
+  const undo = state.undo.map((s): BrowseStep => {
+    if (s.kind === 'queue') return s
+    if (s.kind === 'restore') { const mark = fill(s.mark); return mark === s.mark ? s : { ...s, mark } }
+    const mark = fill(s.mark)
+    const replaced = s.replaced.map(fill)
+    const removed = s.removed.map((r) => { const item = fill(r.item); return item === r.item ? r : { ...r, item } })
+    return mark === s.mark && replaced.every((x, n) => x === s.replaced[n]) && removed.every((x, n) => x === s.removed[n]) ? s : { ...s, mark, replaced, removed }
   })
-  return changed ? { ...state, queues, bin } : state
+  return changed ? { queues, bin, undo } : state
 }
 
 /** Is this item the file now at its path? Without an md5 it checks the
@@ -202,8 +227,9 @@ export function itemCurrent(item: QueueItem, key: PictureKey, md5?: string): boo
 }
 
 // ---- reading a saved state ------------------------------------------------
-// Strict: one malformed part and the whole state reads as empty, never a
-// silent half. The caller says so on screen when that happens.
+// Strict: one malformed part and the whole state is refused (null), never a
+// silent half, and never confused with nothing saved. The store keeps the
+// refused copy, says so on screen, and does not write over it.
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 function readKey(v: unknown): PictureKey | null {
@@ -268,16 +294,20 @@ export function readBrowse(saved: unknown): BrowseState | null {
   const undo = saved.undo.map(readStep)
   if (queues.some((q) => q === null) || bin.some((m) => m === null) || undo.some((s) => s === null)) return null
   const qs = queues as Queue[]
+  const marks = bin as BinMark[]
   if (new Set(qs.map((q) => q.id)).size !== qs.length) return null
+  // What the functions above never make: a target on the default queue or
+  // none on another, two queues for one target, one picture twice in a
+  // queue, two marks at one path.
+  if (qs.some((q) => (q.id === DEFAULT_QUEUE_ID) !== (q.target === null))) return null
+  if (qs.some((q, n) => qs.some((o, m) => m > n && sameTarget(q.target, o.target)))) return null
+  if (qs.some((q) => q.items.some((i, n) => q.items.some((o, m) => m > n && sameKey(i.key, o.key))))) return null
+  if (marks.some((a, n) => marks.some((o, m) => m > n && samePath(a.key, o.key)))) return null
   return {
     queues: qs.some((q) => q.id === DEFAULT_QUEUE_ID) ? qs : [defaultQueue(), ...qs],
-    bin: bin as BinMark[],
+    bin: marks,
     undo: (undo as BrowseStep[]).slice(-UNDO_LIMIT),
   }
-}
-
-export function parseBrowse(saved: unknown): BrowseState {
-  return readBrowse(saved) ?? emptyBrowse()
 }
 
 function stepFolder(step: BrowseStep): string {

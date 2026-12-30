@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLightbox, type LightboxItem } from '../ui/lightboxContext'
 import {
-  addPickedRoot, addRoot, browserKeeper, browserListing, browserThumbs, folderAccessSupported, forgetRoot, listRoots, pickFolder, pickedStatFor,
+  addPickedRoot, addRoot, browserKeeper, browserListing, browserThumbs, folderAccessSupported, forgetRoot, listRoots, pickFolder, pickedStatFor, storageProblem, STORAGE_NEWER,
   storeLastRoot, storedLastRoot,
   type QqDirHandle, type QqFileHandle, type StoredRoot,
 } from './folderStore'
@@ -225,10 +225,10 @@ export default function QuickQueuePanel() {
         const last = storedLastRoot()
         setRootId(rs.find((r) => r.id === last)?.id ?? rs[0]?.id ?? null)
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         if (cancelled) return
         setRoots([])
-        setProblem('This browser would not open its storage for QuickQueue, so no folder is remembered. Private windows do this; a normal window keeps folders.')
+        setProblem(storageProblem(e))
       })
     return () => { cancelled = true }
   }, [supported])
@@ -495,7 +495,9 @@ export default function QuickQueuePanel() {
         ? `"${got.name}" is not the folder "${asked.name}" remembered (most of what that held is not in it), so it is kept as a folder of its own.`
         : null)
     } catch (e) {
-      setProblem(`The folder could not be remembered (${errorName(e) || 'unknown error'}). Private windows do this; a normal window keeps folders.`)
+      setProblem(storageProblem(e) === STORAGE_NEWER
+        ? STORAGE_NEWER
+        : `The folder could not be remembered (${errorName(e) || 'unknown error'}). Private windows do this; a normal window keeps folders.`)
     }
   }
 
@@ -540,8 +542,12 @@ export default function QuickQueuePanel() {
       scanRun.engine.stop()
       closeScan()
     }
-    await forgetRoot(id)
+    const { unreadableDropped } = await forgetRoot(id)
     if (saved?.rootId === id) setSaved(null)
+    // A saved browse state that could not be read may name this folder's
+    // files, so forgetting the folder dropped it; say so.
+    setProblem(unreadableDropped === 0 ? null
+      : `Forgetting the folder also dropped ${unreadableDropped === 1 ? 'a saved copy of your queues and bin that could not be read' : `${unreadableDropped} saved copies of your queues and bin that could not be read`}.`)
     const rs = await listRoots()
     setRoots(rs)
     if (id === rootId) choose(rs[0]?.id ?? -1)

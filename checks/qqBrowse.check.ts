@@ -6,7 +6,7 @@
 // Every name below is made up.
 import {
   binPicture, binStateAt, dropStaleAt, emptyBrowse, ensureQueue, itemCurrent, markedPaths,
-  parseBrowse, queuePicture, restorePicture, setMd5, undoLast,
+  readBrowse, queuePicture, restorePicture, setMd5, undoLast,
   DEFAULT_QUEUE_ID, UNDO_LIMIT, type BrowseState, type PictureKey,
 } from '../src/qq/browseQueue.ts'
 
@@ -123,6 +123,31 @@ check('a malformed md5 is refused', setMd5(m, key('fish-01.png'), 'not-a-hash') 
 check('an md5 for another file at that path changes nothing', setMd5(m, key('fish-01.png', 200), MD5A) === m)
 check('an md5 for a picture in no queue changes nothing', setMd5(m, key('other.png'), MD5A) === m)
 
+console.log('== a kept md5 is never replaced by another')
+const markA = setMd5(binned.state, key('dog-01.png'), MD5A)
+const markAB = setMd5(markA, key('dog-01.png'), MD5B)
+check('a mark kept with md5 A stays A when B is read', markAB.bin[0].md5 === MD5A, markAB.bin)
+check('so the other file (B) is still stale, never hidden', binStateAt(markAB, key('dog-01.png'), MD5B) === 'stale')
+const itemA = setMd5(q1.state, key('bird-01.png'), MD5A)
+const itemAB = setMd5(itemA, key('bird-01.png'), MD5B).queues[0].items[0]
+check('a queue item kept with md5 A stays A when B is read', itemAB.md5 === MD5A)
+check('so the other file (B) is never current for a send', !itemCurrent(itemAB, key('bird-01.png'), MD5B))
+let uu = queuePicture(emptyBrowse(), DEFAULT_QUEUE_ID, key('cat-01.png')).state
+uu = binPicture(uu, key('cat-01.png')).state
+uu = setMd5(uu, key('cat-01.png'), MD5A)
+const unbinned = undoLast(uu).state
+check('an md5 read between a bin and its undo comes back with the item', unbinned.queues[0].items[0]?.md5 === MD5A, unbinned.queues[0].items)
+let rr = binPicture(emptyBrowse(), key('cat-02.png')).state
+rr = restorePicture(rr, key('cat-02.png')).state
+rr = setMd5(rr, key('cat-02.png'), MD5A)
+check('an md5 read between a restore and its undo comes back with the mark', undoLast(rr).state.bin[0]?.md5 === MD5A)
+check('binning a file whose mark is stale by md5 only replaces the mark', binPicture(markA, key('dog-01.png'), MD5B).outcome === 'binned')
+check('binning the same file again is already binned', binPicture(markA, key('dog-01.png'), MD5A).outcome === 'already-binned')
+const qStale = queuePicture(markA, DEFAULT_QUEUE_ID, key('dog-01.png'), MD5B)
+check('queueing a file whose mark is stale by md5 only queues it, with its md5', qStale.outcome === 'queued' && qStale.state.queues[0].items.at(-1)?.md5 === MD5B, qStale.outcome)
+check('queueing the binned file itself still says binned', queuePicture(markA, DEFAULT_QUEUE_ID, key('dog-01.png'), MD5A).outcome === 'binned')
+check('queueing a different file under a queued key says so and changes nothing', queuePicture(itemA, DEFAULT_QUEUE_ID, key('bird-01.png'), MD5B).outcome === 'other-file-queued')
+
 console.log('== undo is bounded')
 let many = emptyBrowse()
 for (let i = 0; i < UNDO_LIMIT + 10; i++) many = queuePicture(many, DEFAULT_QUEUE_ID, key(`n-${i}.png`)).state
@@ -131,20 +156,46 @@ check('the queue itself keeps everything', many.queues[0].items.length === UNDO_
 
 console.log('== it survives a reload, read strictly')
 const saved = JSON.parse(JSON.stringify(rebin.state)) as unknown
-const loaded = parseBrowse(saved)
+const loaded = readBrowse(saved) ?? emptyBrowse()
 check('a saved state reads back the same', same(loaded, rebin.state))
 check('undo still works after the reload', same(undoLast(loaded).state.bin, binned.state.bin))
-check('nothing saved reads as empty', same(parseBrowse(undefined), emptyBrowse()))
-check('garbage reads as empty, never half-read', same(parseBrowse({ queues: 7, bin: 'x' }), emptyBrowse()))
+const refused = (v: unknown) => readBrowse(v) === null
+check('a damaged state is refused, never read as empty (the store keeps it)', refused({ queues: 7, bin: 'x' }) && refused(undefined))
 const good = JSON.parse(JSON.stringify(before)) as { queues: { items: unknown[] }[] }
 good.queues[1].items.push({ key: { folder: 'folder-one', path: 5, size: 1, modified: 1 }, md5: null })
-check('one malformed item drops the whole state, with no silent partial', same(parseBrowse(good), emptyBrowse()))
+check('one malformed item refuses the whole state, with no silent partial', refused(good))
 const climb = JSON.parse(JSON.stringify(before)) as { queues: { items: { key: PictureKey }[] }[] }
 climb.queues[1].items[0].key.path = '../x.png'
-check('a saved path that climbs out of its folder is refused', same(parseBrowse(climb), emptyBrowse()))
+check('a saved path that climbs out of its folder is refused', refused(climb))
 const noDefault = JSON.parse(JSON.stringify(before)) as { queues: { id: string }[] }
 noDefault.queues = noDefault.queues.filter((q) => q.id !== DEFAULT_QUEUE_ID)
-check('a saved state without the default queue gets it back', parseBrowse(noDefault).queues.some((q) => q.id === DEFAULT_QUEUE_ID))
+check('a saved state without the default queue gets it back', readBrowse(noDefault)?.queues.some((q) => q.id === DEFAULT_QUEUE_ID) === true)
+type Raw = { queues: { id: string; target: unknown; items: unknown[] }[]; bin: unknown[]; undo: unknown[] }
+const raw = (st: BrowseState) => JSON.parse(JSON.stringify(st)) as Raw
+const long = raw(many)
+long.undo = [...long.undo.slice(0, 10), ...long.undo]
+check(`a saved undo list longer than ${UNDO_LIMIT} loads cut to its last ${UNDO_LIMIT}`, same(readBrowse(long)?.undo, many.undo), readBrowse(long)?.undo.length)
+const dupId = raw(before)
+dupId.queues.push({ ...dupId.queues[1], target: { room: '!other:example.test' } })
+check('two queues with one id are refused', refused(dupId))
+const dupTarget = raw(before)
+dupTarget.queues.push({ ...dupTarget.queues[1], id: 'q-copy', items: [] })
+check('two queues with one target are refused', refused(dupTarget))
+const defTarget = raw(before)
+defTarget.queues[0].target = { room: '!x:example.test' }
+check('a default queue with a target is refused', refused(defTarget))
+const twice = raw(before)
+twice.queues[1].items.push(twice.queues[1].items[0])
+check('the same picture twice in one queue is refused', refused(twice))
+const badStep = raw(before)
+badStep.undo.push({ kind: 'nope' })
+check('a bad undo step refuses the state', refused(badStep))
+const badMark = raw(binned.state)
+badMark.bin.push({ key: { folder: 'folder-one', path: '../x.png', size: 1, modified: 1 }, md5: null })
+check('a bad bin mark refuses the state', refused(badMark))
+const twoMarks = raw(binned.state)
+twoMarks.bin.push({ ...(twoMarks.bin[0] as object), key: { ...(twoMarks.bin[0] as { key: PictureKey }).key, size: 999 } })
+check('two bin marks at one path are refused', refused(twoMarks))
 for (const bad of ['../x.png', '/x.png', 'a/../../x.png', '', 'a//b.png', 'a\\b.png']) {
   check(`queueing path ${JSON.stringify(bad)} is refused`, queuePicture(emptyBrowse(), DEFAULT_QUEUE_ID, key(bad)).outcome === 'refused')
 }
