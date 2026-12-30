@@ -127,9 +127,28 @@ check('a readable state reports nothing unreadable', back.unreadableKept === 0, 
   check('two tabs each queue a picture and both are kept', both.includes('fake-one.png') && both.includes('fake-two.png'), both)
   check('the second tab saw the first tab\'s picture', gotB.state.queues[0].items.some((i) => i.key.path === 'fake-one.png'))
   const before = JSON.stringify((await browse.load()).state)
-  let threw = false
-  try { await tabA.change(() => { throw new Error('made-up failure') }) } catch { threw = true }
-  check('a change that throws rejects and writes nothing', threw && JSON.stringify((await browse.load()).state) === before)
+  const own = new Error('made-up failure')
+  let caught: unknown = null
+  try { await tabA.change(() => { throw own }) } catch (e) { caught = e }
+  check('a change that throws rejects with its own error', caught === own, caught)
+  check('and writes nothing', JSON.stringify((await browse.load()).state) === before)
+  // What fn returns is read back before anything is written: a state that
+  // would not load is refused, and the saved one is left as it was.
+  let asyncErr: unknown = null
+  // @ts-expect-error -- the type refuses an async fn; this proves the store does too
+  try { await tabA.change(async (cur) => ({ state: cur })) } catch (e) { asyncErr = e }
+  check('an async change is refused', asyncErr instanceof Error && /could not be read back/.test(asyncErr.message), asyncErr)
+  check('and the saved state is unchanged', JSON.stringify((await browse.load()).state) === before)
+  let twiceErr: unknown = null
+  try {
+    await tabA.change((cur) => {
+      const q = cur.queues[0]
+      return { state: { ...cur, queues: [{ ...q, items: [...q.items, q.items[0]] }, ...cur.queues.slice(1)] } }
+    })
+  } catch (e) { twiceErr = e }
+  check('a change that puts one picture twice in a queue is refused', twiceErr instanceof Error && /could not be read back/.test(twiceErr.message), twiceErr)
+  const after = await browse.load()
+  check('and the saved state is unchanged, with nothing kept as unreadable', JSON.stringify(after.state) === before && after.unreadableKept === 0, after.unreadableKept)
   await browse.change(() => ({ state: s }))
 }
 

@@ -255,9 +255,11 @@ export async function forgetRoot(id: number): Promise<{ unreadableDropped: numbe
 
 /** What the panel says when this browser's storage for QuickQueue will not
  *  open. A VersionError means a newer release of this site already upgraded
- *  it: this page is older (a tab left open across a release, or a release
- *  taken back), and reloading is the fix. The data is not lost. */
-export const STORAGE_NEWER = 'A newer version of this site has opened QuickQueue in this browser. Reload this page to keep going; nothing you saved is lost.'
+ *  it and this page is older. For a tab left open across a release, a reload
+ *  is the fix. For a release taken back it is not: the reload serves the same
+ *  older page, and QuickQueue opens again with the next release. The line
+ *  covers both. The data is not lost either way. */
+export const STORAGE_NEWER = 'A newer version of this site has opened QuickQueue in this browser. Reload this page to keep going. If you still see this after a reload, QuickQueue comes back with the next update; nothing you saved is lost.'
 export const STORAGE_REFUSED = 'This browser would not open its storage for QuickQueue, so no folder is remembered. Private windows do this; a normal window keeps folders.'
 export function storageProblem(e: unknown): string {
   const name = typeof e === 'object' && e !== null ? (e as { name?: unknown }).name : undefined
@@ -333,7 +335,11 @@ interface BrowseRow { id: string; state: unknown }
  *  read, `fn` and the write are one transaction, so two tabs each changing
  *  the queues both keep their change. `fn` must be synchronous (the
  *  transaction ends at the first await); what it returns is resolved, and if
- *  it throws nothing is written and the change rejects with its error. */
+ *  it throws nothing is written and the change rejects with its error.
+ *  What `fn` returns is read back (readBrowse) before anything is written: a
+ *  state that would not load, from an async `fn`, a bug or a cast, is
+ *  refused, the change rejects saying so, and the stored state is left as it
+ *  was. */
 export function browserBrowse(): {
   load: () => Promise<{ state: BrowseState; unreadableKept: number }>
   change: <T extends { state: BrowseState }>(fn: (current: BrowseState) => T) => Promise<T>
@@ -360,6 +366,12 @@ export function browserBrowse(): {
               next = fn(stored ?? emptyBrowse())
             } catch (error) {
               failed = { error }
+              tx.abort()
+              return
+            }
+            if (readBrowse((next as { state?: unknown } | null)?.state) === null) {
+              failed = { error: new Error('QuickQueue did not save this change: the queues and bin it would have saved could not be read back, so what was saved before is kept as it was. This is a fault in QuickQueue, not in your folders.') }
+              next = null
               tx.abort()
               return
             }
