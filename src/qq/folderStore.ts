@@ -1,6 +1,7 @@
 import type { BrowserCopy } from './listingStore'
 import type { StoredThumb, ThumbStore } from './thumbs'
 import { markOf, matchPicked, pickedStat, pickedTree, type PickedMark } from './pickedFolder'
+import { dropFolder, emptyBrowse, readBrowse, type BrowseState } from './browseQueue'
 
 // ---------------------------------------------------------------------------
 // The folders QuickQueue has been given, remembered on this device.
@@ -118,13 +119,19 @@ const LISTINGS = 'listings'
  *  `<root id>/<folder path>/<file name>`, indexed by when each was last used. */
 const THUMBS = 'thumbs'
 const THUMBS_USED = 'at'
+/** The browse queues, the bin and the undo list (browseQueue.ts): one
+ *  record, BROWSE_ID, holding the whole state. */
+const BROWSE = 'browse'
+const BROWSE_ID = 'state'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    // v2 adds the kept store, v3 the listings, v4 the thumbnails. Every connection here closes
-    // after its one transaction, so an upgrade is never blocked by another tab
-    // for long.
-    const req = indexedDB.open(DB_NAME, 4)
+    // v2 adds the kept store, v3 the listings, v4 the thumbnails, v5 the browse
+    // state. Each step only creates what is missing, so every older store and
+    // its records carry over (checks/qqBrowseStore.check.ts). Every connection
+    // here closes after its one transaction, so an upgrade is never blocked by
+    // another tab for long.
+    const req = indexedDB.open(DB_NAME, 5)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true })
@@ -133,6 +140,7 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(THUMBS)) {
         db.createObjectStore(THUMBS, { keyPath: 'key' }).createIndex(THUMBS_USED, 'at')
       }
+      if (!db.objectStoreNames.contains(BROWSE)) db.createObjectStore(BROWSE, { keyPath: 'id' })
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error ?? new Error('IndexedDB refused to open'))
@@ -215,11 +223,19 @@ function rootThumbs(id: number): IDBKeyRange {
 /** Forgets a folder, and the index, listing and thumbnails this browser kept for it. */
 export async function forgetRoot(id: number): Promise<void> {
   chosen.delete(id)
-  await withTx([STORE, KEPT, LISTINGS, THUMBS], 'readwrite', (tx) => {
+  await withTx([STORE, KEPT, LISTINGS, THUMBS, BROWSE], 'readwrite', (tx) => {
     tx.objectStore(STORE).delete(id)
     tx.objectStore(KEPT).delete(id)
     tx.objectStore(LISTINGS).delete(id)
     tx.objectStore(THUMBS).delete(rootThumbs(id))
+    // The folder's pictures leave the queues and the bin with it. A saved
+    // state that cannot be read is left as it is: load() reports it.
+    const browse = tx.objectStore(BROWSE)
+    const got = browse.get(BROWSE_ID) as IDBRequest<BrowseRow | undefined>
+    got.onsuccess = () => {
+      const state = got.result ? readBrowse(got.result.state) : null
+      if (state) browse.put({ id: BROWSE_ID, state: dropFolder(state, String(id)) } satisfies BrowseRow)
+    }
     return () => undefined
   })
 }
@@ -275,6 +291,28 @@ export function browserListing(rootId: number): BrowserCopy {
     read: () => withStore<ListingRow | undefined>(LISTINGS, 'readonly', (s) => s.get(rootId) as IDBRequest<ListingRow | undefined>)
       .then((row) => (row ? row.bytes : null)),
     write: (bytes) => withStore<IDBValidKey>(LISTINGS, 'readwrite', (s) => s.put({ rootId, bytes } satisfies ListingRow)).then(() => undefined),
+  }
+}
+
+// --- The browse queues and bin, per browser ----------------------------------
+
+interface BrowseRow { id: string; state: unknown }
+
+/** The browse state kept in this browser. `discarded` is true when a saved
+ *  state was there but could not be read: it loads as empty, and the screen
+ *  says so rather than showing an empty queue as if nothing had been kept. */
+export function browserBrowse(): {
+  load: () => Promise<{ state: BrowseState; discarded: boolean }>
+  save: (state: BrowseState) => Promise<void>
+} {
+  return {
+    load: () => withStore<BrowseRow | undefined>(BROWSE, 'readonly', (s) => s.get(BROWSE_ID) as IDBRequest<BrowseRow | undefined>)
+      .then((row) => {
+        if (!row) return { state: emptyBrowse(), discarded: false }
+        const state = readBrowse(row.state)
+        return state ? { state, discarded: false } : { state: emptyBrowse(), discarded: true }
+      }),
+    save: (state) => withStore<IDBValidKey>(BROWSE, 'readwrite', (s) => s.put({ id: BROWSE_ID, state } satisfies BrowseRow)).then(() => undefined),
   }
 }
 

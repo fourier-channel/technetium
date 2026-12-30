@@ -260,17 +260,37 @@ function readStep(v: unknown): BrowseStep | null {
   return null
 }
 
-export function parseBrowse(saved: unknown): BrowseState {
-  if (!isObj(saved) || !Array.isArray(saved.queues) || !Array.isArray(saved.bin) || !Array.isArray(saved.undo)) return emptyBrowse()
+/** A saved state, or null when any part of it is unreadable. */
+export function readBrowse(saved: unknown): BrowseState | null {
+  if (!isObj(saved) || !Array.isArray(saved.queues) || !Array.isArray(saved.bin) || !Array.isArray(saved.undo)) return null
   const queues = saved.queues.map(readQueue)
   const bin = saved.bin.map(readItem)
   const undo = saved.undo.map(readStep)
-  if (queues.some((q) => q === null) || bin.some((m) => m === null) || undo.some((s) => s === null)) return emptyBrowse()
+  if (queues.some((q) => q === null) || bin.some((m) => m === null) || undo.some((s) => s === null)) return null
   const qs = queues as Queue[]
-  if (new Set(qs.map((q) => q.id)).size !== qs.length) return emptyBrowse()
+  if (new Set(qs.map((q) => q.id)).size !== qs.length) return null
   return {
     queues: qs.some((q) => q.id === DEFAULT_QUEUE_ID) ? qs : [defaultQueue(), ...qs],
     bin: bin as BinMark[],
     undo: (undo as BrowseStep[]).slice(-UNDO_LIMIT),
+  }
+}
+
+export function parseBrowse(saved: unknown): BrowseState {
+  return readBrowse(saved) ?? emptyBrowse()
+}
+
+function stepFolder(step: BrowseStep): string {
+  return step.kind === 'queue' ? step.key.folder : step.mark.key.folder
+}
+
+/** The state with nothing left of one folder: its pictures leave every queue
+ *  and the bin, and its steps leave the undo list (undoing one would bring
+ *  back a picture of a folder that is gone). Queues themselves stay. */
+export function dropFolder(state: BrowseState, folder: string): BrowseState {
+  return {
+    queues: state.queues.map((q) => ({ ...q, items: q.items.filter((i) => i.key.folder !== folder) })),
+    bin: state.bin.filter((m) => m.key.folder !== folder),
+    undo: state.undo.filter((s) => stepFolder(s) !== folder),
   }
 }
