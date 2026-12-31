@@ -102,11 +102,25 @@ export const PIP2 = { href: "https://41chan.net/pip2.html", title: "Potentially 
 
 /** The words a generic purge says it does, on the site the visitor is on. */
 export function genericWhat(site) {
-  return "Purge deletes what " + site + " has stored in this browser: its local and session storage, its cached " +
-    "files, its databases and every cookie a page here can see. A sign-in is kept in a cookie no page can see, so " +
-    "it signs you out of nothing. It cannot remove Cloudflare's cookie, cf_clearance: Cloudflare sets it so that no page can " +
-    "read or delete it, and only your browser's own settings can. What 41chan keeps, and why: ";
+  return "Purge deletes what " + site + " has stored in this browser: its local and session storage, the files it " +
+    "saved for offline use, its databases and every cookie a page here can see. A sign-in is kept in a cookie no page " +
+    "can see, so it signs you out of nothing. It cannot remove Cloudflare's cookie, cf_clearance: Cloudflare sets it so " +
+    "that no page can read or delete it, and only your browser's own settings can. Images your browser kept in its own " +
+    "cache are also out of a page's reach: clear this site's data in your browser's settings to remove them. " +
+    "What 41chan keeps, and why: ";
 }
+
+// The booru's purge is not the generic one: it signs out of the booru and the
+// media gate, and its server answers with Clear-Site-Data "cache", "storage",
+// which asks the browser to empty this origin's cache (security-1225 item 10).
+// "Asks" because the browser decides, and an image served from another origin
+// is not covered; the settings route is named for what is left.
+const BOORU_WHAT = "Purge signs you out of the booru and the media gate, and deletes what the booru stored in this " +
+  "browser: its local and session storage, the files it saved for offline use, its databases and every cookie a page " +
+  "here can see. It also asks your browser to empty its cache of this site; if an image is still there afterwards, " +
+  "clearing this site's data in your browser's settings removes it. It cannot remove Cloudflare's cookie, " +
+  "cf_clearance: Cloudflare sets it so that no page can read or delete it, and only your browser's own settings can. " +
+  "What 41chan keeps, and why: ";
 
 const ICONS = {
   purge: "M3.5 6.5h17M9 6.5v-2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5.5 6.5l1.2 13a1.6 1.6 0 0 0 1.6 1.5h7.4a1.6 1.6 0 0 " +
@@ -231,6 +245,7 @@ const booru = {
   // Framed inside Technetium, the booru's dock does not draw: one screen,
   // one dock (#1421 3b). How Tc's dock acts for the frame is step (c).
   hideWhenFramed: true,
+  words: { what: BOORU_WHAT },
   run: { blocklist: lent("booru.blocklist.open"), purge: booruPurge, refresh: generic.refresh, ...prefs },
 };
 
@@ -245,9 +260,12 @@ export const SURFACES = Object.freeze({
     // goes to Tc's guard first, which asks to leave Zero and swallows it.
     guard: "tc.guard",
     words: {
-      what: "Purge signs you out of Technetium and the booru, if you are signed in, and deletes everything Technetium " +
+      // A page cannot empty the browser's own cache, so this says what stays
+      // and how to remove it (security-1225 item 10).
+      what: "Purge signs you out of Technetium and the booru, if you are signed in, and deletes what Technetium " +
         "stored in this browser except your encryption keys, so your encrypted messages still open when you sign " +
-        "back in. To delete the keys as well, use the reset at the bottom of Manage session. What 41chan keeps, and why: ",
+        "back in. Images your browser kept in its own cache stay until you clear this site's data in your browser's " +
+        "settings. To delete the keys as well, use the reset at the bottom of Manage session. What 41chan keeps, and why: ",
     },
     run: {
       // Optional: signed out (the landing) there is no blocklist to open.

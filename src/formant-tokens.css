@@ -850,3 +850,82 @@
   :root { --mod-lamp-swirl-period: 0s; }
 }
 :root[data-fourier-animations="off"] { --mod-lamp-swirl-period: 0s; }
+
+/* ===========================================================================
+ * MOTION HAS WEIGHT -- light, medium, heavy.
+ *
+ * The standing rule (Developer, 2026-12-30; fourier-basis
+ * docs/design/MOTION_HAS_WEIGHT.md): every moving element shows inertia. It
+ * starts slowly, builds speed, brakes hard into its seat, overshoots by a
+ * little at most, settles once and is then fully still. Bigger things are
+ * heavier: a chip is light, a card medium, a panel, tray or deck heavy.
+ *
+ * Each weight is four values:
+ *   -dur     start to still, the whole motion;
+ *   -start   the curve from rest to the moment of contact, which lands
+ *            -settle past the seat (slow start, building, hard stop);
+ *   -seat    the curve from that overshoot back onto the seat;
+ *   -settle  the overshoot as a fraction of the distance travelled (0.03 is
+ *            3%), 0 for none.
+ * --mod-weight-seat-at is the share of -dur at which contact happens: where
+ * -start hands over to -seat, and when the receiver reacts and a count turns
+ * over.
+ *
+ * A surface builds the motion from these and writes no curve of its own:
+ * keyframes from -> over (eased by -start) at offset seat-at, then over ->
+ * to (eased by -seat). A drag releases into the same keyframes with the
+ * first control point of -start re-sloped to the finger's speed, so weight
+ * appears on release and the finger is never fought. A new input interrupts
+ * a motion and starts from where the element is. fourier-formant
+ * demo/motion.html is the reference build of all of it.
+ *
+ * The easing form is cubic-bezier() with y outside 0..1 for the overshoot,
+ * not linear(): both work in Firefox (linear() since 112, desktop and
+ * Android alike), and cubic-bezier is the one every engine has.
+ *
+ * THESE ARE PROPOSALS (the doc's section 4 totals: 160, 260, 420 ms). No
+ * surface adopts them before the Developer has judged them on the demo page,
+ * and a change made for how a motion feels gets an F-node with the values
+ * before and after.
+ * ======================================================================== */
+
+:root {
+  --mod-weight-seat-at:      0.72;
+
+  --mod-weight-light-dur:    160ms;
+  --mod-weight-light-start:  cubic-bezier(0.36, 0, 0.22, 1);
+  --mod-weight-light-seat:   cubic-bezier(0.35, 0, 0.35, 1);
+  --mod-weight-light-settle: 0.04;
+
+  --mod-weight-medium-dur:    260ms;
+  --mod-weight-medium-start:  cubic-bezier(0.50, 0, 0.18, 1);
+  --mod-weight-medium-seat:   cubic-bezier(0.40, 0, 0.30, 1);
+  --mod-weight-medium-settle: 0.03;
+
+  --mod-weight-heavy-dur:    420ms;
+  --mod-weight-heavy-start:  cubic-bezier(0.62, 0, 0.10, 1);
+  --mod-weight-heavy-seat:   cubic-bezier(0.45, 0, 0.25, 1);
+  --mod-weight-heavy-settle: 0.02;
+}
+
+/* Reduced motion and animations off: the end state at once. A surface reads
+   a 0ms -dur as "set the end pose, start no animation", so getAnimations()
+   is empty on the next frame. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mod-weight-light-dur:     0ms;
+    --mod-weight-light-settle:  0;
+    --mod-weight-medium-dur:    0ms;
+    --mod-weight-medium-settle: 0;
+    --mod-weight-heavy-dur:     0ms;
+    --mod-weight-heavy-settle:  0;
+  }
+}
+:root[data-fourier-animations="off"] {
+  --mod-weight-light-dur:     0ms;
+  --mod-weight-light-settle:  0;
+  --mod-weight-medium-dur:    0ms;
+  --mod-weight-medium-settle: 0;
+  --mod-weight-heavy-dur:     0ms;
+  --mod-weight-heavy-settle:  0;
+}

@@ -35,7 +35,7 @@
  ],
  "row_surfaces": {
   "id.51": [
-   "behind"
+   "booru"
   ],
   "ing.122": [
    "behind"
@@ -70,14 +70,8 @@
   "boo.119": [
    "booru"
   ],
-  "coh.64": [
-   "behind"
-  ],
   "ops.86": [
    "site"
-  ],
-  "ops.50": [
-   "behind"
   ],
   "ops.51": [
    "behind"
@@ -87,9 +81,6 @@
   ],
   "ops.73": [
    "booru",
-   "signin"
-  ],
-  "id.33": [
    "signin"
   ],
   "ops.40": [
@@ -118,9 +109,6 @@
   "ing.174": [
    "behind"
   ],
-  "ing.21": [
-   "sampling"
-  ],
   "cre.02": [
    "behind"
   ],
@@ -136,14 +124,8 @@
   "boo.23": [
    "booru"
   ],
-  "ing.172": [
-   "behind"
-  ],
   "id.16": [
    "site"
-  ],
-  "ing.50": [
-   "sampling"
   ],
   "boo.18": [
    "booru"
@@ -163,9 +145,6 @@
   ],
   "tc.163": [
    "behind"
-  ],
-  "tc.38": [
-   "technetium"
   ],
   "tc.78": [
    "technetium"
@@ -195,8 +174,7 @@
    "technetium"
   ],
   "tc.129": [
-   "technetium",
-   "site"
+   "technetium"
   ],
   "tc.35": [
    "technetium"
@@ -207,14 +185,8 @@
   "tc.58": [
    "technetium"
   ],
-  "id.26": [
-   "signin"
-  ],
-  "id.54": [
-   "booru"
-  ],
-  "boo.79": [
-   "booru"
+  "tc.81": [
+   "behind"
   ],
   "boo.87": [
    "booru"
@@ -270,6 +242,9 @@
   "cre.62": [
    "site"
   ],
+  "boo.98": [
+   "behind"
+  ],
   "ops.54": [
    "site"
   ],
@@ -277,9 +252,6 @@
    "behind"
   ],
   "ops.60": [
-   "behind"
-  ],
-  "ops.33": [
    "behind"
   ],
   "ops.61": [
@@ -301,6 +273,7 @@
    "behind"
   ],
   "ops.77": [
+   "technetium",
    "booru",
    "sampling"
   ],
@@ -390,7 +363,7 @@
    "technetium"
   ],
   "boo.36": [
-   "technetium"
+   "behind"
   ],
   "boo.63": [
    "booru"
@@ -399,9 +372,6 @@
    "booru"
   ],
   "boo.88": [
-   "booru"
-  ],
-  "boo.100": [
    "booru"
   ],
   "boo.106": [
@@ -474,12 +444,6 @@
   "ing.144": [
    "sampling"
   ],
-  "ing.145": [
-   "sampling"
-  ],
-  "ing.146": [
-   "sampling"
-  ],
   "ing.150": [
    "sampling"
   ],
@@ -498,9 +462,6 @@
   ],
   "ops.70": [
    "booru"
-  ],
-  "ops.83": [
-   "sampling"
   ],
   "coh.39": [
    "behind"
@@ -522,9 +483,6 @@
   ],
   "coh.103": [
    "behind"
-  ],
-  "cre.50": [
-   "site"
   ],
   "coh.84": [
    "sampling"
@@ -650,9 +608,6 @@
   "ops.09": [
    "signin"
   ],
-  "ops.26": [
-   "technetium"
-  ],
   "ops.48": [
    "technetium"
   ],
@@ -684,9 +639,6 @@
    "sampling"
   ],
   "ing.120": [
-   "sampling"
-  ],
-  "ing.136": [
    "sampling"
   ],
   "ing.137": [
@@ -842,15 +794,8 @@
   "coh.82": [
    "technetium"
   ],
-  "boo.93": [
-   "behind"
-  ],
   "id.61": [
    "signin"
-  ],
-  "boo.108": [
-   "technetium",
-   "booru"
   ],
   "coh.41": [
    "behind"
@@ -874,34 +819,17 @@
   "ing.17": [
    "behind"
   ],
-  "ing.53": [
-   "behind"
-  ],
-  "ing.89": [
-   "booru",
-   "sampling",
-   "signin"
-  ],
   "ing.97": [
    "sampling"
   ],
   "ing.30": [
    "sampling"
   ],
-  "ing.35": [
-   "behind"
-  ],
-  "ing.23": [
-   "behind"
-  ],
   "ing.59": [
    "behind"
   ],
   "ing.66": [
    "behind"
-  ],
-  "ing.149": [
-   "sampling"
   ],
   "boo.68": [
    "technetium",
@@ -986,20 +914,11 @@
   "coh.23": [
    "behind"
   ],
-  "coh.74": [
-   "behind"
-  ],
-  "coh.81": [
-   "behind"
-  ],
   "ops.17": [
    "behind"
   ],
   "ops.46": [
    "behind"
-  ],
-  "ops.25": [
-   "technetium"
   ],
   "tc.41": [
    "behind"
@@ -1100,6 +1019,9 @@
    "site",
    "packet"
   ],
+  "cre.27": [
+   "behind"
+  ],
   "cre.44": [
    "packet"
   ],
@@ -1140,10 +1062,16 @@
   "boo.114": [
    "behind"
   ],
+  "coh.64": [
+   "behind"
+  ],
   "ops.10": [
    "behind"
   ],
   "ops.28": [
+   "behind"
+  ],
+  "ops.50": [
    "behind"
   ],
   "ops.53": [
@@ -1152,11 +1080,17 @@
   "ops.64": [
    "behind"
   ],
+  "id.33": [
+   "behind"
+  ],
   "ops.36": [
    "behind"
   ],
   "ops.87": [
    "site"
+  ],
+  "ing.21": [
+   "behind"
   ],
   "tc.84": [
    "technetium"
@@ -1167,7 +1101,13 @@
   "tc.149": [
    "technetium"
   ],
+  "ing.50": [
+   "behind"
+  ],
   "ing.63": [
+   "behind"
+  ],
+  "ing.172": [
    "behind"
   ],
   "tc.164": [
@@ -1194,6 +1134,15 @@
   "ing.64": [
    "behind"
   ],
+  "id.26": [
+   "behind"
+  ],
+  "id.54": [
+   "behind"
+  ],
+  "boo.79": [
+   "behind"
+  ],
   "boo.96": [
    "behind"
   ],
@@ -1201,7 +1150,7 @@
    "behind"
   ],
   "id.45": [
-   "booru"
+   "behind"
   ],
   "id.43": [
    "signin"
@@ -1221,6 +1170,9 @@
   "ops.07": [
    "booru"
   ],
+  "ops.33": [
+   "behind"
+  ],
   "ops.79": [
    "behind"
   ],
@@ -1230,8 +1182,17 @@
   "tc.151": [
    "technetium"
   ],
+  "boo.100": [
+   "behind"
+  ],
   "ing.108": [
    "sampling"
+  ],
+  "ing.145": [
+   "behind"
+  ],
+  "ing.146": [
+   "behind"
   ],
   "ing.173": [
    "sampling"
@@ -1245,16 +1206,34 @@
   "coh.126": [
    "behind"
   ],
+  "cre.50": [
+   "behind"
+  ],
   "cre.75": [
    "site"
+  ],
+  "ops.83": [
+   "behind"
+  ],
+  "ing.136": [
+   "behind"
   ],
   "id.25": [
    "signin"
   ],
   "boo.22": [
-   "booru"
+   "behind"
   ],
   "boo.39": [
+   "behind"
+  ],
+  "boo.124": [
+   "behind"
+  ],
+  "ing.35": [
+   "behind"
+  ],
+  "ing.149": [
    "behind"
   ],
   "ops.13": [
@@ -1303,9 +1282,6 @@
    "behind"
   ],
   "tc.80": [
-   "behind"
-  ],
-  "tc.81": [
    "behind"
   ],
   "tc.82": [
@@ -1452,9 +1428,6 @@
   "boo.25": [
    "behind"
   ],
-  "boo.26": [
-   "behind"
-  ],
   "boo.42": [
    "behind"
   ],
@@ -1522,9 +1495,6 @@
    "behind"
   ],
   "boo.95": [
-   "behind"
-  ],
-  "boo.98": [
    "behind"
   ],
   "boo.102": [
@@ -1818,9 +1788,6 @@
   "coh.93": [
    "behind"
   ],
-  "coh.94": [
-   "behind"
-  ],
   "coh.95": [
    "behind"
   ],
@@ -1876,9 +1843,6 @@
    "behind"
   ],
   "cre.24": [
-   "behind"
-  ],
-  "cre.27": [
    "behind"
   ],
   "cre.51": [
@@ -1957,7 +1921,7 @@
  "events": [
   {
    "row": "id.51",
-   "date": "2026-09-09",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
@@ -1987,7 +1951,7 @@
   },
   {
    "row": "tc.147",
-   "date": "2026-10-05",
+   "date": "2026-09-11",
    "kind": "origin",
    "bug": null
   },
@@ -2017,7 +1981,7 @@
   },
   {
    "row": "boo.104",
-   "date": "2026-10-13",
+   "date": "2026-10-19",
    "kind": "origin",
    "bug": null
   },
@@ -2034,20 +1998,8 @@
    "bug": null
   },
   {
-   "row": "coh.64",
-   "date": "2026-09-30",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ops.86",
    "date": "2026-11-26",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ops.50",
-   "date": "2026-09-06",
    "kind": "origin",
    "bug": null
   },
@@ -2076,12 +2028,6 @@
    "bug": null
   },
   {
-   "row": "id.33",
-   "date": "2026-09-19",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ops.40",
    "date": "2026-09-11",
    "kind": "origin",
@@ -2089,7 +2035,7 @@
   },
   {
    "row": "id.50",
-   "date": "2026-11-01",
+   "date": "2026-09-27",
    "kind": "origin",
    "bug": null
   },
@@ -2113,7 +2059,7 @@
   },
   {
    "row": "ing.67",
-   "date": "2026-09-25",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
@@ -2130,12 +2076,6 @@
    "bug": null
   },
   {
-   "row": "ing.21",
-   "date": "2026-10-05",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "cre.02",
    "date": "2026-07-17",
    "kind": "origin",
@@ -2143,7 +2083,7 @@
   },
   {
    "row": "cre.71",
-   "date": "2026-09-21",
+   "date": "2026-10-29",
    "kind": "origin",
    "bug": null
   },
@@ -2166,26 +2106,14 @@
    "bug": null
   },
   {
-   "row": "ing.172",
-   "date": "2026-10-28",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "id.16",
-   "date": "2026-10-03",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.50",
-   "date": "2026-09-13",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.18",
-   "date": "2026-08-23",
+   "date": "2026-09-21",
    "kind": "origin",
    "bug": null
   },
@@ -2226,12 +2154,6 @@
    "bug": null
   },
   {
-   "row": "tc.38",
-   "date": "2026-10-19",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "tc.78",
    "date": "2026-08-22",
    "kind": "origin",
@@ -2239,7 +2161,7 @@
   },
   {
    "row": "tc.108",
-   "date": "2026-09-25",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
@@ -2257,13 +2179,13 @@
   },
   {
    "row": "tc.59",
-   "date": "2026-10-10",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.117",
-   "date": "2026-09-25",
+   "date": "2026-09-26",
    "kind": "origin",
    "bug": null
   },
@@ -2287,13 +2209,13 @@
   },
   {
    "row": "tc.35",
-   "date": "2026-10-24",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.71",
-   "date": "2026-09-25",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -2304,20 +2226,8 @@
    "bug": null
   },
   {
-   "row": "id.26",
-   "date": "2026-10-05",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "id.54",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.79",
-   "date": "2026-09-25",
+   "row": "tc.81",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -2395,19 +2305,19 @@
   },
   {
    "row": "boo.97",
-   "date": "2026-10-04",
+   "date": "2026-10-18",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.29",
-   "date": "2026-10-08",
+   "date": "2026-10-23",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.36",
-   "date": "2026-10-24",
+   "date": "2026-10-07",
    "kind": "origin",
    "bug": null
   },
@@ -2420,6 +2330,12 @@
   {
    "row": "cre.62",
    "date": "2026-10-03",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.98",
+   "date": "2026-10-19",
    "kind": "origin",
    "bug": null
   },
@@ -2438,12 +2354,6 @@
   {
    "row": "ops.60",
    "date": "2026-10-04",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ops.33",
-   "date": "2026-10-17",
    "kind": "origin",
    "bug": null
   },
@@ -2503,7 +2413,7 @@
   },
   {
    "row": "id.59",
-   "date": "2026-09-30",
+   "date": "2026-10-02",
    "kind": "origin",
    "bug": null
   },
@@ -2515,7 +2425,7 @@
   },
   {
    "row": "ops.35",
-   "date": "2026-09-25",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
@@ -2527,7 +2437,7 @@
   },
   {
    "row": "ops.85",
-   "date": "2026-11-02",
+   "date": "2026-11-03",
    "kind": "origin",
    "bug": null
   },
@@ -2539,6 +2449,12 @@
   },
   {
    "row": "tc.162",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.161",
    "date": "2026-12-06",
    "kind": "origin",
    "bug": null
@@ -2557,7 +2473,7 @@
   },
   {
    "row": "tc.24",
-   "date": "2026-09-25",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
@@ -2569,13 +2485,13 @@
   },
   {
    "row": "tc.25",
-   "date": "2026-09-25",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.22",
-   "date": "2026-10-24",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
@@ -2587,7 +2503,7 @@
   },
   {
    "row": "cre.08",
-   "date": "2026-09-25",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
@@ -2605,25 +2521,25 @@
   },
   {
    "row": "boo.53",
-   "date": "2026-10-24",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ops.67",
-   "date": "2026-10-24",
+   "date": "2026-11-01",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ops.68",
-   "date": "2026-10-18",
+   "date": "2026-11-30",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ops.38",
-   "date": "2026-10-02",
+   "date": "2026-10-15",
    "kind": "origin",
    "bug": null
   },
@@ -2654,12 +2570,6 @@
   {
    "row": "boo.88",
    "date": "2026-10-08",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.100",
-   "date": "2026-10-19",
    "kind": "origin",
    "bug": null
   },
@@ -2731,7 +2641,7 @@
   },
   {
    "row": "tc.50",
-   "date": "2026-10-24",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
@@ -2743,7 +2653,7 @@
   },
   {
    "row": "tc.10",
-   "date": "2026-09-25",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
@@ -2773,7 +2683,7 @@
   },
   {
    "row": "ing.123",
-   "date": "2026-09-25",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
@@ -2810,18 +2720,6 @@
   {
    "row": "ing.144",
    "date": "2026-09-30",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.145",
-   "date": "2026-10-04",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.146",
-   "date": "2026-10-03",
    "kind": "origin",
    "bug": null
   },
@@ -2868,12 +2766,6 @@
    "bug": null
   },
   {
-   "row": "ops.83",
-   "date": "2026-10-12",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "coh.39",
    "date": "2026-07-29",
    "kind": "origin",
@@ -2893,25 +2785,25 @@
   },
   {
    "row": "coh.48",
-   "date": "2026-10-24",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.87",
-   "date": "2026-10-24",
+   "date": "2026-09-14",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.109",
-   "date": "2026-08-13",
+   "date": "2026-09-26",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.113",
-   "date": "2026-09-23",
+   "date": "2026-10-08",
    "kind": "origin",
    "bug": null
   },
@@ -2923,20 +2815,8 @@
   },
   {
    "row": "coh.103",
-   "date": "2026-09-25",
+   "date": "2026-10-24",
    "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "cre.50",
-   "date": "2026-07-26",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "cre.50",
-   "date": "2026-07-27",
-   "kind": "decision",
    "bug": null
   },
   {
@@ -3013,7 +2893,7 @@
   },
   {
    "row": "boo.31",
-   "date": "2026-09-25",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -3037,7 +2917,7 @@
   },
   {
    "row": "boo.37",
-   "date": "2026-10-24",
+   "date": "2026-12-13",
    "kind": "origin",
    "bug": null
   },
@@ -3049,19 +2929,19 @@
   },
   {
    "row": "boo.41",
-   "date": "2026-09-25",
+   "date": "2026-11-17",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.57",
-   "date": "2026-10-24",
+   "date": "2026-11-17",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.58",
-   "date": "2026-09-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -3073,7 +2953,7 @@
   },
   {
    "row": "tc.13",
-   "date": "2026-09-30",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
@@ -3097,7 +2977,7 @@
   },
   {
    "row": "tc.45",
-   "date": "2026-09-28",
+   "date": "2026-10-24",
    "kind": "origin",
    "bug": null
   },
@@ -3115,7 +2995,7 @@
   },
   {
    "row": "tc.47",
-   "date": "2026-08-20",
+   "date": "2026-11-01",
    "kind": "origin",
    "bug": null
   },
@@ -3139,13 +3019,13 @@
   },
   {
    "row": "tc.55",
-   "date": "2026-09-17",
+   "date": "2026-10-08",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.63",
-   "date": "2026-10-24",
+   "date": "2026-12-14",
    "kind": "origin",
    "bug": null
   },
@@ -3181,13 +3061,13 @@
   },
   {
    "row": "tc.99",
-   "date": "2026-07-20",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.103",
-   "date": "2026-10-24",
+   "date": "2026-12-13",
    "kind": "origin",
    "bug": null
   },
@@ -3205,19 +3085,13 @@
   },
   {
    "row": "id.52",
-   "date": "2026-09-30",
+   "date": "2026-06-14",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ops.09",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ops.26",
-   "date": "2026-09-25",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -3235,37 +3109,37 @@
   },
   {
    "row": "ing.12",
-   "date": "2026-09-25",
+   "date": "2026-10-09",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.26",
-   "date": "2026-10-24",
+   "date": "2026-11-21",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.31",
-   "date": "2026-10-04",
+   "date": "2026-12-24",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.47",
-   "date": "2026-09-25",
+   "date": "2026-10-28",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.62",
-   "date": "2026-09-25",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.65",
-   "date": "2026-07-21",
+   "date": "2026-07-26",
    "kind": "origin",
    "bug": null
   },
@@ -3294,12 +3168,6 @@
    "bug": null
   },
   {
-   "row": "ing.136",
-   "date": "2026-10-22",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ing.137",
    "date": "2026-10-03",
    "kind": "origin",
@@ -3319,13 +3187,13 @@
   },
   {
    "row": "coh.16",
-   "date": "2026-08-15",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.17",
-   "date": "2026-10-24",
+   "date": "2026-09-27",
    "kind": "origin",
    "bug": null
   },
@@ -3337,7 +3205,7 @@
   },
   {
    "row": "coh.19",
-   "date": "2026-09-25",
+   "date": "2026-07-16",
    "kind": "origin",
    "bug": null
   },
@@ -3349,13 +3217,13 @@
   },
   {
    "row": "coh.42",
-   "date": "2026-10-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.43",
-   "date": "2026-09-25",
+   "date": "2026-12-20",
    "kind": "origin",
    "bug": null
   },
@@ -3367,7 +3235,7 @@
   },
   {
    "row": "coh.45",
-   "date": "2026-10-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -3385,13 +3253,13 @@
   },
   {
    "row": "coh.49",
-   "date": "2026-10-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.50",
-   "date": "2026-10-24",
+   "date": "2026-09-17",
    "kind": "origin",
    "bug": null
   },
@@ -3469,7 +3337,7 @@
   },
   {
    "row": "coh.99",
-   "date": "2026-10-04",
+   "date": "2026-10-08",
    "kind": "origin",
    "bug": null
   },
@@ -3499,7 +3367,7 @@
   },
   {
    "row": "cre.09",
-   "date": "2026-10-24",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
@@ -3511,7 +3379,7 @@
   },
   {
    "row": "cre.18",
-   "date": "2026-09-25",
+   "date": "2026-12-09",
    "kind": "origin",
    "bug": null
   },
@@ -3577,13 +3445,13 @@
   },
   {
    "row": "cre.33",
-   "date": "2026-09-25",
+   "date": "2026-10-04",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "cre.34",
-   "date": "2026-07-29",
+   "date": "2026-11-24",
    "kind": "origin",
    "bug": null
   },
@@ -3601,19 +3469,19 @@
   },
   {
    "row": "cre.42",
-   "date": "2026-09-25",
+   "date": "2026-09-02",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "cre.57",
-   "date": "2026-09-25",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "cre.58",
-   "date": "2026-09-25",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
@@ -3649,13 +3517,13 @@
   },
   {
    "row": "tc.12",
-   "date": "2026-10-24",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.14",
-   "date": "2026-10-24",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
@@ -3667,43 +3535,31 @@
   },
   {
    "row": "coh.08",
-   "date": "2026-09-25",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.09",
-   "date": "2026-09-25",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.11",
-   "date": "2026-09-25",
+   "date": "2026-12-22",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.82",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.93",
-   "date": "2026-10-14",
+   "date": "2026-12-08",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "id.61",
    "date": "2026-09-13",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.108",
-   "date": "2026-10-19",
    "kind": "origin",
    "bug": null
   },
@@ -3715,7 +3571,7 @@
   },
   {
    "row": "ops.04",
-   "date": "2026-09-09",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
@@ -3745,7 +3601,7 @@
   },
   {
    "row": "ing.15",
-   "date": "2026-09-25",
+   "date": "2026-10-04",
    "kind": "origin",
    "bug": null
   },
@@ -3762,18 +3618,6 @@
    "bug": null
   },
   {
-   "row": "ing.53",
-   "date": "2026-09-18",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.89",
-   "date": "2026-09-18",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "ing.97",
    "date": "2026-09-18",
    "kind": "origin",
@@ -3781,19 +3625,7 @@
   },
   {
    "row": "ing.30",
-   "date": "2026-10-24",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.35",
-   "date": "2026-10-05",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ing.23",
-   "date": "2026-10-24",
+   "date": "2026-11-01",
    "kind": "origin",
    "bug": null
   },
@@ -3810,9 +3642,9 @@
    "bug": null
   },
   {
-   "row": "ing.149",
-   "date": "2026-10-05",
-   "kind": "origin",
+   "row": "ing.66",
+   "date": "2026-12-16",
+   "kind": "decision",
    "bug": null
   },
   {
@@ -3865,13 +3697,13 @@
   },
   {
    "row": "tc.94",
-   "date": "2026-09-25",
+   "date": "2026-12-13",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.43",
-   "date": "2026-09-25",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -3889,19 +3721,19 @@
   },
   {
    "row": "boo.45",
-   "date": "2026-09-25",
+   "date": "2026-10-04",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.51",
-   "date": "2026-09-25",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.59",
-   "date": "2026-10-24",
+   "date": "2026-10-23",
    "kind": "origin",
    "bug": null
   },
@@ -3919,7 +3751,7 @@
   },
   {
    "row": "boo.48",
-   "date": "2026-09-25",
+   "date": "2026-10-09",
    "kind": "origin",
    "bug": null
   },
@@ -3931,7 +3763,7 @@
   },
   {
    "row": "coh.06",
-   "date": "2026-09-25",
+   "date": "2026-10-24",
    "kind": "origin",
    "bug": null
   },
@@ -3943,13 +3775,13 @@
   },
   {
    "row": "coh.15",
-   "date": "2026-09-25",
+   "date": "2026-10-29",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.55",
-   "date": "2026-09-25",
+   "date": "2026-10-31",
    "kind": "origin",
    "bug": null
   },
@@ -4026,26 +3858,8 @@
    "bug": null
   },
   {
-   "row": "coh.22",
-   "date": "2026-09-25",
-   "kind": "fix",
-   "bug": null
-  },
-  {
    "row": "coh.23",
-   "date": "2026-09-25",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "coh.74",
-   "date": "2026-06-23",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "coh.81",
-   "date": "2026-09-25",
+   "date": "2026-08-23",
    "kind": "origin",
    "bug": null
   },
@@ -4064,12 +3878,6 @@
   {
    "row": "ops.46",
    "date": "2026-09-13",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "ops.25",
-   "date": "2026-10-04",
    "kind": "origin",
    "bug": null
   },
@@ -4099,13 +3907,13 @@
   },
   {
    "row": "ing.09",
-   "date": "2026-09-11",
+   "date": "2026-09-24",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.11",
-   "date": "2026-10-24",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
@@ -4129,7 +3937,7 @@
   },
   {
    "row": "ing.76",
-   "date": "2026-09-25",
+   "date": "2026-12-03",
    "kind": "origin",
    "bug": null
   },
@@ -4153,13 +3961,13 @@
   },
   {
    "row": "ing.121",
-   "date": "2026-09-25",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.27",
-   "date": "2026-09-25",
+   "date": "2026-11-08",
    "kind": "origin",
    "bug": null
   },
@@ -4171,7 +3979,7 @@
   },
   {
    "row": "boo.40",
-   "date": "2026-09-25",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
@@ -4195,8 +4003,20 @@
   },
   {
    "row": "tc.37",
-   "date": "2026-10-24",
+   "date": "2026-11-29",
    "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.44",
+   "date": "2026-07-15",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.44",
+   "date": "2026-07-24",
+   "kind": "decision",
    "bug": null
   },
   {
@@ -4214,12 +4034,6 @@
   {
    "row": "tc.44",
    "date": "2026-08-20",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "tc.44",
-   "date": "2026-08-20",
    "kind": "fix",
    "bug": null
   },
@@ -4231,7 +4045,7 @@
   },
   {
    "row": "tc.64",
-   "date": "2026-10-24",
+   "date": "2026-11-01",
    "kind": "origin",
    "bug": null
   },
@@ -4279,7 +4093,13 @@
   },
   {
    "row": "cre.43",
-   "date": "2026-09-25",
+   "date": "2026-10-24",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "cre.27",
+   "date": "2026-09-02",
    "kind": "origin",
    "bug": null
   },
@@ -4315,7 +4135,7 @@
   },
   {
    "row": "cre.53",
-   "date": "2026-10-04",
+   "date": "2026-12-09",
    "kind": "origin",
    "bug": null
   },
@@ -4362,6 +4182,12 @@
    "bug": null
   },
   {
+   "row": "coh.64",
+   "date": "2026-11-28",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ops.10",
    "date": "2026-11-26",
    "kind": "origin",
@@ -4370,6 +4196,12 @@
   {
    "row": "ops.28",
    "date": "2026-11-28",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ops.50",
+   "date": "2026-09-06",
    "kind": "origin",
    "bug": null
   },
@@ -4386,6 +4218,12 @@
    "bug": null
   },
   {
+   "row": "id.33",
+   "date": "2026-11-28",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ops.36",
    "date": "2026-11-01",
    "kind": "origin",
@@ -4394,6 +4232,12 @@
   {
    "row": "ops.87",
    "date": "2026-11-22",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.21",
+   "date": "2026-10-05",
    "kind": "origin",
    "bug": null
   },
@@ -4416,10 +4260,10 @@
    "bug": null
   },
   {
-   "row": "tc.149",
-   "date": "2026-11-27",
-   "kind": "fix",
-   "bug": "bug-20261127-dd94e140"
+   "row": "ing.50",
+   "date": "2026-09-13",
+   "kind": "origin",
+   "bug": null
   },
   {
    "row": "ing.63",
@@ -4430,6 +4274,12 @@
   {
    "row": "ing.63",
    "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.172",
+   "date": "2026-11-27",
    "kind": "origin",
    "bug": null
   },
@@ -4488,6 +4338,24 @@
    "bug": null
   },
   {
+   "row": "id.26",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.54",
+   "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.79",
+   "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "boo.96",
    "date": "2026-10-17",
    "kind": "origin",
@@ -4501,7 +4369,7 @@
   },
   {
    "row": "id.45",
-   "date": "2026-08-06",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
@@ -4554,6 +4422,12 @@
    "bug": null
   },
   {
+   "row": "ops.33",
+   "date": "2026-10-18",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ops.79",
    "date": "2026-09-30",
    "kind": "origin",
@@ -4578,8 +4452,26 @@
    "bug": null
   },
   {
+   "row": "boo.100",
+   "date": "2026-10-19",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ing.108",
    "date": "2026-09-10",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.145",
+   "date": "2026-10-04",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.146",
+   "date": "2026-10-03",
    "kind": "origin",
    "bug": null
   },
@@ -4608,6 +4500,18 @@
    "bug": null
   },
   {
+   "row": "cre.50",
+   "date": "2026-07-27",
+   "kind": "decision",
+   "bug": null
+  },
+  {
+   "row": "cre.50",
+   "date": "2026-12-08",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "cre.75",
    "date": "2026-07-10",
    "kind": "origin",
@@ -4623,6 +4527,18 @@
    "row": "cre.75",
    "date": "2026-07-29",
    "kind": "decision",
+   "bug": null
+  },
+  {
+   "row": "ops.83",
+   "date": "2026-10-12",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.136",
+   "date": "2026-10-22",
+   "kind": "origin",
    "bug": null
   },
   {
@@ -4644,6 +4560,24 @@
    "bug": null
   },
   {
+   "row": "boo.124",
+   "date": "2026-12-09",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.35",
+   "date": "2026-10-05",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.149",
+   "date": "2026-10-05",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ops.13",
    "date": "2026-08-09",
    "kind": "origin",
@@ -4657,7 +4591,7 @@
   },
   {
    "row": "tc.01",
-   "date": "2026-09-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -4669,13 +4603,13 @@
   },
   {
    "row": "tc.03",
-   "date": "2026-09-05",
+   "date": "2026-10-05",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.04",
-   "date": "2026-09-25",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
@@ -4693,7 +4627,7 @@
   },
   {
    "row": "tc.33",
-   "date": "2026-08-07",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
@@ -4705,7 +4639,7 @@
   },
   {
    "row": "tc.54",
-   "date": "2026-09-04",
+   "date": "2026-12-14",
    "kind": "origin",
    "bug": null
   },
@@ -4728,8 +4662,14 @@
    "bug": null
   },
   {
-   "row": "tc.81",
-   "date": "2026-09-24",
+   "row": "tc.76",
+   "date": "2026-12-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.80",
+   "date": "2026-10-08",
    "kind": "origin",
    "bug": null
   },
@@ -4741,13 +4681,19 @@
   },
   {
    "row": "tc.85",
-   "date": "2026-09-24",
+   "date": "2026-10-05",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "tc.89",
    "date": "2026-10-10",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.90",
+   "date": "2026-12-01",
    "kind": "origin",
    "bug": null
   },
@@ -4760,6 +4706,12 @@
   {
    "row": "tc.95",
    "date": "2026-09-15",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.96",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
@@ -4782,6 +4734,18 @@
    "bug": null
   },
   {
+   "row": "tc.105",
+   "date": "2026-10-05",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "tc.109",
+   "date": "2026-09-27",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "tc.115",
    "date": "2026-09-05",
    "kind": "origin",
@@ -4789,7 +4753,7 @@
   },
   {
    "row": "tc.116",
-   "date": "2026-08-08",
+   "date": "2026-08-21",
    "kind": "origin",
    "bug": null
   },
@@ -4915,13 +4879,19 @@
   },
   {
    "row": "boo.01",
-   "date": "2026-09-09",
+   "date": "2026-11-07",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.02",
-   "date": "2026-10-17",
+   "date": "2026-12-12",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.03",
+   "date": "2026-12-23",
    "kind": "origin",
    "bug": null
   },
@@ -4939,13 +4909,13 @@
   },
   {
    "row": "boo.05",
-   "date": "2026-09-11",
+   "date": "2026-12-06",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.08",
-   "date": "2026-09-24",
+   "date": "2026-10-12",
    "kind": "origin",
    "bug": null
   },
@@ -4968,32 +4938,50 @@
    "bug": null
   },
   {
+   "row": "boo.12",
+   "date": "2026-10-29",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "boo.13",
-   "date": "2026-09-21",
+   "date": "2026-12-23",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.14",
-   "date": "2026-09-25",
+   "date": "2026-10-17",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.15",
-   "date": "2026-09-25",
+   "date": "2026-12-05",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.16",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.25",
-   "date": "2026-08-06",
+   "date": "2026-08-23",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.42",
-   "date": "2026-09-04",
+   "date": "2026-12-01",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.46",
+   "date": "2026-12-23",
    "kind": "origin",
    "bug": null
   },
@@ -5004,14 +4992,26 @@
    "bug": null
   },
   {
+   "row": "boo.54",
+   "date": "2026-12-23",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.55",
+   "date": "2026-12-09",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "boo.56",
-   "date": "2026-09-20",
+   "date": "2026-10-19",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "boo.60",
-   "date": "2026-09-18",
+   "date": "2026-11-22",
    "kind": "origin",
    "bug": null
   },
@@ -5048,6 +5048,12 @@
   {
    "row": "boo.70",
    "date": "2026-09-24",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.73",
+   "date": "2026-12-12",
    "kind": "origin",
    "bug": null
   },
@@ -5095,7 +5101,7 @@
   },
   {
    "row": "boo.91",
-   "date": "2026-10-08",
+   "date": "2026-10-12",
    "kind": "origin",
    "bug": null
   },
@@ -5113,13 +5119,7 @@
   },
   {
    "row": "boo.95",
-   "date": "2026-10-01",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.98",
-   "date": "2026-10-19",
+   "date": "2026-10-13",
    "kind": "origin",
    "bug": null
   },
@@ -5137,7 +5137,7 @@
   },
   {
    "row": "boo.112",
-   "date": "2026-10-02",
+   "date": "2026-12-23",
    "kind": "origin",
    "bug": null
   },
@@ -5161,7 +5161,7 @@
   },
   {
    "row": "boo.117",
-   "date": "2026-10-20",
+   "date": "2026-08-25",
    "kind": "origin",
    "bug": null
   },
@@ -5172,8 +5172,20 @@
    "bug": null
   },
   {
+   "row": "ing.01",
+   "date": "2026-12-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "ing.03",
-   "date": "2026-08-05",
+   "date": "2026-08-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.04",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -5185,7 +5197,7 @@
   },
   {
    "row": "ing.07",
-   "date": "2026-09-25",
+   "date": "2026-12-03",
    "kind": "origin",
    "bug": null
   },
@@ -5203,7 +5215,7 @@
   },
   {
    "row": "ing.18",
-   "date": "2026-10-04",
+   "date": "2026-10-24",
    "kind": "origin",
    "bug": null
   },
@@ -5227,7 +5239,13 @@
   },
   {
    "row": "ing.48",
-   "date": "2026-09-13",
+   "date": "2026-10-03",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.54",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -5239,13 +5257,13 @@
   },
   {
    "row": "ing.56",
-   "date": "2026-09-11",
+   "date": "2026-09-26",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.70",
-   "date": "2026-09-18",
+   "date": "2026-11-08",
    "kind": "origin",
    "bug": null
   },
@@ -5293,19 +5311,25 @@
   },
   {
    "row": "ing.84",
-   "date": "2026-09-09",
+   "date": "2026-09-26",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ing.85",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.86",
-   "date": "2026-09-24",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.87",
-   "date": "2026-08-12",
+   "date": "2026-10-03",
    "kind": "origin",
    "bug": null
   },
@@ -5323,13 +5347,13 @@
   },
   {
    "row": "ing.92",
-   "date": "2026-09-15",
+   "date": "2026-10-30",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.93",
-   "date": "2026-09-14",
+   "date": "2026-09-27",
    "kind": "origin",
    "bug": null
   },
@@ -5347,13 +5371,13 @@
   },
   {
    "row": "ing.100",
-   "date": "2026-09-25",
+   "date": "2026-09-27",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "ing.102",
-   "date": "2026-09-06",
+   "date": "2026-11-04",
    "kind": "origin",
    "bug": null
   },
@@ -5365,7 +5389,7 @@
   },
   {
    "row": "ing.107",
-   "date": "2026-08-07",
+   "date": "2026-08-08",
    "kind": "origin",
    "bug": null
   },
@@ -5485,13 +5509,19 @@
   },
   {
    "row": "id.02",
-   "date": "2026-08-15",
+   "date": "2026-09-06",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "id.04",
-   "date": "2026-08-11",
+   "date": "2026-11-20",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.05",
+   "date": "2026-12-24",
    "kind": "origin",
    "bug": null
   },
@@ -5511,6 +5541,18 @@
    "row": "id.08",
    "date": "2026-08-15",
    "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.11",
+   "date": "2026-12-15",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.11",
+   "date": "2026-12-15",
+   "kind": "decision",
    "bug": null
   },
   {
@@ -5540,6 +5582,12 @@
   {
    "row": "id.21",
    "date": "2026-09-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.22",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -5580,6 +5628,12 @@
    "bug": null
   },
   {
+   "row": "id.35",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "id.36",
    "date": "2026-09-25",
    "kind": "origin",
@@ -5587,7 +5641,7 @@
   },
   {
    "row": "id.37",
-   "date": "2026-09-25",
+   "date": "2026-09-07",
    "kind": "origin",
    "bug": null
   },
@@ -5598,8 +5652,26 @@
    "bug": null
   },
   {
+   "row": "id.38",
+   "date": "2026-10-24",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.40",
+   "date": "2026-12-06",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "id.42",
    "date": "2026-08-12",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "id.46",
+   "date": "2026-09-19",
    "kind": "origin",
    "bug": null
   },
@@ -5623,7 +5695,7 @@
   },
   {
    "row": "coh.03",
-   "date": "2026-07-28",
+   "date": "2026-08-30",
    "kind": "origin",
    "bug": null
   },
@@ -5634,26 +5706,32 @@
    "bug": null
   },
   {
+   "row": "coh.47",
+   "date": "2026-12-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "coh.88",
    "date": "2026-09-19",
    "kind": "origin",
    "bug": null
   },
   {
-   "row": "coh.93",
-   "date": "2026-09-25",
+   "row": "coh.89",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
   {
-   "row": "coh.94",
-   "date": "2026-09-25",
+   "row": "coh.93",
+   "date": "2026-09-26",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "coh.95",
-   "date": "2026-09-26",
+   "date": "2026-09-30",
    "kind": "origin",
    "bug": null
   },
@@ -5749,7 +5827,7 @@
   },
   {
    "row": "cre.01",
-   "date": "2026-09-11",
+   "date": "2026-12-24",
    "kind": "origin",
    "bug": null
   },
@@ -5772,14 +5850,14 @@
    "bug": null
   },
   {
-   "row": "cre.27",
-   "date": "2026-09-02",
+   "row": "cre.51",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
   {
-   "row": "cre.51",
-   "date": "2026-09-11",
+   "row": "cre.52",
+   "date": "2026-12-25",
    "kind": "origin",
    "bug": null
   },
@@ -5797,7 +5875,7 @@
   },
   {
    "row": "ops.02",
-   "date": "2026-09-12",
+   "date": "2026-11-28",
    "kind": "origin",
    "bug": null
   },
@@ -5821,7 +5899,13 @@
   },
   {
    "row": "ops.27",
-   "date": "2026-08-07",
+   "date": "2026-12-25",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ops.29",
+   "date": "2026-09-27",
    "kind": "origin",
    "bug": null
   },
@@ -5833,7 +5917,13 @@
   },
   {
    "row": "ops.32",
-   "date": "2026-09-12",
+   "date": "2026-10-17",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "ops.34",
+   "date": "2026-09-01",
    "kind": "origin",
    "bug": null
   },
@@ -5857,7 +5947,7 @@
   },
   {
    "row": "ops.49",
-   "date": "2026-08-19",
+   "date": "2026-12-24",
    "kind": "origin",
    "bug": null
   },
@@ -6073,7 +6163,6 @@
    "tc.16"
   ],
   "src/client/egressConsentStore.ts": [
-   "tc.19",
    "tc.11"
   ],
   "src/client/egressSponsor.ts": [
@@ -6091,12 +6180,6 @@
   ],
   "src/client/forwardContent.ts": [
    "tc.30"
-  ],
-  "src/client/gifOptIn.ts": [
-   "tc.19"
-  ],
-  "src/client/gifProvider.ts": [
-   "tc.19"
   ],
   "src/client/goFish.ts": [
    "tc.113"
@@ -6199,8 +6282,7 @@
    "tc.29"
   ],
   "src/client/systemEventPref.ts": [
-   "tc.108",
-   "ops.26"
+   "tc.108"
   ],
   "src/client/tagFilter.ts": [
    "tc.71"
@@ -6248,9 +6330,6 @@
   "src/client/useMembers.ts": [
    "tc.87"
   ],
-  "src/client/usePresence.ts": [
-   "ops.25"
-  ],
   "src/client/useRoomNotifications.ts": [
    "tc.91"
   ],
@@ -6261,7 +6340,6 @@
    "tc.79"
   ],
   "src/client/useTimeline.ts": [
-   "tc.38",
    "tc.25"
   ],
   "src/formant-hype.js": [
@@ -6305,7 +6383,6 @@
   ],
   "src/ui/AuthedImage.tsx": [
    "boo.52",
-   "boo.36",
    "tc.113"
   ],
   "src/ui/BetaBanner.tsx": [
@@ -6328,7 +6405,6 @@
    "tc.59",
    "tc.21",
    "tc.25",
-   "tc.19",
    "tc.50",
    "tc.47",
    "tc.30",
@@ -6357,11 +6433,9 @@
    "tc.101"
   ],
   "src/ui/EgressBlocked.tsx": [
-   "tc.19",
    "tc.12"
   ],
   "src/ui/EgressNotice.tsx": [
-   "tc.19",
    "tc.12"
   ],
   "src/ui/EgressSharedInfo.tsx": [
@@ -6374,7 +6448,6 @@
    "tc.22"
   ],
   "src/ui/GifPicker.tsx": [
-   "tc.19",
    "tc.20"
   ],
   "src/ui/Lightbox.tsx": [
@@ -6393,9 +6466,6 @@
   ],
   "src/ui/NotificationChime.tsx": [
    "tc.91"
-  ],
-  "src/ui/PanelChrome.tsx": [
-   "tc.55"
   ],
   "src/ui/Pip2Link.tsx": [
    "cre.61"
@@ -6491,7 +6561,6 @@
   "src/ui/linkPreviewPref.ts": [
    "tc.108",
    "tc.108",
-   "ops.26",
    "tc.14"
   ],
   "src/ui/mediaTagSettings.ts": [
@@ -6522,7 +6591,6 @@
   "src/ui/space.ts": [
    "tc.127",
    "tc.60",
-   "tc.55",
    "tc.63",
    "tc.62",
    "tc.64"
