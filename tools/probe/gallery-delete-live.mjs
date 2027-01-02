@@ -36,11 +36,21 @@
 //            nothing left, those two included.
 //
 // Whatever a case leaves is redacted by its recorded id on the way out, on
-// failure too. Prints counts and booleans only: no room names, no message
-// text. Signs out at the end. Exit 0 PASS, 1 FAIL, 2 could not measure.
+// failure too. Every id and every room made is also written to a ledger file
+// the moment it is known (GALLERY_LEDGER, default ~/.cache/tcprobe/
+// gallery-delete.jsonl), so a run that dies, or whose cleanup the server
+// rate-limits, is finished by the next one before it sends anything:
+//
+//   ... gallery-delete-live.mjs <origin/> [engine] cleanup
+//
+// does only that. A homeserver call answered 429 waits the time the server
+// asks (capped) and tries again, a few times. Prints counts and booleans only:
+// no room names, no message text. Signs out at the end. Exit 0 PASS, 1 FAIL,
+// 2 could not measure.
 import { createRequire } from 'node:module'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { probeRun } from './tcprobe.mjs'
 import { serveDist } from './serveDist.mjs'
 
@@ -48,9 +58,10 @@ const core = process.env.PLAYWRIGHT_CORE
 if (!core) { console.error('set PLAYWRIGHT_CORE to a playwright-core directory'); process.exit(2) }
 const pw = createRequire(import.meta.url)(core)
 const [base, engine = 'firefox', which = 'both'] = process.argv.slice(2)
-if (!base || !base.endsWith('/') || !['plain', 'encrypted', 'both'].includes(which)) {
-  console.error('usage: gallery-delete-live.mjs <origin/> [firefox|chromium] [plain|encrypted|both]'); process.exit(2)
+if (!base || !base.endsWith('/') || !['plain', 'encrypted', 'both', 'cleanup'].includes(which)) {
+  console.error('usage: gallery-delete-live.mjs <origin/> [firefox|chromium] [plain|encrypted|both|cleanup]'); process.exit(2)
 }
+const LEDGER = process.env.GALLERY_LEDGER || join(homedir(), '.cache', 'tcprobe', 'gallery-delete.jsonl')
 const dist = process.env.GALLERY_DIST || 'dist'
 // GALLERY_CASES=open,all (default every case) runs only those, in that order.
 const CASES_ALL = ['all', 'keep', 'midsend', 'retry', 'open']
@@ -59,9 +70,33 @@ const N = 13 // one more than a page of tiles, so the pager is on screen
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const enc = encodeURIComponent
 
+// The ledger: one JSON object per line, {room, id} for a picture the page
+// sent, {made} for a room this probe made. Read whole, rewritten whole.
+function ledgerAdd(entry) {
+  mkdirSync(dirname(LEDGER), { recursive: true })
+  appendFileSync(LEDGER, JSON.stringify(entry) + '\n', { mode: 0o600 })
+}
+function ledgerRead() {
+  if (!existsSync(LEDGER)) return []
+  return readFileSync(LEDGER, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+}
+function ledgerWrite(entries) {
+  mkdirSync(dirname(LEDGER), { recursive: true })
+  writeFileSync(LEDGER, entries.map((e) => JSON.stringify(e) + '\n').join(''), { mode: 0o600 })
+}
+
 // One homeserver call from inside the page, with the session the page holds:
-// the token never leaves the page.
-function api(page, method, path, body) {
+// the token never leaves the page. A 429 waits what the server asks, at most
+// 30 s, and tries again; after 6 tries the 429 is the answer.
+async function api(page, method, path, body) {
+  for (let i = 0; ; i++) {
+    const r = await apiOnce(page, method, path, body)
+    if (r.status !== 429 || i >= 5) return r
+    const ask = Number(r.body?.retry_after_ms)
+    await sleep(Math.min(30000, Number.isFinite(ask) && ask > 0 ? ask + 250 : 2000 * 2 ** i))
+  }
+}
+function apiOnce(page, method, path, body) {
   return page.evaluate(async ({ method, path, body }) => {
     const s = JSON.parse(localStorage.getItem('matrix-client:session'))
     const r = await fetch(s.homeserverUrl.replace(/\/$/, '') + path, {
@@ -181,13 +216,59 @@ async function serverLeft(page, roomId, ids) {
   return left
 }
 
+// Redact what the ledger holds that the server still has, leave and forget the
+// rooms it made; keep in the ledger only what could not be finished.
+async function cleanLedger(page, rooms = []) {
+  const entries = ledgerRead()
+  const keep = []
+  let n = 0, of = 0
+  const byRoom = new Map()
+  for (const e of entries) if (e.id) { if (!byRoom.has(e.room)) byRoom.set(e.room, []); byRoom.get(e.room).push(e.id) }
+  for (const [room, ids] of byRoom) {
+    const left = await serverLeft(page, room, [...new Set(ids)]).catch(() => null)
+    if (!left) { for (const id of new Set(ids)) keep.push({ room, id }); continue }
+    of += left.length
+    for (const [i, id] of left.entries()) {
+      const r = await api(page, 'PUT', `/_matrix/client/v3/rooms/${enc(room)}/redact/${enc(id)}/gdl-r-${Date.now()}-${i}`, { reason: 'probe cleanup' })
+      if (r.status === 200) n++
+      else keep.push({ room, id })
+    }
+  }
+  let roomsLeft = 0, roomsOf = 0
+  for (const e of entries) {
+    if (!e.made || rooms.includes(e.made)) { if (e.made) keep.push(e); continue }
+    roomsOf++
+    const l = await api(page, 'POST', `/_matrix/client/v3/rooms/${enc(e.made)}/leave`, {})
+    const f = await api(page, 'POST', `/_matrix/client/v3/rooms/${enc(e.made)}/forget`, {})
+    console.log('made room left:', l.status, ' forgotten:', f.status)
+    if (l.status === 200 && f.status === 200) roomsLeft++
+    else keep.push(e)
+  }
+  ledgerWrite(keep)
+  console.log('ledger cleanup: redacted', n, 'of', of, 'still held; rooms left', roomsLeft, 'of', roomsOf, '; ledger now', keep.length)
+  return { redacted: n, of, roomsLeft, roomsOf, unfinished: keep.length }
+}
+
+// Cleanup the server would not finish is not a gallery delete failing: the
+// run is not measured until the ledger is empty.
+const ledgerResult = (c) => ({ room: 'ledger', kase: 'cleanup', measured: c.unfinished === 0, pass: c.unfinished === 0, ...c, ...(c.unfinished ? { why: 'cleanup unfinished; run cleanup' } : {}) })
+
 async function main(page) {
   await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 })
+  if (which === 'cleanup') {
+    await page.waitForTimeout(4000)
+    const c = await cleanLedger(page)
+    return { measured: true, results: [ledgerResult(c)] }
+  }
   const asset = await page.evaluate(() => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null)
   const distAsset = (readFileSync(join(dist, 'index.html'), 'utf8').match(/src="(\/assets\/index-[^"]+\.js)"/) ?? [])[1] ?? null
   console.log('engine:', engine, ' asset:', asset, ' local build asset:', distAsset)
   if (!distAsset || asset !== distAsset) return { measured: false, why: 'the page does not run the local build' }
   await page.waitForTimeout(4000)
+
+  // A previous run's leftovers first, so nothing of it is counted as this run's.
+  const before = await cleanLedger(page)
+  if (before.unfinished) return { measured: false, why: 'a previous run left ' + before.unfinished + ' ledger entries the server would not finish; run cleanup' }
 
   const solos = await soloRooms(page)
   const rooms = []
@@ -206,6 +287,7 @@ async function main(page) {
       })
       if (r.status !== 200 || !r.body.room_id) return { measured: false, why: 'could not make an encrypted room: ' + r.status + ' ' + String(r.body?.errcode ?? '') + ' ' + String(r.body?.error ?? '').slice(0, 160) }
       rooms.push({ kind: 'encrypted', id: r.body.room_id, made: true })
+      ledgerAdd({ made: r.body.room_id })
       await page.waitForTimeout(4000)
     }
   }
@@ -238,23 +320,9 @@ async function main(page) {
       }
     }
   } finally {
-    let n = 0, of = 0
-    const byRoom = new Map()
-    for (const x of all) { if (!byRoom.has(x.room)) byRoom.set(x.room, []); byRoom.get(x.room).push(x.id) }
-    for (const [room, ids] of byRoom) {
-      const left = await serverLeft(page, room, ids).catch(() => ids)
-      of += left.length
-      for (const [i, id] of left.entries()) {
-        const r = await api(page, 'PUT', `/_matrix/client/v3/rooms/${enc(room)}/redact/${enc(id)}/gdl-r-${Date.now()}-${i}`, { reason: 'probe cleanup' })
-        if (r.status === 200) n++
-      }
-    }
-    console.log('cleanup redacted:', n, 'of', of, 'left by the cases')
-    for (const room of rooms.filter((r) => r.made)) {
-      const l = await api(page, 'POST', `/_matrix/client/v3/rooms/${enc(room.id)}/leave`, {})
-      const f = await api(page, 'POST', `/_matrix/client/v3/rooms/${enc(room.id)}/forget`, {})
-      console.log('made room left:', l.status, ' forgotten:', f.status)
-    }
+    // Every id is in the ledger already (record() writes it); finish it now.
+    const c = await cleanLedger(page)
+    results.push(ledgerResult(c))
   }
   return { measured: true, results }
 }
@@ -318,7 +386,9 @@ function settled(page) {
 async function runCase(page, room, kase, sent, all) {
   const before = (sent.get(room.id) ?? []).length
   const mine = () => (sent.get(room.id) ?? []).slice(before)
-  const record = () => { for (const id of mine()) if (!all.some((x) => x.id === id)) all.push({ room: room.id, id }) }
+  const record = () => {
+    for (const id of mine()) if (!all.some((x) => x.id === id)) { all.push({ room: room.id, id }); ledgerAdd({ room: room.id, id }) }
+  }
   const tag = `gdl-${kase}`
   let hold = null
   try {
