@@ -729,6 +729,13 @@ async function sdkTimelines() {
     // A run's page of X was in flight across the reset, and lands now.
     await pager(X, 10)
     check('the page of the replaced timeline lands in it', X.getEvents().length === 20, X.getEvents().length)
+    // Only the replaced timeline's events are forgotten: an event of a
+    // timeline the set still holds stays findable by id (deletions, edits),
+    // or a later page would add it a second time.
+    check('after that page, an event of the live timeline is still mapped to it',
+      set.getTimelineForEvent('$e100') === Y, set.getTimelineForEvent('$e100') === null ? 'unmapped' : 'other')
+    check('and an event of the replaced timeline is not mapped at all',
+      set.getTimelineForEvent('$e55') === null && set.getTimelineForEvent('$e45') === null)
     // The next run refills the live timeline back to the anchor.
     await pager(Y, 60)
     const ys = Y.getEvents()

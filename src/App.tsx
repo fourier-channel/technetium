@@ -47,6 +47,7 @@ import { TTD_DEFAULT } from './client/useDomainMedia'
 import { LightboxProvider } from './ui/Lightbox'
 import { withRetry, type RetryPolicy } from './client/goFish'
 import { reportIgnored } from './client/report'
+import { openRooms } from './client/openRoomSync'
 import { RoomListSettingsProvider } from './ui/RoomListSettingsProvider'
 import { useReadMarker } from './client/useReadMarker'
 import { useMediaTagSync } from './client/useMediaTags'
@@ -297,6 +298,13 @@ function App() {
   // Gated on the dock actually being OPEN, keeping useReadMarker's own rule
   // that nothing is cleared while nobody can see it.
   useReadMarker(client, space.leaves.dock.open ? dockRoom : null)
+  // The rooms on screen get the deeper timeline window on every sync request
+  // (client/openRoomSync.ts): the main pane's room, and the DM in the dock
+  // while the dock is open -- the same "open" as the read marker above.
+  const openDockRoomId = space.leaves.dock.open ? dockRoom?.roomId ?? null : null
+  const openMainRoomId = selectedRoom?.roomId ?? null
+  useEffect(() => { openRooms.set([openMainRoomId, openDockRoomId]) }, [openMainRoomId, openDockRoomId])
+  useEffect(() => () => openRooms.set([]), [])
   // Pinned threads start OUT (operator, 2026-09-24: "Pinned threads would
   // start open by default, and hideable behind a Pushpin icon"): entering a
   // room whose pinned threads this person has not folded away pulls the thread

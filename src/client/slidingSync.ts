@@ -1,5 +1,6 @@
 import { SlidingSync, SlidingSyncEvent, type MSC3575List } from 'matrix-js-sdk/lib/sliding-sync'
 import { asGapRoom, watchTimelineGaps } from './timelineGap'
+import { OPEN_ROOM_TIMELINE_LIMIT, followOpenRooms, joinedOnly, openRooms, openRoomTransport } from './openRoomSync'
 import type { MatrixClient } from 'matrix-js-sdk'
 
 // ---------------------------------------------------------------------------
@@ -178,7 +179,18 @@ export function buildSlidingSync(client: MatrixClient): SlidingSync {
   ])
   // Default room-subscription shape (used when a specific room is subscribed).
   const defaultRoomSub = { timeline_limit: TIMELINE_LIMIT, required_state: LIST_REQUIRED_STATE }
-  const ss = new SlidingSync(client.getHomeserverUrl(), lists, defaultRoomSub, client, SLIDING_SYNC_TIMEOUT_MS)
+  // The rooms the person has open ride on every request with a window of
+  // OPEN_ROOM_TIMELINE_LIMIT and the list's own required_state; openRoomSync.ts
+  // says why every request, and checks/openRoomSync.check.ts drives the SDK's
+  // real loop through it.
+  const openRoomSub = { timeline_limit: OPEN_ROOM_TIMELINE_LIMIT, required_state: LIST_REQUIRED_STATE }
+  const transport = openRoomTransport(
+    (req, base, signal) => client.slidingSync(req, base, signal),
+    () => joinedOnly(openRooms.current(), (id) => client.getRoom(id)?.getMyMembership()),
+    openRoomSub,
+  )
+  const ss = new SlidingSync(client.getHomeserverUrl(), lists, defaultRoomSub, transport as unknown as MatrixClient, SLIDING_SYNC_TIMEOUT_MS)
+  followOpenRooms(ss, openRooms)
   // With a one-event window, a burst between polls arrives as its newest
   // event only, and the SDK appends it after a hole it never fills. The
   // watcher resets such a room's main timeline from prev_batch BEFORE the
