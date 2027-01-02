@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
 import { useZero, ZERO_NOT_AVAILABLE } from '../client/zeroState'
-import { ensureBooruSession, recheckBooruSession, renewOnReturn } from '../client/booruSession'
+import { ensureBooruSession, recheckBooruSession, renewOnReturn, resetBooruSession } from '../client/booruSession'
+import { BOORU_ORIGIN } from '../client/booruUrl'
+import { answerSignInAgain } from '../client/booruSignInAgain'
 import { rereadBlocklist, rereadOnScreen } from '../client/useMediaTags'
 
 // The dead space, filled. Before a room is picked the main pane used to say
@@ -26,6 +28,9 @@ const BOORU_URL = (import.meta.env.VITE_BOORU_URL as string | undefined) ?? 'htt
 const BOORU_LOGIN_URL = (import.meta.env.VITE_BOORU_LOGIN_URL as string | undefined) ?? 'https://booru.41chan.net/fourier/login'
 
 type SessionState = 'pending' | 'ok' | 'failed'
+
+// The origin the browser writes on a message from the frame.
+const BOORU_FRAME_ORIGIN = new URL(BOORU_ORIGIN).origin
 
 function BooruFrameBody() {
   // Bumped to reload the frame after a top-level sign-in.
@@ -91,6 +96,31 @@ function BooruFrameBody() {
 
   useEffect(() => renewOnReturn(recheck), [recheck])
 
+  // "Sign in again" inside the frame, after a Matrix Log Out there: the frame
+  // asks, and the answer is a fresh exchange of this tab's token, renewed
+  // first if it had lapsed (booruSignInAgain.ts). Only this frame's window,
+  // at the booru origin, is answered. The booru reloads the frame itself.
+  const frameRef = useRef<HTMLIFrameElement | null>(null)
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      void answerSignInAgain(e, {
+        booruOrigin: BOORU_FRAME_ORIGIN,
+        frameWindow: () => frameRef.current?.contentWindow ?? null,
+        renew: async () => {
+          if (!client || !client.getAccessToken()) return null
+          // A lapsed token is refreshed by the SDK on the first call that
+          // meets it, and persistTokens stores the new one.
+          await client.whoami()
+          return client.getAccessToken() ?? null
+        },
+        reset: resetBooruSession,
+        exchange: (token) => ensureBooruSession(token),
+      })
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [client])
+
   // The blocklist is edited in this frame, and opening a room unmounts it:
   // read the list again on the way out, so a tag blocked here is gone from
   // the room being opened (useMediaTags.ts BLOCKLIST_REREAD_MS says why the
@@ -132,6 +162,7 @@ function BooruFrameBody() {
       {session !== 'pending' && (
         <iframe
           key={generation}
+          ref={frameRef}
           className="tc-booru-frame-iframe"
           src={BOORU_URL}
           title="chanbooru"
