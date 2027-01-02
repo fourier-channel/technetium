@@ -56,6 +56,7 @@ export const CACHE_DECLARATIONS: readonly CacheDeclaration[] = [
   { file: 'client/accountDataEcho.ts', name: 'echoes', fate: 'kept', why: BY_CLIENT },
   { file: 'client/useBackupKeyLookup.ts', name: 'stores', fate: 'kept', why: BY_CLIENT },
   { file: 'client/useBackupKeyLookup.ts', name: 'versions', fate: 'kept', why: BY_CLIENT },
+  { file: 'client/keyRescueRun.ts', name: 'slots', fate: 'kept', why: BY_CLIENT },
   { file: 'client/fileVersions.ts', name: 'stores', fate: 'kept', why: BY_CLIENT },
   { file: 'client/pinnedFold.ts', name: 'stores', fate: 'kept', why: BY_CLIENT },
   { file: 'client/threadPinState.ts', name: 'registries', fate: 'kept', why: BY_CLIENT },

@@ -43,6 +43,9 @@ export const LOCAL_KEYS: readonly LocalKeyDecl[] = [
   // Positions are also room events the server sends back on the next sign-in;
   // the local copy only seeds the first paint, so nothing is lost by removing it.
   { key: 'net.41chan.spatial_local', fate: 'account', what: 'useDomainPositions.ts: the user\'s own position per domain room' },
+  // Keyed by this sign-in's device, which a sign-out ends: removing it costs
+  // at most one more look, and freshKeys imports nothing twice.
+  { key: 'tc-key-rescue-done::', prefix: true, fate: 'account', what: 'keyRescueRun.ts: earlier sign-ins in this browser already read for room keys, per user and device' },
   // --- settings (one key per account: <base>:<user id>) ---
   { key: 'net.41chan.chat_background:', prefix: true, fate: 'settings', what: 'chatBackground.ts: per-room wallpapers, keyed by room id' },
   { key: 'net.41chan.chat_background', fate: 'settings', what: 'chatBackground.ts: the unscoped copy from before, carried over once to the account signed in' },

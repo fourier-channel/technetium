@@ -131,6 +131,7 @@ export function explainUnreadable(
   code: string | null | undefined,
   cryptoAvailable: boolean,
   backup?: BackupLookupState,
+  rescueRunning = false,
 ): DecryptionExplanation {
   if (!cryptoAvailable) {
     return {
@@ -139,6 +140,14 @@ export function explainUnreadable(
     }
   }
   if (code === 'HISTORICAL_MESSAGE_WORKING_BACKUP') {
+    // Not in the backup, but this browser's earlier sign-ins are still being
+    // looked in (client/keyRescue.ts): not final until that has finished.
+    if (backup === 'absent' && rescueRunning) {
+      return {
+        outlook: 'pending',
+        text: "Looking in this browser's earlier sign-ins for the key to this message.",
+      }
+    }
     if (backup === 'absent') {
       return {
         outlook: 'permanent',

@@ -41,6 +41,7 @@ import {
 } from './crypto'
 import type { KeyBackupFacts } from './keyBackup'
 import { signedDevicesEnabled } from './signedDevices'
+import { runKeyRescue } from './keyRescueRun'
 import { CRYPTO_LOAD_IDLE, type CryptoLoadState } from './cryptoProgress'
 import {
   decideIdentityAction,
@@ -217,6 +218,10 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     await startAndWaitForSync(c)
     if (!stillOurs()) return
     setStatus('ready')
+    // Keys this account's ended sign-ins left in this browser are looked for
+    // once the client is up, and handed to the backup (#4874). It never
+    // rejects: a failure becomes an outcome the settings page states.
+    if (up) void runKeyRescue(c)
   }
 
   // Read the account's encryption identity, decide, and take ONLY the actions
@@ -673,6 +678,9 @@ export function ClientProvider({ children }: { children: ReactNode }) {
       if (!c) return
       await settleIdentity(c)
       setKeyBackup(await connectKeyBackup(c))
+      // A backup connected just now is the moment the earlier sign-ins'
+      // keys have somewhere to go.
+      void runKeyRescue(c)
     },
     error,
     userId,

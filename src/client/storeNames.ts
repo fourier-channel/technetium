@@ -5,3 +5,4 @@
 // The rust crypto store for a device: `${CRYPTO_STORE_PREFIX}::<user>::<device>`
 // plus the SDK's own suffixes. Holding these is holding the device's keys.
 export const CRYPTO_STORE_PREFIX = 'matrix-js-sdk::matrix-sdk-crypto'
+export const cryptoStorePrefixFor = (userId: string, deviceId: string) => `${CRYPTO_STORE_PREFIX}::${userId}::${deviceId}`

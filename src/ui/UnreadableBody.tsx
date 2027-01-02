@@ -1,6 +1,7 @@
 import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 import { explainUnreadable } from '../client/decryptionState'
 import { useBackupKeyLookup } from '../client/useBackupKeyLookup'
+import { useKeyRescue } from '../client/keyRescueRun'
 
 // Not "Encrypted" -- WHY it is unreadable, and whether the user can do
 // anything about it (D-tp16). An unreadable message and a lost message look
@@ -8,10 +9,12 @@ import { useBackupKeyLookup } from '../client/useBackupKeyLookup'
 // this device" and "this can never be recovered" has to be on the row.
 // Whether anything could have decrypted this: with the engine absent the row
 // says so, not a failure that never happened (E10). And "Restoring" only
-// while the backup lookup is really running (#4874).
+// while the backup lookup, or the look through this browser's earlier
+// sign-ins, is really running (#4874).
 export function UnreadableBody({ client, event }: { client: MatrixClient | null; event: MatrixEvent }) {
   const backup = useBackupKeyLookup(client, event)
-  const why = explainUnreadable(event.decryptionFailureReason, !!client?.getCrypto(), backup)
+  const rescue = useKeyRescue(client)
+  const why = explainUnreadable(event.decryptionFailureReason, !!client?.getCrypto(), backup, rescue.running)
   return (
     <span
       style={{

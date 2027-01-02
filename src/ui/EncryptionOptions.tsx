@@ -4,6 +4,8 @@ import { useClient } from '../client/clientContextValue'
 import { observeCryptoIdentity, observeKeyBackup } from '../client/crypto'
 import type { CryptoIdentityFacts } from '../client/cryptoIdentity'
 import type { KeyBackupFacts } from '../client/keyBackup'
+import { runKeyRescue, useKeyRescue } from '../client/keyRescueRun'
+import { rescueSentence } from '../client/keyRescue'
 import { encryptionSummary, type EncryptionAction } from './encryptionSummary'
 import { recoveryPlan } from '../client/recoveryPlan'
 import { createRecovery, restoreFromRecoveryKey } from '../client/recovery'
@@ -52,6 +54,8 @@ const ACTION_TEXT: Record<EncryptionAction, string> = {
 // half-typed key survives a look at another page.
 export function EncryptionOptions({ page }: { page: ManagePage }) {
   const { client } = useClient()
+  const rescue = useKeyRescue(client)
+  const rescueLine = rescue.outcome ? rescueSentence(rescue.outcome) : null
   const [identity, setIdentity] = useState<CryptoIdentityFacts | null>(null)
   const [backup, setBackup] = useState<KeyBackupFacts | null>(null)
   const [read, setRead] = useState(false)
@@ -501,6 +505,21 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
               )}
             </>
           )}
+
+          {/* Keys this account's ended sign-ins left in this browser.
+              Always drawn once the page is read, so the answer arriving does
+              not move anything below it. */}
+          <div className="tc-settings-rotate">
+            <h4 className="tc-settings-subhead">Earlier sign-ins in this browser</h4>
+            <p className={`tc-settings-note tc-tone-${rescueLine?.tone ?? 'neutral'}`} role="status">
+              {rescue.running
+                ? 'Looking in this browser\'s earlier sign-ins for message keys...'
+                : rescueLine?.text ?? 'Not looked in yet.'}
+            </p>
+            <button type="button" className="tc-pill" disabled={!client || rescue.running} onClick={() => { if (client) void runKeyRescue(client, true) }}>
+              Look again
+            </button>
+          </div>
 
           {/* Replacing the recovery key. Offered only when this device holds
               everything the new storage must carry (recoveryKeyPlan.ts); a

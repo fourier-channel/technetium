@@ -7,7 +7,7 @@ import {
 } from './cryptoProgress'
 import { isSilentAction, type CryptoIdentityFacts, type IdentityAction } from './cryptoIdentity'
 import type { KeyBackupFacts } from './keyBackup'
-import { CRYPTO_STORE_PREFIX } from './storeNames'
+import { cryptoStorePrefixFor } from './storeNames'
 
 // ---------------------------------------------------------------------------
 // Bringing up the Rust crypto engine, and showing the user that it is
@@ -63,7 +63,6 @@ import { CRYPTO_STORE_PREFIX } from './storeNames'
 // reason above, with its room keys in the server backup and its identity in
 // secret storage; a restore from the recovery key brings both back.
 
-const cryptoStorePrefixFor = (userId: string, deviceId: string) => `${CRYPTO_STORE_PREFIX}::${userId}::${deviceId}`
 
 type Report = (state: CryptoLoadState) => void
 

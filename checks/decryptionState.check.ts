@@ -185,5 +185,19 @@ console.log('\n-- "Restoring" only while a backup lookup is really running (#487
   check('unavailable still wins over a lookup', explainUnreadable(W, false, 'absent').outlook === 'unavailable')
 }
 
+console.log('\n-- while earlier sign-ins are being looked in, the row says so (#4874) --')
+{
+  const W = 'HISTORICAL_MESSAGE_WORKING_BACKUP'
+  const looking = explainUnreadable(W, true, 'absent', true)
+  check('an absent key while the rescue runs is pending', looking.outlook === 'pending', looking)
+  check('and says what is being looked in', /earlier sign-ins/.test(looking.text), looking.text)
+  check('once the rescue has finished, absent is final again', explainUnreadable(W, true, 'absent', false).outlook === 'permanent')
+  check('the rescue does not change a failed lookup', explainUnreadable(W, true, 'failed', true).outlook === 'unknown')
+  check('the rescue does not touch any other reason',
+    knownFailureCodes().filter((c) => c !== W).every((c) =>
+      explainUnreadable(c, true, 'absent', true).text === explainDecryptionFailure(c).text))
+  check('unavailable still wins over the rescue', explainUnreadable(W, false, 'absent', true).outlook === 'unavailable')
+}
+
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
 console.log('\nALL CHECKS PASSED')

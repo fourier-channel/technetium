@@ -95,6 +95,7 @@ const VARIABLE_KEYS: Record<string, { vars: string[]; consts: string[] }> = {
     consts: ['PROVENANCE_ON_KEY', 'PROVENANCE_DWELL_KEY', 'PROVENANCE_SHEEN_PREVIEW_KEY'],
   },
   'src/formant-dock.js': { vars: ['key'], consts: ['SOUND_PREF_KEY', 'ANIMATIONS_KEY'] },
+  'src/client/keyRescueRun.ts': { vars: ['key'], consts: ['KEY_RESCUE_DONE_PREFIX'] },
 }
 
 const CALL_RE = /\b(?:localStorage|storage)\??\.(?:setItem|getItem|removeItem)\(\s*([^,)]+?)\s*[,)]/g

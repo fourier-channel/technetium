@@ -93,7 +93,9 @@ console.log('\n-- the row reads the lookup (wiring) --')
   const row = readFileSync('src/ui/UnreadableBody.tsx', 'utf8')
   check('the row asks the backup', row.includes('useBackupKeyLookup(client, event)'))
   check('the row passes the answer to the words',
-    row.includes('explainUnreadable(event.decryptionFailureReason, !!client?.getCrypto(), backup)'))
+    row.includes('explainUnreadable(event.decryptionFailureReason, !!client?.getCrypto(), backup, rescue.running)'))
+  check('the row passes whether earlier sign-ins are being looked in',
+    row.includes('useKeyRescue(client)'))
   const timeline = readFileSync('src/ui/Timeline.tsx', 'utf8')
   check('the timeline renders an unreadable row through it', timeline.includes('<UnreadableBody '))
   check('the timeline has no second copy of the words', !timeline.includes('explainUnreadable('))

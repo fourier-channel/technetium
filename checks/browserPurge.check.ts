@@ -11,7 +11,7 @@ import {
 } from '../src/client/browserPurge.ts'
 import { QUESTION, SURFACES, refreshUrls } from '../src/formant-dock.js'
 import { E2EE_OPT_OUT_KEY } from '../src/client/e2eeOptIn.ts'
-import { CRYPTO_STORE_PREFIX } from '../src/client/storeNames.ts'
+import { CRYPTO_STORE_PREFIX, cryptoStorePrefixFor } from '../src/client/storeNames.ts'
 import { SESSION_END_REASONS, planSessionEnd } from '../src/client/sessionEnd.ts'
 
 let failures = 0
@@ -43,9 +43,16 @@ console.log('== the keys stay; everything else goes')
     plan.removeLocalKeys.length === 4 && plan.removeLocalKeys.includes('matrix-client:session'), plan.removeLocalKeys)
   check('a database that merely mentions crypto further in is not a key store', !keepsDatabase('other::matrix-js-sdk::matrix-sdk-crypto'))
   const cryptoSrc = read('src/client/crypto.ts')
+  // The name is built in one place, storeNames.ts, and the client is started
+  // with it. The SDK appends its own suffixes; both must still be kept.
+  const made = cryptoStorePrefixFor('@a:example.org', 'DEVICE')
   check('the crypto store is created under the same prefix the purge keeps',
-    /import \{ CRYPTO_STORE_PREFIX \} from '\.\/storeNames'/.test(cryptoSrc) && /cryptoDatabasePrefix: cryptoStorePrefixFor\(userId, deviceId\)/.test(cryptoSrc) &&
-    /`\$\{CRYPTO_STORE_PREFIX\}::\$\{userId\}::\$\{deviceId\}`/.test(cryptoSrc))
+    made.startsWith(CRYPTO_STORE_PREFIX + '::') &&
+    keepsDatabase(made + '::matrix-sdk-crypto') && keepsDatabase(made + '::matrix-sdk-crypto-meta'), made)
+  check('and the client is started with that one name',
+    /import \{ cryptoStorePrefixFor \} from '\.\/storeNames'/.test(cryptoSrc) &&
+    /cryptoDatabasePrefix: cryptoStorePrefixFor\(userId, deviceId\)/.test(cryptoSrc) &&
+    !/const cryptoStorePrefixFor/.test(cryptoSrc))
 }
 
 console.log('== running it')
