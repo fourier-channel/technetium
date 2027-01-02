@@ -460,16 +460,30 @@ async function runCase(page, room, kase, sent, all) {
       await page.route(pattern, refuse)
       const d = await openDelete(page, ids)
       if (!d.ok) { await page.unroute(pattern, refuse); return { kase, measured: false, why: d.why } }
+      // What the server (or the refusal) answered each redaction, as counts by
+      // status and errcode, so a failure that is not the forced one names itself.
+      const statuses = {}
+      const tally = (k) => { statuses[k] = (statuses[k] ?? 0) + 1 }
+      const onResponse = (r) => { if (r.url().includes('/redact/')) tally(String(r.status())) }
+      const onConsole = (m) => {
+        const t = m.text()
+        if (!t.startsWith('Redaction failed')) return
+        tally('failed:' + ((t.match(/M_[A-Z_]+/) ?? [])[0] ?? (t.match(/\b[A-Z][a-zA-Z]*Error\b/) ?? ['other'])[0]))
+      }
+      page.on('response', onResponse)
+      page.on('console', onConsole)
       await confirm(d.dialog)
       const first = await settled(page)
+      page.off('response', onResponse)
+      page.off('console', onConsole)
       const leftFailed = await serverLeft(page, room.id, ids)
       await page.unroute(pattern, refuse)
-      if (first !== 'retry') return { kase, measured: true, pass: false, firstEnd: first, leftAfterFailure: leftFailed.length }
+      if (first !== 'retry') return { kase, measured: true, pass: false, firstEnd: first, leftAfterFailure: leftFailed.length, statuses }
       await page.locator('[data-delete-dialog]').getByRole('button', { name: 'Try again' }).click()
       const second = await settled(page)
       const left = await serverLeft(page, room.id, ids)
       const pass = leftFailed.length === 1 && leftFailed[0] === victim && second === 'closed' && left.length === 0
-      return { kase, measured: true, pass, firstEnd: first, leftAfterFailure: leftFailed.length, theRefusedOne: leftFailed[0] === victim, secondEnd: second, left: left.length }
+      return { kase, measured: true, pass, firstEnd: first, leftAfterFailure: leftFailed.length, theRefusedOne: leftFailed.includes(victim), statuses, secondEnd: second, left: left.length }
     }
 
     const d = await openDelete(page, ids)
