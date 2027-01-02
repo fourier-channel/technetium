@@ -1,4 +1,5 @@
-import { SlidingSync, type MSC3575List } from 'matrix-js-sdk/lib/sliding-sync'
+import { SlidingSync, SlidingSyncEvent, type MSC3575List } from 'matrix-js-sdk/lib/sliding-sync'
+import { asGapRoom, watchTimelineGaps } from './timelineGap'
 import type { MatrixClient } from 'matrix-js-sdk'
 
 // ---------------------------------------------------------------------------
@@ -177,5 +178,19 @@ export function buildSlidingSync(client: MatrixClient): SlidingSync {
   ])
   // Default room-subscription shape (used when a specific room is subscribed).
   const defaultRoomSub = { timeline_limit: TIMELINE_LIMIT, required_state: LIST_REQUIRED_STATE }
-  return new SlidingSync(client.getHomeserverUrl(), lists, defaultRoomSub, client, SLIDING_SYNC_TIMEOUT_MS)
+  const ss = new SlidingSync(client.getHomeserverUrl(), lists, defaultRoomSub, client, SLIDING_SYNC_TIMEOUT_MS)
+  // With a one-event window, a burst between polls arrives as its newest
+  // event only, and the SDK appends it after a hole it never fills. The
+  // watcher resets such a room's main timeline from prev_batch BEFORE the
+  // SDK's own listener places the events, so it is prepended (timelineGap.ts).
+  // SlidingSync.stop() removes every RoomData listener, this one included.
+  watchTimelineGaps(
+    (fn) => ss.prependListener(SlidingSyncEvent.RoomData, fn),
+    (id) => {
+      const room = client.getRoom(id)
+      return room ? asGapRoom(room) : null
+    },
+    (fn) => ss.off(SlidingSyncEvent.RoomData, fn),
+  )
+  return ss
 }

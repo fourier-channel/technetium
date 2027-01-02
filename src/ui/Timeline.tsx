@@ -155,7 +155,7 @@ const linePlays = new WeakMap<object, LinePlays>()
 // edit-mode chrome (launch-polish L9).
 export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onToggleThreadList, headLead, headTrail }: { room: Room; onOpenThread?: (roomId: string, rootId: string) => void; onOpenRoom?: (roomId: string) => void; threadListOpen?: boolean; onToggleThreadList?: () => void; headLead?: ReactNode; headTrail?: ReactNode }) {
   const { client } = useClient()
-  const { items, loadOlder, loadingOlder, atStart, skipped } = useTimeline(client, room)
+  const { items, loadOlder, loadingOlder, atStart, skipped, refillFailed, retryRefill } = useTimeline(client, room)
   // The lightbox's vertical axis for this room: every image in the loaded
   // window, in order, so up/down in the viewer walks the conversation.
   const sequence = useMemo(() => buildMediaSequence(items), [items])
@@ -479,6 +479,16 @@ export function Timeline({ room, onOpenThread, onOpenRoom, threadListOpen, onTog
                 ) : (
                   <Row key={item.id} item={item} onOpenThread={onOpenThread} sequence={sequence} />
                 ),
+              )}
+              {/* A refill after a burst failed: what is above is the view from
+                  before it, kept rather than an empty room (timelineGap.ts). */}
+              {refillFailed && (
+                <div role="status" style={{ fontSize: 12, color: 'var(--cpd-color-text-secondary)', padding: '4px 0' }}>
+                  New messages could not be loaded.{' '}
+                  <button type="button" className="tc-head-pill" onClick={retryRefill}>
+                    Try again
+                  </button>
+                </div>
               )}
             </MessageVerbsProvider>
             </ReceiptsContext.Provider>

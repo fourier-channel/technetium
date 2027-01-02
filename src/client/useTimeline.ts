@@ -6,6 +6,7 @@ import {
   type MatrixClient,
   type Room,
   type MatrixEvent,
+  type EventTimelineSet,
   MatrixEventEvent,
 } from 'matrix-js-sdk'
 import { MEDIA_TAGS_EVENT } from './mediaTags'
@@ -16,6 +17,16 @@ import { getIgnoredUsers } from './ignoredUsers'
 import { isBackgroundPost } from './backgroundPost'
 import { INTERACTION_EVENT } from './interactionEvents'
 import { reportIgnored } from './report'
+import {
+  REFILL_CAP,
+  REFILL_MAX_PAGES,
+  createRefillRunner,
+  livePager,
+  markDeleted,
+  oldestSent,
+  refillTimeline,
+  type RefillRunner,
+} from './timelineGap'
 import { isSystemEvent } from './systemEvents'
 import { useShowSystemEvents } from './systemEventPref'
 import {
@@ -442,6 +453,14 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
   // when it is the reason the screen did not change.
   const [skipped, setSkipped] = useState(0)
   const roomRef = useRef<Room | null>(null)
+  // The oldest event the last rebuild put on screen: how far back a refill
+  // after a gap must reach for every row the reader could see to return.
+  // Written in refresh (a callback), never read during render (G-tc01).
+  const anchorRef = useRef<string | null>(null)
+  // The room's refill after a gap, for loadOlder and Try again to reach.
+  const runnerRef = useRef<RefillRunner | null>(null)
+  // A refill failed: the view on screen is the one from before the gap.
+  const [refillFailed, setRefillFailed] = useState(false)
   // Read here rather than inside refresh: it is the reason to rebuild, so it
   // belongs in the dependency list and not in a closure that never sees it
   // change.
@@ -469,8 +488,9 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
 
   // Rebuild the item list from the room's current live timeline.
   const refresh = useCallback(() => {
+    anchorRef.current = room ? oldestSent(room.getLiveTimeline().getEvents()) : null
     setItems(applyLayout(buildItems()))
-  }, [buildItems])
+  }, [room, buildItems])
 
   useEffect(() => {
     roomRef.current = room
@@ -481,11 +501,53 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     // handlers and timeouts only, so no setState lands in an effect body
     // (G-tc01).
     let pending: ReturnType<typeof setTimeout> | null = null
+    // While a refill after a gap runs, the live timeline is the fresh, short
+    // one; rebuilding from it would collapse the view to the last message and
+    // lose the reader's place. The view on screen stays until the refill
+    // settles, then is rebuilt once. A refill that fails keeps it too, says
+    // so, and is tried again (Try again, the next live event, the browser
+    // coming back online): an empty room is never shown as the whole room.
+    //
+    // What is deleted while the old view is held is marked on it directly:
+    // the deleted event is no longer in any timeline the room keeps, so the
+    // SDK's Redaction event does not fire for it (timelineGap.markDeleted).
+    const gone = new Set<string>()
+    const runner = createRefillRunner({
+      run: () => {
+        if (!client || !room) return Promise.reject(new Error('timeline: refill with no room'))
+        const main = room.getUnfilteredTimelineSet()
+        return refillTimeline({
+          held: () => room.getLiveTimeline().getEvents().length,
+          has: (id) => main.getTimelineForEvent(id) === room.getLiveTimeline(),
+          anchor: anchorRef.current,
+          floor: INITIAL_SCROLLBACK,
+          cap: REFILL_CAP,
+          paginate: livePager(
+            () => room.getLiveTimeline(),
+            (tl, limit) => client.paginateEventTimeline(tl, { backwards: true, limit }),
+          ),
+          pageSize: PAGE_SIZE,
+          maxPages: REFILL_MAX_PAGES,
+        })
+      },
+      onSettled: (out) => {
+        if (cancelled) return
+        if (out.ok) {
+          gone.clear()
+          refresh()
+          setRefillFailed(false)
+          if (out.result.reachedStart) setAtStart(true)
+        } else {
+          reportIgnored('timeline: refill after a gap', out.error)
+          setRefillFailed(true)
+        }
+      },
+    })
     const scheduleRefresh = () => {
       if (pending !== null) return
       pending = setTimeout(() => {
         pending = null
-        if (!cancelled) refresh()
+        if (!cancelled && !runner.busy()) refresh()
       }, 0)
     }
     // Reset the view for the new room off the effect body (a microtask, so it's
@@ -494,8 +556,10 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
       if (cancelled) return
       refresh()
       setAtStart(false)
+      setRefillFailed(false)
     })
     if (!client || !room) return
+    runnerRef.current = runner
 
     // Deepen a shallow initial view once per room open, so a fresh room
     // shows real history without the user clicking for it.
@@ -510,14 +574,23 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
           limit: INITIAL_SCROLLBACK,
         })
         .then(() => {
-          if (!cancelled) refresh()
+          if (!cancelled && !runner.busy()) refresh()
         })
         .catch((err) => reportIgnored('timeline: initial scrollback', err))
     }
 
     // Fire on any timeline change in THIS room (new messages, etc.).
-    const onTimeline = (_ev: MatrixEvent, evRoom: Room | undefined) => {
-      if (evRoom?.roomId === roomRef.current?.roomId) scheduleRefresh()
+    const onTimeline = (ev: MatrixEvent, evRoom: Room | undefined) => {
+      if (evRoom?.roomId !== roomRef.current?.roomId) return
+      if (runner.busy() && ev.isRedaction()) {
+        const target = ev.event.redacts ?? ev.getContent().redacts
+        if (typeof target === 'string') {
+          gone.add(target)
+          setItems((prev) => markDeleted(prev, gone, (cell: MatrixEvent) => cell.getId()))
+        }
+      }
+      if (runner.failed()) runner.retry()
+      scheduleRefresh()
     }
     // A redaction removes a message OR takes back a reaction. Both change what
     // toItems produces, and neither necessarily emits a Timeline event.
@@ -538,10 +611,19 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     // verdict would leave scrollback switched off over history that is once
     // again reachable. setState from a handler is fine; only an effect body
     // is not (G-tc01).
-    const onReset = (evRoom: Room | undefined) => {
-      if (evRoom?.roomId !== roomRef.current?.roomId) return
+    //
+    // A reset of the room's main timeline is usually a burst that joined
+    // nothing loaded (timelineGap.ts): the fresh timeline holds the newest
+    // event or two. It is refilled back to the oldest event the reader had,
+    // up to a cap, before the view is rebuilt; bursts during a refill share it.
+    const onReset = (evRoom: Room | undefined, set?: EventTimelineSet) => {
+      if (!evRoom || evRoom.roomId !== roomRef.current?.roomId) return
       setAtStart(false)
-      scheduleRefresh()
+      if (set && set !== evRoom.getUnfilteredTimelineSet()) {
+        scheduleRefresh()
+        return
+      }
+      runner.gap()
     }
     // DECRYPTION FINISHING IS A TIMELINE CHANGE, and it is the only one that
     // arrives without a Timeline event.
@@ -572,8 +654,15 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     // A picture's pop finished, or the person's blocklist now hides or shows
     // one: its message leaves or returns (hiddenMedia.ts).
     const offWithheld = onHiddenChanged(scheduleRefresh)
+    const onOnline = () => {
+      if (runner.failed()) runner.retry()
+    }
+    window.addEventListener('online', onOnline)
     return () => {
       cancelled = true
+      runner.dispose()
+      runnerRef.current = null
+      window.removeEventListener('online', onOnline)
       if (pending !== null) clearTimeout(pending)
       offWithheld()
       client.off(MatrixEventEvent.Decrypted, onDecrypted)
@@ -588,6 +677,13 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
   // Load a page of older events (scrollback). Resolves when done.
   const loadOlder = useCallback(async () => {
     if (!client || !room || loadingOlder || atStart) return
+    // The view on screen is held for a refill: paging now would rebuild it
+    // from the short fresh timeline. A failed refill is what to try instead.
+    const held = runnerRef.current
+    if (held?.busy()) {
+      if (held.failed()) held.retry()
+      return
+    }
     setLoadingOlder(true)
     try {
       // NOT client.scrollback(). It reads room.oldState.paginationToken, which
@@ -654,5 +750,9 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     }
   }, [client, room, loadingOlder, atStart, refresh, itemOpts])
 
-  return { items, loadOlder, loadingOlder, atStart, skipped }
+  const retryRefill = useCallback(() => {
+    runnerRef.current?.retry()
+  }, [])
+
+  return { items, loadOlder, loadingOlder, atStart, skipped, refillFailed, retryRefill }
 }

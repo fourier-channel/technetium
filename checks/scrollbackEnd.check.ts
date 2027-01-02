@@ -113,7 +113,7 @@ check('a walk that rendered nothing reports how far it got',
   /setSkipped\(/.test(loadOlder))
 check('and reports zero when the click actually produced something',
   /landed === 0 && more \?/.test(loadOlder))
-check('skipped is returned from the hook', /skipped\s*\}/.test(timeline))
+check('skipped is returned from the hook', /return \{[^}]*\bskipped\b[^}]*\}/.test(timeline))
 
 const ui = stripComments(readFileSync('src/ui/Timeline.tsx', 'utf8'))
 check('the button surfaces it to the user',
