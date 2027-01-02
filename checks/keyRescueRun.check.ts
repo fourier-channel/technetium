@@ -15,7 +15,9 @@
 // - a second start finds the stores already looked in and says so, with what
 //   that earlier look brought back, instead of "none here";
 // - a better copy of a key held (an earlier first index, which opens older
-//   messages) is imported, a worse or equal one is not.
+//   messages) is imported, a worse or equal one is not;
+// - the lock is given back after every read: after a read, a failed read and
+//   a lost lock, no lock is left held, and Look again finds every store free.
 import { rescueWith, type RescueDeps, type RescueEngine } from '../src/client/keyRescueRun.ts'
 import { rescueSentence, type RescueOutcome } from '../src/client/keyRescue.ts'
 import type { LockManagerLike } from '../src/client/deviceLock.ts'
@@ -54,6 +56,7 @@ interface World {
   imported: Key[][]
   storage: Map<string, string>
   listed: number
+  held: Set<string>
 }
 
 function world(o: {
@@ -68,14 +71,16 @@ function world(o: {
   storage?: Map<string, string>
 }): World {
   const held = new Set<string>()
-  const w: World = { deps: undefined as unknown as RescueDeps, opened: [], heldWhileRead: [], lockOptions: [], imported: [], storage: o.storage ?? new Map(), listed: 0 }
+  const w: World = { deps: undefined as unknown as RescueDeps, opened: [], heldWhileRead: [], lockOptions: [], imported: [], storage: o.storage ?? new Map(), listed: 0, held }
   const thieves = new Map<string, () => void>()
   const locks: LockManagerLike = {
     request(name, options, callback) {
       w.lockOptions.push(options)
       if (options.steal) return Promise.reject(new Error('steal asked'))
       const dev = name.split('::').pop() ?? ''
-      if ((o.busy ?? []).includes(dev)) return Promise.resolve(callback(null))
+      // Held already (by another tab, or by a read that never gave it back):
+      // ifAvailable answers null at once, as the browser does.
+      if ((o.busy ?? []).includes(dev) || held.has(name)) return Promise.resolve(callback(null))
       held.add(name)
       return new Promise((resolve, reject) => {
         thieves.set(dev, () => { held.delete(name); reject(new DOMException('stolen', 'AbortError')) })
@@ -85,10 +90,13 @@ function world(o: {
   }
   const engine: RescueEngine = {
     async exportStore(userId, deviceId) {
+      // A failing or stolen store fails only the first time it is opened, so
+      // a second look can tell a lock left held from a store that is bad.
+      const first = !w.opened.includes(`${userId}/${deviceId}`)
       w.opened.push(`${userId}/${deviceId}`)
       w.heldWhileRead.push([...held].some((n) => n.endsWith(`::${userId}::${deviceId}`)))
-      if ((o.failing ?? []).includes(deviceId)) throw new Error('unreadable store')
-      if ((o.stolenDuringRead ?? []).includes(deviceId)) thieves.get(deviceId)?.()
+      if (first && (o.failing ?? []).includes(deviceId)) throw new Error('unreadable store')
+      if (first && (o.stolenDuringRead ?? []).includes(deviceId)) thieves.get(deviceId)?.()
       return JSON.stringify(userId === ME ? (o.stores[deviceId] ?? []) : [key('!bob:x', 'bobsession')])
     },
   }
@@ -212,6 +220,21 @@ console.log('\n-- a better copy of a held key is taken; a worse or equal one is 
   await rescueWith(two.deps, false)
   const dup = two.imported.flat().filter((k) => k.session_id === 'dup')
   check('two stores with the same key: the earlier index wins, once', dup.length === 1 && dup[0].session_key === sessionKey(3), dup)
+}
+
+console.log('\n-- the lock is given back after a read, a failed read and a lost lock --')
+{
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+  const stores = { READ: [key('!r:x', 's1')], BAD: [key('!r:x', 's2')], LOST: [key('!r:x', 's3')] }
+  const w = world({ stores, failing: ['BAD'], stolenDuringRead: ['LOST'] })
+  const out = done(await rescueWith(w.deps, false))
+  await settle()
+  check('the three cases ran: one read, one failed, one lost', out?.keys === 1 && out.failed === 1 && out.busy === 1, out)
+  check('no lock is left held after the run', w.held.size === 0, [...w.held])
+  const again = done(await rescueWith(w.deps, true))
+  await settle()
+  check('look again finds every store free, none busy', again?.busy === 0 && again.looked === 3, again)
+  check('and still leaves no lock held', w.held.size === 0, [...w.held])
 }
 
 if (failures) { console.log(`\n${failures} FAIL`); process.exit(1) }
