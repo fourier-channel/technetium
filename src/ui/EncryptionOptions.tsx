@@ -1,6 +1,7 @@
 import { blobUrl } from '../client/blobUrl'
 import { useEffect, useRef, useState } from 'react'
 import { useClient } from '../client/clientContextValue'
+import { reportIgnored } from '../client/report'
 import { observeCryptoIdentity, observeKeyBackup } from '../client/crypto'
 import type { CryptoIdentityFacts } from '../client/cryptoIdentity'
 import type { KeyBackupFacts } from '../client/keyBackup'
@@ -53,7 +54,7 @@ const ACTION_TEXT: Record<EncryptionAction, string> = {
 // open and only the one named by `page` is visible, so a verification or a
 // half-typed key survives a look at another page.
 export function EncryptionOptions({ page }: { page: ManagePage }) {
-  const { client } = useClient()
+  const { client, recheckIdentity } = useClient()
   const rescue = useKeyRescue(client)
   const rescueLine = rescue.outcome ? rescueSentence(rescue.outcome) : null
   const [identity, setIdentity] = useState<CryptoIdentityFacts | null>(null)
@@ -272,6 +273,10 @@ export function EncryptionOptions({ page }: { page: ManagePage }) {
     if (outcome === 'restored') {
       setTypedKey('')
       setReload((n) => n + 1)
+      // The same path as the recovery card's Unlock: re-read the identity and
+      // the backup, and start the rescue now that its keys have somewhere to
+      // go (found missing by tools/probe/key-rescue-live.mjs).
+      recheckIdentity().catch((err) => reportIgnored('encryption options: recheck after unlock', err))
     }
   }
   const win = deviceWindow(devices?.length ?? 0, perPage, firstDevice)

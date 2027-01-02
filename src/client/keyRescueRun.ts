@@ -9,7 +9,10 @@
 // export is taken; and nothing here deletes a store, or anything in one.
 // A store is opened only while holding its device lock (client/deviceLock.ts),
 // so a store some live tab still holds is left alone and counted as such;
-// the lock is asked for, never stolen.
+// the lock is asked for, never stolen. And a store is opened only once the
+// browser has said, without creating or upgrading anything, that it holds an
+// account: building an OlmMachine over a store with none would write a fresh
+// account into it.
 //
 // Browser storage belongs to one address: the stores found, and the record
 // of which were looked in, are those of this address only.
@@ -21,6 +24,7 @@ import { useSyncExternalStore } from 'react'
 import type { MatrixClient } from 'matrix-js-sdk'
 import { acquireDeviceLock, deviceLockName, type LockManagerLike } from './deviceLock'
 import {
+  CRYPTO_DATA_SUFFIX,
   countOpened,
   doneDevicesKey,
   earlierDevicesInBrowser,
@@ -96,8 +100,9 @@ function waitingMessages(client: MatrixClient): { roomId: string; sessionId: str
 // every rule with a model of each (checks/keyRescueRun.check.ts).
 export interface RescueEngine {
   /** Open the earlier sign-in's store, export every room key it holds, close
-   *  it. Called only while that device's lock is held. */
-  exportStore(userId: string, deviceId: string): Promise<string>
+   *  it. Called only while that device's lock is held. Null when the store
+   *  holds no account: it was then not opened, and nothing was written. */
+  exportStore(userId: string, deviceId: string): Promise<string | null>
 }
 
 export interface RescueCrypto {
@@ -122,8 +127,45 @@ export interface RescueDeps {
 
 // The real engine: the SDK's own copy of the crypto engine, by the same
 // dynamic import it uses, so this shares its chunk and its loaded module.
+// Whether database `name` exists and holds a crypto account, asked without
+// creating or changing anything. It is opened with no version: an existing
+// database opens as it is, and an absent one would be created, so that
+// upgrade is aborted, which leaves no database behind. "core"/"account" is
+// where the engine keeps its account (read off a real store by
+// tools/probe/key-rescue-live.mjs, KR_DIAG).
+function storeHoldsAccount(idb: IDBFactory, name: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    let absent = false
+    const req = idb.open(name)
+    req.onupgradeneeded = () => {
+      absent = true
+      req.transaction?.abort()
+    }
+    req.onerror = (ev) => {
+      if (!absent) { reject(req.error ?? new Error('could not open the store')); return }
+      // The aborted creation, not a failure.
+      ev.preventDefault()
+      resolve(false)
+    }
+    req.onsuccess = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains('core')) { db.close(); resolve(false); return }
+      try {
+        const get = db.transaction('core', 'readonly').objectStore('core').getKey('account')
+        get.onsuccess = () => { db.close(); resolve(get.result !== undefined) }
+        get.onerror = () => { db.close(); reject(get.error ?? new Error('could not read the store')) }
+      } catch (err) {
+        db.close()
+        reject(err)
+      }
+    }
+  })
+}
+
 const wasmEngine: RescueEngine = {
   async exportStore(userId, deviceId) {
+    if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB')
+    if (!(await storeHoldsAccount(indexedDB, cryptoStorePrefixFor(userId, deviceId) + CRYPTO_DATA_SUFFIX))) return null
     const wasm = await import('@matrix-org/matrix-sdk-crypto-wasm')
     await wasm.initAsync()
     const handle = await wasm.StoreHandle.open(cryptoStorePrefixFor(userId, deviceId), undefined)
@@ -155,7 +197,9 @@ async function readEarlierStore(deps: RescueDeps, userId: string, deviceId: stri
   })
   if (lock.kind !== 'held') return { kind: 'busy' }
   try {
-    const keys = parseExportedKeys(await deps.engine.exportStore(userId, deviceId))
+    const json = await deps.engine.exportStore(userId, deviceId)
+    // A store with no account holds no keys: read, and empty.
+    const keys = json === null ? [] : parseExportedKeys(json)
     // Another tab took the device while it was read: what was read may be
     // from a store that tab is now writing. Leave it, as busy.
     if (lost) return { kind: 'busy' }

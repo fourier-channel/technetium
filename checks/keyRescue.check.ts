@@ -33,12 +33,16 @@ function check(name: string, cond: boolean, extra?: unknown) {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const ME = '@alice:example.org'
+// One database per sign-in, as the engine really writes it: Tc passes no
+// store passphrase, so there is no "-meta" database beside it. Read off a real
+// Firefox profile by tools/probe/key-rescue-live.mjs (KR_DIAG); an earlier
+// model of two databases per store passed here while the rescue matched
+// nothing in a real browser.
 const store = (user: string, dev: string) => [
   `${CRYPTO_STORE_PREFIX}::${user}::${dev}::matrix-sdk-crypto`,
-  `${CRYPTO_STORE_PREFIX}::${user}::${dev}::matrix-sdk-crypto-meta`,
 ]
 
-console.log('\n-- only this account, only complete stores, never this device --')
+console.log('\n-- only this account, never this device --')
 {
   const names = [
     ...store(ME, 'OLDONE'),
@@ -46,7 +50,8 @@ console.log('\n-- only this account, only complete stores, never this device --'
     ...store(ME, 'OLDTWO'),
     ...store('@bob:example.org', 'BOBDEV'),
     ...store('@alice:example.org.evil', 'LOOKALIKE'),
-    `${CRYPTO_STORE_PREFIX}::${ME}::HALF::matrix-sdk-crypto`,
+    `${CRYPTO_STORE_PREFIX}::${ME}::METAONLY::matrix-sdk-crypto-meta`,
+    `matrix-js-sdk:matrix-client-sync::${ME}`,
     'matrix-js-sdk:riverside-sync',
     'tc-qq-browse',
   ]
@@ -55,8 +60,17 @@ console.log('\n-- only this account, only complete stores, never this device --'
   check('another account is never a candidate', !earlierDevicesInBrowser(names, ME, 'CURRENT').includes('BOBDEV'))
   check('a user id that only starts the same is not this account',
     !earlierDevicesInBrowser(names, ME, 'CURRENT').includes('LOOKALIKE'))
-  check('a store with only one of its two databases is left alone',
-    !earlierDevicesInBrowser(names, ME, 'CURRENT').includes('HALF'))
+  check('a passphrase store\'s meta database alone is not a store',
+    !earlierDevicesInBrowser(names, ME, 'CURRENT').includes('METAONLY'))
+  check('the names a real Firefox profile holds list the earlier sign-in',
+    same(earlierDevicesInBrowser([
+      `${CRYPTO_STORE_PREFIX}::@kralice1:probe.test::mainA1::matrix-sdk-crypto`,
+      `${CRYPTO_STORE_PREFIX}::@kralice1:probe.test::mainA2::matrix-sdk-crypto`,
+      `${CRYPTO_STORE_PREFIX}::@krbob1:probe.test::mainB1::matrix-sdk-crypto`,
+      'matrix-js-sdk:matrix-client-sync::@kralice1:probe.test',
+    ], '@kralice1:probe.test', 'mainA2'), ['mainA1']))
+  check('a store that also has a meta database still counts once',
+    same(earlierDevicesInBrowser([...store(ME, 'OLDONE'), `${CRYPTO_STORE_PREFIX}::${ME}::OLDONE::matrix-sdk-crypto-meta`], ME, 'CURRENT'), ['OLDONE']))
   check('the current device is never a candidate', !earlierDevicesInBrowser(names, ME, 'CURRENT').includes('CURRENT'))
   check('a device id carrying :: is refused (it would name another store)',
     same(earlierDevicesInBrowser(store(ME, 'A::B'), ME, 'CURRENT'), []))

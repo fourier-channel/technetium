@@ -12,33 +12,31 @@
 // What this module guarantees, because each store holds a device's keys:
 // - only stores named for THIS account (the exact user id, then `::`), never
 //   another account's and never one whose user id merely starts the same;
-// - only complete stores, holding both databases the SDK writes, so opening
-//   one never creates a fresh account in a half-written store;
+// - only a sign-in's crypto database, by its exact name: the engine writes
+//   ONE database per sign-in (Tc passes no store passphrase, so there is no
+//   "-meta" database beside it; read off a real browser profile by
+//   tools/probe/key-rescue-live.mjs). That the database really holds an
+//   account is the browser half's to ask before opening it, so opening it
+//   never creates a fresh account in it;
 // - never the current device's own store;
 // - a device id that could name some other database (`:` or odd characters)
 //   is refused rather than interpreted.
 import { CRYPTO_STORE_PREFIX } from './storeNames.ts'
 
-const DATA_SUFFIX = '::matrix-sdk-crypto'
-const META_SUFFIX = '::matrix-sdk-crypto-meta'
+/** The end of a sign-in's crypto database name, after its store prefix. */
+export const CRYPTO_DATA_SUFFIX = '::matrix-sdk-crypto'
 const DEVICE_ID = /^[A-Za-z0-9._~+/=-]+$/
 
-/** The devices of `userId` whose complete crypto store is in this browser,
- *  other than `currentDeviceId`; sorted, each once. */
+/** The devices of `userId` whose crypto database is in this browser, other
+ *  than `currentDeviceId`; sorted, each once. A "-meta" name is not one: it
+ *  does not end with the data suffix. */
 export function earlierDevicesInBrowser(dbNames: readonly string[], userId: string, currentDeviceId: string): string[] {
   const head = `${CRYPTO_STORE_PREFIX}::${userId}::`
   const data = new Set<string>()
-  const meta = new Set<string>()
   for (const name of dbNames) {
-    if (!name.startsWith(head)) continue
-    const rest = name.slice(head.length)
-    // Meta first: its suffix ends with the data suffix's text plus "-meta".
-    if (rest.endsWith(META_SUFFIX)) meta.add(rest.slice(0, -META_SUFFIX.length))
-    else if (rest.endsWith(DATA_SUFFIX)) data.add(rest.slice(0, -DATA_SUFFIX.length))
+    if (name.startsWith(head) && name.endsWith(CRYPTO_DATA_SUFFIX)) data.add(name.slice(head.length, -CRYPTO_DATA_SUFFIX.length))
   }
-  return [...data]
-    .filter((d) => meta.has(d) && d !== currentDeviceId && DEVICE_ID.test(d))
-    .sort()
+  return [...data].filter((d) => d !== currentDeviceId && DEVICE_ID.test(d)).sort()
 }
 
 /** One room key's identity: a session id is only unique within its room. */

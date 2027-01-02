@@ -31,9 +31,10 @@ function check(name: string, cond: boolean, extra?: unknown) {
 
 const ME = '@alice:example.org'
 const BOB = '@bob:example.org'
+// One database per sign-in, as the engine really writes it (no passphrase,
+// so no "-meta" database): see checks/keyRescue.check.ts.
 const store = (user: string, dev: string) => [
   `${CRYPTO_STORE_PREFIX}::${user}::${dev}::matrix-sdk-crypto`,
-  `${CRYPTO_STORE_PREFIX}::${user}::${dev}::matrix-sdk-crypto-meta`,
 ]
 
 // A session key as the engine exports it: version 1, the first known index
@@ -67,6 +68,7 @@ function world(o: {
   busy?: string[]
   failing?: string[]
   stolenDuringRead?: string[]
+  noAccount?: string[]
   importFails?: boolean
   storage?: Map<string, string>
 }): World {
@@ -97,6 +99,7 @@ function world(o: {
       w.heldWhileRead.push([...held].some((n) => n.endsWith(`::${userId}::${deviceId}`)))
       if (first && (o.failing ?? []).includes(deviceId)) throw new Error('unreadable store')
       if (first && (o.stolenDuringRead ?? []).includes(deviceId)) thieves.get(deviceId)?.()
+      if ((o.noAccount ?? []).includes(deviceId)) return null
       return JSON.stringify(userId === ME ? (o.stores[deviceId] ?? []) : [key('!bob:x', 'bobsession')])
     },
   }
@@ -235,6 +238,17 @@ console.log('\n-- the lock is given back after a read, a failed read and a lost 
   await settle()
   check('look again finds every store free, none busy', again?.busy === 0 && again.looked === 3, again)
   check('and still leaves no lock held', w.held.size === 0, [...w.held])
+}
+
+console.log('\n-- a store with no account is read as empty, never as a failure --')
+{
+  const w = world({ stores: { EMPTY: [key('!r:x', 'never')], OLD: [key('!r:x', 's1')] }, noAccount: ['EMPTY'] })
+  const out = done(await rescueWith(w.deps, false))
+  check('the store with keys still gives them', out?.keys === 1 && w.imported.flat().every((k) => k.session_id === 's1'), [out, w.imported])
+  check('the empty store is not counted failed or busy', out?.failed === 0 && out.busy === 0 && out.looked === 2, out)
+  check('and it is looked in under its lock like any other', w.heldWhileRead.every(Boolean) && w.opened.includes(`${ME}/EMPTY`), w)
+  const again = done(await rescueWith(w.deps, false))
+  check('a second start does not look in it again', again?.looked === 0 && again.already === 2, again)
 }
 
 if (failures) { console.log(`\n${failures} FAIL`); process.exit(1) }
