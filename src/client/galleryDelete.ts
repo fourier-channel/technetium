@@ -188,7 +188,11 @@ export function confirmWords(o: {
 /** While the dialog looks for the pictures of a gallery this browser has not loaded. */
 export const LOADING_WORDS = 'Finding the rest of the gallery...'
 
-/** Tiles in a row: the dialog is at most 380 px wide and a tile is 64 px with a 6 px gap (ui/DeleteDialog.tsx). */
+/** The dialog's width on most screens, in px (ui/DeleteDialog.tsx). */
+export const DIALOG_WIDTH_PX = 380
+/** Its width on a short, wide window, where the words would otherwise wrap onto too many lines. */
+export const DIALOG_WIDE_PX = 560
+/** Tiles in a row: the narrow dialog is 380 px wide and a tile is 64 px with a 6 px gap (ui/DeleteDialog.tsx). */
 export const TILES_PER_ROW = 4
 /** One row of tiles, gap included, in px. */
 export const TILE_ROW_PX = 70
@@ -215,6 +219,20 @@ export const DIALOG_CHROME_PX = 352
 export function tilesPerPageFor(height: number): number {
   const rows = Math.floor((height - DIALOG_CHROME_PX) / TILE_ROW_PX)
   return TILES_PER_ROW * Math.min(TILE_ROWS_MAX, Math.max(1, Number.isFinite(rows) ? rows : TILE_ROWS_MAX))
+}
+
+/**
+ * The dialog's width for a window `width` by `height` px: the wide box when
+ * the window is too short for three rows of tiles and wide enough for the
+ * wide box and its 16 px margins (a phone held sideways), so the words wrap
+ * onto fewer lines and the buttons stay on screen; the narrow box otherwise.
+ * Tiles per page still follow tilesPerPageFor, whose chrome is measured on
+ * the narrow box, the taller of the two.
+ */
+export function dialogWidthFor(width: number, height: number): number {
+  const short = Number.isFinite(height) && height < DIALOG_CHROME_PX + TILE_ROWS_MAX * TILE_ROW_PX
+  const wide = Number.isFinite(width) && width >= DIALOG_WIDE_PX + 32
+  return short && wide ? DIALOG_WIDE_PX : DIALOG_WIDTH_PX
 }
 
 /** The ids on page `page` (from 0), clamped to the last page. */

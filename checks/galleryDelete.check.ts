@@ -28,6 +28,9 @@ import {
   TILE_ROW_PX,
   DIALOG_CHROME_PX,
   tilesPerPageFor,
+  dialogWidthFor,
+  DIALOG_WIDTH_PX,
+  DIALOG_WIDE_PX,
   type GalleryMember,
 } from '../src/client/galleryDelete.ts'
 const { toItems } = await import('../src/client/useTimeline.ts')
@@ -160,6 +163,13 @@ console.log('\n-- counts, captions, the rest not here, paging --')
   check('rows fall as the window gets shorter, never below one', rowsAt(DIALOG_CHROME_PX + TILE_ROW_PX * 2) === 2 && rowsAt(DIALOG_CHROME_PX + TILE_ROW_PX) === 1 && rowsAt(200) === 1 && rowsAt(0) === 1, [rowsAt(DIALOG_CHROME_PX + 140), rowsAt(DIALOG_CHROME_PX + 70), rowsAt(200)])
   check('rows never exceed the most, and every height is whole rows', [0, 300, 360, 400, 480, 510, 640, 2000, Infinity].every((h) => { const n = tilesPerPageFor(h); return n % TILES_PER_ROW === 0 && n >= TILES_PER_ROW && n <= TILES_PER_PAGE }))
   check('fewer per page: paging and its words follow', tilePage(ids, 1, 4).items.join(',') === '4,5,6,7' && tilePage(ids, 0, 4).pages === 5 && pagerWords(4, 20, 4) === '17-20 of 20', [tilePage(ids, 1, 4), pagerWords(4, 20, 4)])
+  // A short, wide window (a phone held sideways, a short laptop) gets a wider
+  // box, so the words wrap onto fewer lines and the buttons stay on screen.
+  check('a phone held upright keeps the narrow box', dialogWidthFor(360, 640) === DIALOG_WIDTH_PX && dialogWidthFor(360, 360) === DIALOG_WIDTH_PX, [dialogWidthFor(360, 640), dialogWidthFor(360, 360)])
+  check('a phone held sideways gets the wide box', dialogWidthFor(740, 360) === DIALOG_WIDE_PX && DIALOG_WIDE_PX > DIALOG_WIDTH_PX, [dialogWidthFor(740, 360), DIALOG_WIDE_PX])
+  check('a tall window keeps the narrow box however wide', dialogWidthFor(1920, 1080) === DIALOG_WIDTH_PX && dialogWidthFor(1920, DIALOG_CHROME_PX + TILE_ROW_PX * 3) === DIALOG_WIDTH_PX, [dialogWidthFor(1920, 1080)])
+  check('the wide box only where it fits with its margin', dialogWidthFor(DIALOG_WIDE_PX + 31, 360) === DIALOG_WIDTH_PX && dialogWidthFor(DIALOG_WIDE_PX + 32, 360) === DIALOG_WIDE_PX, [dialogWidthFor(DIALOG_WIDE_PX + 31, 360), dialogWidthFor(DIALOG_WIDE_PX + 32, 360)])
+  check('an unknown size (server render) is the narrow box', dialogWidthFor(Infinity, Infinity) === DIALOG_WIDTH_PX && dialogWidthFor(NaN, NaN) === DIALOG_WIDTH_PX)
 }
 
 console.log('\n-- the timeline groups by the same rule --')

@@ -5,7 +5,7 @@ import { eventPreview } from '../client/eventPreview'
 import { encryptedFileOf, encryptedThumbnailOf } from '../client/encryptedFile'
 import { parseMxc } from '../client/media'
 import { JAILED_TEXT, usePopPhase } from '../client/withheldMedia'
-import { confirmWords, LOADING_WORDS, outcomeWords, pagerWords, progressWords, tilePage, tilesPerPageFor } from '../client/galleryDelete'
+import { confirmWords, dialogWidthFor, LOADING_WORDS, outcomeWords, pagerWords, progressWords, tilePage, tilesPerPageFor } from '../client/galleryDelete'
 import { deleteRunner, loadRest, needsMore, planFor, type DeletePhase, type DeletePlan, type DeleteRunner } from '../client/galleryDeleteRun'
 import { AuthedImage } from './AuthedImage'
 import { imageMeta } from './mediaSequence'
@@ -79,7 +79,9 @@ export function DeleteDialog({
     missing: plan.count !== null ? { missing: plan.missing, count: plan.count } : undefined,
     caption,
   })
-  const perPage = tilesPerPageFor(useWindowHeight())
+  const windowHeight = useWindowHeight()
+  const perPage = tilesPerPageFor(windowHeight)
+  const boxWidth = dialogWidthFor(useWindowWidth(), windowHeight)
   const tiles = tilePage(plan.ids, page, perPage)
 
   const start = () => {
@@ -132,7 +134,7 @@ export function DeleteDialog({
         data-delete-dialog=""
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 380,
+          width: boxWidth,
           maxWidth: 'calc(100vw - 32px)',
           boxSizing: 'border-box',
           padding: 18,
@@ -239,7 +241,8 @@ export function DeleteDialog({
   )
 }
 
-// The window's height, so a short window shows fewer rows of tiles.
+// The window's size, so a short window shows fewer rows of tiles and a short,
+// wide one a wider box.
 function subscribeResize(fn: () => void): () => void {
   window.addEventListener('resize', fn)
   return () => window.removeEventListener('resize', fn)
@@ -248,6 +251,13 @@ function useWindowHeight(): number {
   return useSyncExternalStore(
     subscribeResize,
     () => window.innerHeight,
+    () => Infinity,
+  )
+}
+function useWindowWidth(): number {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.innerWidth,
     () => Infinity,
   )
 }
