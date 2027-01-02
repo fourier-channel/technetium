@@ -164,6 +164,12 @@ async function newContext(browser, base, { rescueOff = false, signedOptIn = fals
     if (rescueOff) Object.defineProperty(IDBFactory.prototype, 'databases', { value: undefined, configurable: true })
   }, { rescueOff })
   const page = await ctx.newPage()
+  // The page's own complaints, kept for a room that does not open. Token-shaped
+  // text is masked and each line is cut short; the accounts are made up.
+  const clean = (t) => String(t).replace(/syt_[A-Za-z0-9_-]+/g, 'syt_***').replace(/\s+/g, ' ').slice(0, 200)
+  page.__krLog = []
+  page.on('pageerror', (e) => page.__krLog.push('pageerror: ' + clean(e?.message ?? e)))
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') page.__krLog.push(m.type() + ': ' + clean(m.text())) })
   if (signedOptIn) {
     await page.goto(ORIGIN + '/__probe_blank')
     await page.evaluate(([k]) => localStorage.setItem(k, '1'), [SIGNED_OPT_IN_KEY])
@@ -230,9 +236,19 @@ async function openRoom(page, roomId) {
     const el = dm.asElement()
     if (el) { await el.click(); await page.waitForTimeout(1500); row = await find() }
   }
-  if (!row) return false
+  if (!row) return missed(page, 'no-row')
   await page.mouse.click(row.x, row.y)
   for (let i = 0; i < 20; i++) { if (await ready()) return true; await page.waitForTimeout(500) }
+  return missed(page, 'no-composer')
+}
+
+// A room that did not open leaves a picture of where the page was.
+async function missed(page, why) {
+  if (process.env.KR_SHOT) await page.screenshot({ path: `${process.env.KR_SHOT}/noroom-${why}-${Date.now()}.png` }).catch(() => {})
+  say(`     the room did not open: ${why}; at ${new URL(page.url()).pathname}`)
+  const keys = await page.evaluate(() => Object.keys(localStorage)).catch(() => ['(unreadable)'])
+  say(`     localStorage keys: ${keys.join(', ') || '(none)'}`)
+  for (const l of (page.__krLog || []).slice(-12)) say(`     ${l}`)
   return false
 }
 
@@ -554,7 +570,11 @@ try {
 
   const browser = await pw[engine].launch(engine === 'firefox'
     ? { headless: true, firefoxUserPrefs: { 'network.cookie.cookieBehavior': 5 } }
-    : { headless: true })
+    // Harness measure, not the product: the page is fulfilled by a route and
+    // has no address of its own, so Chromium files it as public and refuses its
+    // calls to the loopback homeserver (local network access). Production is a
+    // public page calling a public homeserver, where the check never applies.
+    : { headless: true, args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults'] })
   try {
     const common = { browser, base, bob, aliceId, recoveryKey, backupVersion }
     await runCase({ ...common, label: 'ctl', roomId: ctlRoom, rescueOff: true, withBobStore: false })
