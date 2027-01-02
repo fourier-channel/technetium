@@ -11,8 +11,12 @@
 // ones. The page's asset is checked against the build's before anything runs.
 //
 // Signed in as tcprobe (memory tc-headless-test-login). Plain: the room whose
-// only member is tcprobe. Encrypted: a solo encrypted room, made for the run if
-// there is none, and left and forgotten at the end. Every picture is drawn in
+// only member is tcprobe. Encrypted: a solo encrypted DM, made for the run if
+// there is none, and left and forgotten at the end. A DM because that is where
+// encryption lives here, and because only an admin may make any other room.
+// The server's room creation rule takes is_direct only from a room shaped like
+// a DM: private, no name, no alias, nothing in initial_state that opens it; a
+// name alone gets M_FORBIDDEN. Every picture is drawn in
 // the page (a numbered coloured square, nothing of anyone's) and sent through
 // the composer's file input, so the gallery fields, the stripping and the
 // encryption are the client's own. Each case sends N pictures and reads back,
@@ -197,10 +201,10 @@ async function main(page) {
     if (e) rooms.push({ kind: 'encrypted', id: e.id, made: false })
     else {
       const r = await api(page, 'POST', '/_matrix/client/v3/createRoom', {
-        preset: 'private_chat', name: 'probe gallery delete',
+        preset: 'trusted_private_chat', is_direct: true, visibility: 'private',
         initial_state: [{ type: 'm.room.encryption', state_key: '', content: { algorithm: 'm.megolm.v1.aes-sha2' } }],
       })
-      if (r.status !== 200 || !r.body.room_id) return { measured: false, why: 'could not make an encrypted room: ' + r.status }
+      if (r.status !== 200 || !r.body.room_id) return { measured: false, why: 'could not make an encrypted room: ' + r.status + ' ' + String(r.body?.errcode ?? '') + ' ' + String(r.body?.error ?? '').slice(0, 160) }
       rooms.push({ kind: 'encrypted', id: r.body.room_id, made: true })
       await page.waitForTimeout(4000)
     }
