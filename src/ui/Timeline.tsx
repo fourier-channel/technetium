@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { threadsTabBand } from './threadStrip'
 import { ThreadEvent, type IContent, type Room, type MatrixEvent } from 'matrix-js-sdk'
 import { useClient } from '../client/clientContextValue'
-import { explainUnreadable } from '../client/decryptionState'
+import { UnreadableBody } from './UnreadableBody'
 import { useTimeline, type TimelineItem, type GalleryLayout } from '../client/useTimeline'
 import type { ReplyRef } from '../client/relations'
 import { eventPreview } from '../client/eventPreview'
@@ -1333,27 +1333,7 @@ function rowBody(
     // toItems and would otherwise render as `[m.poll.start]`.
     body = <PollBody client={client} room={client?.getRoom(event.getRoomId() ?? '') ?? null} event={event} />
   } else if (kind === 'encrypted') {
-    // Not "Encrypted" -- WHY it is unreadable, and whether the user can do
-    // anything about it (D-tp16). An unreadable message and a lost message look
-    // identical from where the reader sits, so the difference between "verify
-    // this device" and "this can never be recovered" has to be on the row.
-    // Whether anything could have decrypted this. With the engine absent the
-    // row must say so, not report a failure that never happened (E10).
-    const why = explainUnreadable(event.decryptionFailureReason, !!client?.getCrypto())
-    body = (
-      <span
-        style={{
-          fontStyle: 'italic',
-          opacity: why.outlook === 'pending' ? 0.55 : 0.75,
-          color:
-            why.outlook === 'actionable'
-              ? 'var(--cpd-color-text-critical-primary, #d6483b)'
-              : undefined,
-        }}
-      >
-        {why.outlook === 'pending' ? '🔓' : '🔒'} {why.text}{/* ascii-ok: display glyph or label */}
-      </span>
-    )
+    body = <UnreadableBody client={client ?? null} event={event} />
   } else if (kind === 'redacted') {
     body = <span style={{ fontStyle: 'italic', opacity: 0.6 }}>(message deleted)</span>
   } else {

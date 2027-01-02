@@ -121,9 +121,16 @@ export function explainDecryptionFailure(code: string | null | undefined): Decry
 // reported as one. With the engine absent nothing was attempted, so every
 // per-code reason below is not merely unknown but inapplicable -- which is why
 // this short-circuits before consulting the code at all.
+//
+// `backup` is what the client's own lookup of this key in the backup found
+// (client/backupKeyLookup.ts). It answers only for the working-backup code:
+// the SDK keeps reporting that code after the backup has said it has no such
+// key, so "Restoring" would otherwise never end (#4874). It is kept only
+// while a lookup is running, or the key was found and the SDK is importing it.
 export function explainUnreadable(
   code: string | null | undefined,
   cryptoAvailable: boolean,
+  backup?: BackupLookupState,
 ): DecryptionExplanation {
   if (!cryptoAvailable) {
     return {
@@ -131,8 +138,27 @@ export function explainUnreadable(
       text: 'Encrypted. Encryption is not running in this browser, so this client cannot read encrypted messages here. Turn it back on under Manage session below your name.',
     }
   }
+  if (code === 'HISTORICAL_MESSAGE_WORKING_BACKUP') {
+    if (backup === 'absent') {
+      return {
+        outlook: 'permanent',
+        text: "The key to this message isn't in your backup. Ask the sender to send it again.",
+      }
+    }
+    if (backup === 'failed') {
+      return {
+        outlook: 'unknown',
+        text: "Couldn't check your key backup for this message just now.",
+      }
+    }
+  }
   return explainDecryptionFailure(code)
 }
+
+// What the backup said when asked for one message's key. Undefined until a
+// lookup has started. Declared here, not imported, so this module stays free
+// of anything but its own words.
+export type BackupLookupState = 'running' | 'found' | 'absent' | 'failed'
 
 // Whether the client should keep hoping. Drives whether the row shows a
 // working indicator or settles into a final state -- a spinner that never

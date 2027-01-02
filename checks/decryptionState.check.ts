@@ -150,5 +150,40 @@ console.log('\n-- "there is no decryptor" is not "decryption failed" --')
       explainUnreadable(c, true).text === explainDecryptionFailure(c).text))
 }
 
+console.log('\n-- "Restoring" only while a backup lookup is really running (#4874) --')
+{
+  // The SDK reports HISTORICAL_MESSAGE_WORKING_BACKUP whenever a backup is set
+  // up here, including AFTER the backup has answered that it has no such key.
+  // Left alone that is a spinner that never stops (G-tc06's family): two
+  // messages sat on "Restoring" for days. The lookup state says what the
+  // backup actually answered, and the row says that.
+  const W = 'HISTORICAL_MESSAGE_WORKING_BACKUP'
+  const absent = explainUnreadable(W, true, 'absent')
+  check('a key the backup does not have is not pending', absent.outlook !== 'pending', absent)
+  check('a key the backup does not have is permanent', absent.outlook === 'permanent', absent)
+  check('it says the key is not in the backup, and what can still help',
+    absent.text === "The key to this message isn't in your backup. Ask the sender to send it again.", absent.text)
+  check('while the lookup runs it is still restoring',
+    explainUnreadable(W, true, 'running').outlook === 'pending'
+    && explainUnreadable(W, true, 'running').text.startsWith('Restoring'))
+  check('before any lookup has started it is still restoring',
+    explainUnreadable(W, true, undefined).outlook === 'pending')
+  check('a key the backup has is still restoring (the SDK imports it)',
+    explainUnreadable(W, true, 'found').outlook === 'pending')
+  const failed = explainUnreadable(W, true, 'failed')
+  check('a lookup that could not be made is not dressed as restoring',
+    failed.outlook !== 'pending' && !failed.text.startsWith('Restoring'), failed)
+  check('a lookup that could not be made does not claim the key is missing',
+    !failed.text.includes("isn't in your backup"), failed.text)
+  // The lookup answers only for the backup case. Any other reason keeps its
+  // own words, whatever a lookup said.
+  check('the lookup does not touch any other reason',
+    knownFailureCodes().filter((c) => c !== W).every((c) =>
+      (['absent', 'failed', 'found', 'running'] as const).every((l) =>
+        explainUnreadable(c, true, l).text === explainDecryptionFailure(c).text)))
+  // And crypto being off still short-circuits everything.
+  check('unavailable still wins over a lookup', explainUnreadable(W, false, 'absent').outlook === 'unavailable')
+}
+
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1) }
 console.log('\nALL CHECKS PASSED')
