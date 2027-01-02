@@ -46,9 +46,6 @@
   "tc.124": [
    "technetium"
   ],
-  "tc.146": [
-   "technetium"
-  ],
   "tc.147": [
    "technetium"
   ],
@@ -62,9 +59,6 @@
    "behind"
   ],
   "boo.104": [
-   "booru"
-  ],
-  "boo.118": [
    "booru"
   ],
   "boo.119": [
@@ -1051,6 +1045,9 @@
   "tc.144": [
    "technetium"
   ],
+  "tc.146": [
+   "technetium"
+  ],
   "tc.148": [
    "technetium"
   ],
@@ -1065,6 +1062,9 @@
   ],
   "boo.114": [
    "behind"
+  ],
+  "boo.118": [
+   "booru"
   ],
   "coh.64": [
    "behind"
@@ -1948,12 +1948,6 @@
    "bug": null
   },
   {
-   "row": "tc.146",
-   "date": "2026-10-08",
-   "kind": "origin",
-   "bug": null
-  },
-  {
    "row": "tc.147",
    "date": "2026-09-11",
    "kind": "origin",
@@ -1986,12 +1980,6 @@
   {
    "row": "boo.104",
    "date": "2026-10-19",
-   "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "boo.118",
-   "date": "2026-10-01",
    "kind": "origin",
    "bug": null
   },
@@ -4162,6 +4150,12 @@
    "bug": null
   },
   {
+   "row": "tc.146",
+   "date": "2026-10-08",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "tc.148",
    "date": "2026-10-24",
    "kind": "origin",
@@ -4188,6 +4182,12 @@
   {
    "row": "boo.114",
    "date": "2026-10-12",
+   "kind": "origin",
+   "bug": null
+  },
+  {
+   "row": "boo.118",
+   "date": "2026-10-01",
    "kind": "origin",
    "bug": null
   },
