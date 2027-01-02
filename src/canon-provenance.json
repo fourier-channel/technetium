@@ -510,6 +510,10 @@
   "tc.155": [
    "technetium"
   ],
+  "cre.76": [
+   "technetium",
+   "site"
+  ],
   "boo.11": [
    "technetium",
    "booru"
@@ -2880,6 +2884,12 @@
    "bug": null
   },
   {
+   "row": "cre.76",
+   "date": "2027-01-02",
+   "kind": "origin",
+   "bug": null
+  },
+  {
    "row": "boo.11",
    "date": "2026-09-24",
    "kind": "origin",
@@ -4291,13 +4301,13 @@
   },
   {
    "row": "boo.123",
-   "date": "2026-08-21",
+   "date": "2026-12-23",
    "kind": "origin",
    "bug": null
   },
   {
    "row": "id.65",
-   "date": "2026-09-07",
+   "date": "2026-12-07",
    "kind": "origin",
    "bug": null
   },
@@ -4405,14 +4415,8 @@
   },
   {
    "row": "coh.128",
-   "date": "2026-07-18",
+   "date": "2026-11-12",
    "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "coh.128",
-   "date": "2026-07-18",
-   "kind": "fix",
    "bug": null
   },
   {
@@ -4513,20 +4517,8 @@
   },
   {
    "row": "cre.75",
-   "date": "2026-07-10",
+   "date": "2026-11-27",
    "kind": "origin",
-   "bug": null
-  },
-  {
-   "row": "cre.75",
-   "date": "2026-07-28",
-   "kind": "decision",
-   "bug": null
-  },
-  {
-   "row": "cre.75",
-   "date": "2026-07-29",
-   "kind": "decision",
    "bug": null
   },
   {
@@ -4873,7 +4865,7 @@
   },
   {
    "row": "tc.145",
-   "date": "2026-08-14",
+   "date": "2026-10-01",
    "kind": "origin",
    "bug": null
   },
@@ -5491,7 +5483,7 @@
   },
   {
    "row": "ing.169",
-   "date": "2026-09-04",
+   "date": "2026-09-25",
    "kind": "origin",
    "bug": null
   },
