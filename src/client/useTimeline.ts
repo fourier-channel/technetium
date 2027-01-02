@@ -22,10 +22,11 @@ import {
   REFILL_DECRYPT_MS,
   REFILL_MAX_PAGES,
   createRefillRunner,
-  livePager,
   markDeleted,
   oldestSent,
-  refillTimeline,
+  pagerFor,
+  refillPinned,
+  settledView,
   type RefillRunner,
 } from './timelineGap'
 import { isSystemEvent } from './systemEvents'
@@ -456,7 +457,8 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
   const roomRef = useRef<Room | null>(null)
   // The oldest event the last rebuild put on screen: how far back a refill
   // after a gap must reach for every row the reader could see to return.
-  // Written in refresh (a callback), never read during render (G-tc01).
+  // Written in refresh and by a refill that lands (callbacks), never read
+  // during render (G-tc01).
   const anchorRef = useRef<string | null>(null)
   // The room's refill after a gap, for loadOlder and Try again to reach.
   const runnerRef = useRef<RefillRunner | null>(null)
@@ -482,10 +484,11 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     [client, showSystemEvents],
   )
 
-  const buildItems = useCallback(() => {
-    if (!room) return []
-    return toItems(room.getLiveTimeline().getEvents(), { ...itemOpts(), relations: room.relations })
-  }, [room, itemOpts])
+  const itemsOf = useCallback(
+    (events: MatrixEvent[]) => (room ? toItems(events, { ...itemOpts(), relations: room.relations }) : []),
+    [room, itemOpts],
+  )
+  const buildItems = useCallback(() => (room ? itemsOf(room.getLiveTimeline().getEvents()) : []), [room, itemsOf])
 
   // Rebuild the item list from the room's current live timeline.
   const refresh = useCallback(() => {
@@ -505,47 +508,50 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
     // While a refill after a gap runs, the live timeline is the fresh, short
     // one; rebuilding from it would collapse the view to the last message and
     // lose the reader's place. The view on screen stays until the refill
-    // settles, then is rebuilt once. A refill that fails keeps it too, says
+    // lands, then is rebuilt from the timeline that run refilled, which in a
+    // flood is often no longer the live one (timelineGap.refillPinned): every
+    // run that lands rebuilds, so a flood cannot hold the view. A refill that
+    // fails keeps it too, says
     // so, and is tried again (Try again, the next live event, the browser
     // coming back online): an empty room is never shown as the whole room.
     //
     // What is deleted while the old view is held is marked on it directly:
     // the deleted event is no longer in any timeline the room keeps, so the
-    // SDK's Redaction event does not fire for it (timelineGap.markDeleted).
+    // SDK's Redaction event does not fire for it (timelineGap.markDeleted),
+    // and on a rebuild from a timeline the room has dropped
+    // (timelineGap.settledView).
     const gone = new Set<string>()
     const runner = createRefillRunner({
       run: () => {
         if (!client || !room) return Promise.reject(new Error('timeline: refill with no room'))
         const main = room.getUnfilteredTimelineSet()
-        return refillTimeline({
-          held: () => room.getLiveTimeline().getEvents().length,
-          has: (id) => main.getTimelineForEvent(id) === room.getLiveTimeline(),
-          anchor: anchorRef.current,
-          floor: INITIAL_SCROLLBACK,
-          cap: REFILL_CAP,
-          paginate: livePager(
-            () => room.getLiveTimeline(),
-            (tl, limit) => client.paginateEventTimeline(tl, { backwards: true, limit }),
-          ),
-          pageSize: PAGE_SIZE,
-          maxPages: REFILL_MAX_PAGES,
+        return refillPinned({
+          live: () => room.getLiveTimeline(),
+          page: pagerFor(main, (tl, limit) => client.paginateEventTimeline(tl, { backwards: true, limit })),
           // Refetched events are new objects, still ciphertext. While this
           // waits the runner is busy, so no refresh rebuilds from them and
           // the decrypted view stays on screen.
-          decrypting: () =>
-            room
-              .getLiveTimeline()
-              .getEvents()
-              .filter((ev) => ev.isBeingDecrypted() || ev.shouldAttemptDecryption())
-              .map((ev) => client.decryptEventIfNeeded(ev)),
+          decrypt: (ev) => client.decryptEventIfNeeded(ev),
+          anchor: anchorRef.current,
+          floor: INITIAL_SCROLLBACK,
+          cap: REFILL_CAP,
+          pageSize: PAGE_SIZE,
+          maxPages: REFILL_MAX_PAGES,
           decryptMs: REFILL_DECRYPT_MS,
         })
       },
       onSettled: (out) => {
-        if (cancelled) return
+        if (cancelled || !room) return
         if (out.ok) {
-          gone.clear()
-          refresh()
+          const view = settledView({
+            timeline: out.result.timeline,
+            live: room.getLiveTimeline(),
+            gone,
+            build: (events) => applyLayout(itemsOf(events)),
+            cellId: (cell: MatrixEvent) => cell.getId(),
+          })
+          anchorRef.current = view.anchor
+          setItems(view.items)
           setRefillFailed(false)
           if (out.result.reachedStart) setAtStart(true)
         } else {
@@ -683,7 +689,7 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
       client.off(RoomEvent.LocalEchoUpdated, onLocalEcho)
       client.off(RoomEvent.TimelineReset, onReset)
     }
-  }, [client, room, refresh])
+  }, [client, room, refresh, itemsOf])
 
   // Load a page of older events (scrollback). Resolves when done.
   const loadOlder = useCallback(async () => {

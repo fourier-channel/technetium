@@ -190,7 +190,10 @@ export const REFILL_CAP = 500
 export const REFILL_MAX_PAGES = Math.ceil(REFILL_CAP / 100)
 // How long a refill waits for the events it fetched to decrypt before the
 // view is rebuilt anyway. Measured, 2027-01-02: 200 to 520 ms in Firefox.
-export const REFILL_DECRYPT_MS = 4000
+// In a flood every refill's wait is time the reader sees no new message, so
+// it is kept well under the 3 s the view may go without one; a row still
+// decrypting after it shows as locked until it does.
+export const REFILL_DECRYPT_MS = 2000
 
 // The oldest event on screen that the server has: where the refill must
 // reach for every row the reader could see to come back.
@@ -271,19 +274,125 @@ async function pageBack(r: RefillInput): Promise<Omit<RefillResult, 'decrypted'>
   }
 }
 
-// One backward page of whichever timeline is live when it starts. A second
-// burst can replace the live timeline while the page is in flight; the
-// page's "no more" is then about a timeline nobody shows, so it is reported
-// as "go on" and the next page reads the new one.
-export function livePager<T>(
-  live: () => T,
+// ---------------------------------------------------------------------------
+// The refill of one timeline, and the view rebuilt from it
+// ---------------------------------------------------------------------------
+
+export interface RefillEvent extends GapEvent {
+  isBeingDecrypted(): boolean
+  shouldAttemptDecryption(): boolean
+}
+
+export interface PinnedRefill<T> extends RefillResult {
+  // The timeline this run refilled and waited on: the one live when it
+  // started, whether or not it still is.
+  timeline: T
+}
+
+// A refill of ONE timeline, the one live when the run starts, kept by the
+// run to the end. A burst can replace the live timeline at any point: while
+// a page is in flight, between pages, or during the wait for decryption. In
+// a flood one lands in nearly every run. The fresh live timeline then holds
+// the newest event or two, so everything about the view -- the rows, the
+// anchor the next run refills to, what is waited on to decrypt -- comes from
+// the timeline this run joined, never from whatever is live when it ends. An
+// event only in the newer timeline is missing from the rebuild until the next
+// run rebuilds from that one; an event the reader had is never missing.
+type EventOf<T> = T extends { getEvents(): readonly (infer E)[] } ? E : never
+
+export async function refillPinned<T extends { getEvents(): readonly RefillEvent[] }>(o: {
+  live: () => T
+  page: (timeline: T, limit: number) => Promise<boolean>
+  decrypt: (ev: EventOf<T>) => Promise<unknown>
+  anchor: string | null
+  floor: number
+  cap: number
+  pageSize: number
+  maxPages: number
+  decryptMs: number
+}): Promise<PinnedRefill<T>> {
+  const timeline = o.live()
+  const r = await refillTimeline({
+    held: () => timeline.getEvents().length,
+    // Its own events, not the room's event map: a reset forgets the map, so
+    // a timeline replaced mid-run would no longer be found holding the
+    // anchor it holds.
+    has: (id) => timeline.getEvents().some((ev) => ev.getId() === id),
+    anchor: o.anchor,
+    floor: o.floor,
+    cap: o.cap,
+    paginate: (limit) => o.page(timeline, limit),
+    pageSize: o.pageSize,
+    maxPages: o.maxPages,
+    decrypting: () =>
+      timeline
+        .getEvents()
+        .filter((ev) => ev.isBeingDecrypted() || ev.shouldAttemptDecryption())
+        .map((ev) => o.decrypt(ev as EventOf<T>)),
+    decryptMs: o.decryptMs,
+  })
+  return { ...r, timeline }
+}
+
+// The timeline set as the pager sees it. `_eventIdToTimeline` is internal to
+// the SDK (private in its types) and is checked for at run time.
+interface MappedSet<T> {
+  getTimelines(): readonly T[]
+}
+
+// One backward page of a timeline, leaving the room's event map as the SDK
+// itself would after a reset. Paging a timeline the set has dropped maps its
+// new events to it; the next refill of the live timeline then runs into
+// them, and the SDK splices the live timeline onto the dropped one: the rest
+// of that page goes into the dropped timeline, the live one stops short of
+// the anchor, and its back token is cleared, which reads as the start of the
+// room (shown with matrix-js-sdk 41.6.0 in the check). So after a page of a
+// dropped timeline, what the map holds for dropped timelines is forgotten,
+// as the reset forgot it.
+export function pagerFor<T>(
+  set: MappedSet<T>,
   page: (timeline: T, limit: number) => Promise<boolean>,
-): (limit: number) => Promise<boolean> {
-  return async (limit) => {
-    const tl = live()
-    const more = await page(tl, limit)
-    return more || tl !== live()
+): (timeline: T, limit: number) => Promise<boolean> {
+  return async (timeline, limit) => {
+    try {
+      return await page(timeline, limit)
+    } finally {
+      if (!set.getTimelines().includes(timeline)) forgetDropped(set)
+    }
   }
+}
+
+let reportedNoMap = false
+function forgetDropped<T>(set: MappedSet<T>): void {
+  const map = (set as unknown as { _eventIdToTimeline?: unknown })._eventIdToTimeline
+  if (!(map instanceof Map)) {
+    if (!reportedNoMap) {
+      reportedNoMap = true
+      reportIgnored('timeline: no event map in this SDK, a refill after a flood may stop short', new Error('EventTimelineSet._eventIdToTimeline missing'))
+    }
+    return
+  }
+  const held = new Set(set.getTimelines())
+  for (const [id, tl] of map as Map<string, T>) if (!held.has(tl)) map.delete(id)
+}
+
+// The view a refill that landed leaves: the rows of the timeline it refilled,
+// with what was deleted while it ran marked on them, and the anchor the next
+// run refills to. A deletion reaches only events the room can find, and a
+// timeline the room has dropped is not searched, so a deletion of one of its
+// events is marked here, and `gone` is kept until a rebuild from the live
+// timeline, whose events the deletion did reach.
+export function settledView<E extends GapEvent, I extends { id: string; kind: string; cells?: (C | null)[] }, C>(o: {
+  timeline: { getEvents(): E[] }
+  live: unknown
+  gone: Set<string>
+  build: (events: E[]) => I[]
+  cellId: (cell: C) => string | undefined
+}): { items: I[]; anchor: string | null } {
+  const events = o.timeline.getEvents()
+  const items = markDeleted(o.build(events), o.gone, o.cellId)
+  if (o.timeline === o.live) o.gone.clear()
+  return { items, anchor: oldestSent(events) }
 }
 
 export type RefillOutcome<R> = { ok: true; result: R } | { ok: false; error: unknown }
@@ -300,7 +409,12 @@ export interface RefillRunner {
 }
 
 // Runs one refill at a time. Bursts that arrive while it runs share ONE
-// follow-up run, and the view is rebuilt once, when the last run settles.
+// follow-up run. Every run that lands rebuilds the view, even with the
+// follow-up queued: in a steady flood a run is queued behind every run, and
+// rebuilding only once nothing was queued held the view for as long as the
+// flood lasted (28 s on the throwaway stack, 2027-01-02). The rebuild comes
+// first, so the follow-up refills to the anchor it left. A run that fails
+// with one queued is not reported: the follow-up is the retry.
 export function createRefillRunner<R>(o: {
   run: () => Promise<R>
   onSettled: (out: RefillOutcome<R>) => void
@@ -311,13 +425,16 @@ export function createRefillRunner<R>(o: {
   let disposed = false
   const settle = (out: RefillOutcome<R>) => {
     if (disposed) return
-    if (again) {
-      start()
-      return
+    const queued = again
+    if (!queued) {
+      running = false
+      hasFailed = !out.ok
     }
-    running = false
-    hasFailed = !out.ok
-    o.onSettled(out)
+    try {
+      if (out.ok || !queued) o.onSettled(out)
+    } finally {
+      if (queued) start()
+    }
   }
   const start = () => {
     running = true

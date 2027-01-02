@@ -18,17 +18,25 @@
 //    resets the room's MAIN timeline from prev_batch with no forward token
 //    (resetMainTimeline). Threads are left alone, and messages still being
 //    sent are carried over, so the reader's own things survive.
-//  - useTimeline keeps the view on screen, refills the fresh timeline back to
-//    the oldest event the reader had (refillTimeline), waits, within a time
-//    limit, for what that fetched to decrypt, rebuilds once, and
-//    shares one refill between bursts that arrive while it runs
-//    (createRefillRunner). A refill that fails keeps the old view and says
-//    so. A deletion that arrives meanwhile is applied to the old view
-//    (markDeleted).
+//  - useTimeline keeps the view on screen, refills the timeline live when the
+//    run starts back to the oldest event the reader had, waits, within a
+//    time limit, for what that fetched to decrypt, and rebuilds from THAT
+//    timeline even when a later burst has replaced it (refillPinned,
+//    settledView). Bursts that arrive while a refill runs share one
+//    follow-up run, and every run that lands rebuilds the view
+//    (createRefillRunner). A page of a replaced timeline leaves the room's
+//    event map as the reset left it (pagerFor), proven on the SDK's own
+//    timeline set. A refill that fails keeps the old view and says so. A
+//    deletion that arrives meanwhile is applied to the old view and to a
+//    rebuild from a replaced timeline (markDeleted, settledView).
 //
 // What is NOT proven here: the behaviour against a live homeserver. The
 // emitter below is Node's own EventEmitter standing in for SlidingSync, and
 // the room is a fake with the members the watcher uses.
+//
+// This check loads the SDK's EventTimelineSet and MatrixEvent at run time
+// (sdkTimelines below). The modules under check still import SDK types only
+// (O-tp9); the SDK is already a dependency, so nothing new is installed.
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import {
@@ -39,18 +47,24 @@ import {
   createRefillRunner,
   isTimelineGap,
   isUnsentEcho,
-  livePager,
   markDeleted,
   oldestSent,
+  pagerFor,
+  refillPinned,
   refillTimeline,
   resetMainTimeline,
+  settledView,
   watchTimelineGaps,
   type GapEvent,
   type GapRoom,
   type GapRoomData,
   type GapSet,
   type GapTimeline,
+  type RefillEvent,
 } from '../src/client/timelineGap.ts'
+import { EventTimelineSet } from 'matrix-js-sdk/lib/models/event-timeline-set.js'
+import { MatrixEvent } from 'matrix-js-sdk/lib/models/event.js'
+import { logger as sdkLogger } from 'matrix-js-sdk/lib/logger.js'
 
 let failures = 0
 function check(name: string, cond: boolean, extra?: unknown) {
@@ -355,15 +369,7 @@ async function refills() {
     check('a refill that never grows the timeline is bounded by the page budget',
       r.pages === REFILL_MAX_PAGES && h.asked.length === REFILL_MAX_PAGES, r)
   }
-  {
-    // A second burst replaces the live timeline while a page is in flight:
-    // the page's "no more" is about a timeline nobody shows, not the room.
-    let live = { n: 1 }
-    const page = livePager(() => live, async () => { live = { n: 2 }; return false })
-    check('a page of a timeline replaced meanwhile never says the room has ended', (await page(10)) === true)
-    const same = livePager(() => live, async () => false)
-    check('a page of the same timeline says what the server said', (await same(10)) === false)
-  }
+  await pinned()
   console.log('== the refilled events are decrypted before the view is rebuilt')
   // Measured in Firefox against a throwaway homeserver, 2027-01-02: a burst in
   // an encrypted room refilled the fresh timeline with the SAME messages the
@@ -397,6 +403,121 @@ async function refills() {
     check('a decryption that fails still settles the refill (the row is a padlock, as any undecryptable one)', r.decrypted === true, r)
   }
   check('the time limit is a few seconds, not forever and not a blink', REFILL_DECRYPT_MS >= 1000 && REFILL_DECRYPT_MS <= 10_000, REFILL_DECRYPT_MS)
+  // In a flood every refill's wait is time the reader sees no new message:
+  // it leaves room under the 3 s the view may go without one.
+  check('the decrypt wait leaves room under 3 s for the pages', REFILL_DECRYPT_MS <= 2000, REFILL_DECRYPT_MS)
+}
+
+// ------------------------------------------------------------ pinned refill
+// A room whose history is $e1 (newest) and older. A timeline holds its
+// `depth` newest history events, then any newer events only it has (what
+// arrived after the gap that made it). Each page adds the next `limit`.
+class PEv implements RefillEvent {
+  status: string | null = null
+  readonly id: string
+  readonly encrypted: boolean
+  constructor(id: string, encrypted: boolean) { this.id = id; this.encrypted = encrypted }
+  getId() { return this.id }
+  isBeingDecrypted() { return false }
+  shouldAttemptDecryption() { return this.encrypted }
+}
+class PTl {
+  private cache = new Map<number, PEv>()
+  private readonly newer: PEv[]
+  depth: number
+  readonly encrypted: boolean
+  constructor(depth: number, newer: string[] = [], encrypted = false) {
+    this.depth = depth
+    this.encrypted = encrypted
+    this.newer = newer.map((id) => new PEv(id, false))
+  }
+  private ev(n: number) {
+    let e = this.cache.get(n)
+    if (!e) { e = new PEv('$e' + n, this.encrypted); this.cache.set(n, e) }
+    return e
+  }
+  getEvents(): PEv[] {
+    const out: PEv[] = []
+    for (let n = this.depth; n >= 1; n--) out.push(this.ev(n))
+    return [...out, ...this.newer]
+  }
+}
+const rows = (events: PEv[]) => events.map((e) => ({ id: e.getId(), kind: 'message' }))
+const pinnedArgs = { floor: 60, cap: REFILL_CAP, pageSize: 100, maxPages: REFILL_MAX_PAGES }
+const noCells = () => undefined
+
+async function pinned() {
+  console.log('== a refill keeps the timeline it started on, whatever replaces it')
+  {
+    // A burst replaces the live timeline while the run waits for what it
+    // fetched to decrypt: in a flood, nearly every run.
+    const X = new PTl(1, [], true)
+    let live = X
+    const waits: ReturnType<typeof deferred<void>>[] = []
+    const decrypted: PEv[] = []
+    const run = refillPinned({
+      ...pinnedArgs,
+      live: () => live,
+      page: async (tl, limit) => { tl.depth += limit; return true },
+      decrypt: (ev) => { decrypted.push(ev); const d = deferred<void>(); waits.push(d); return d.promise },
+      anchor: '$e240',
+      decryptMs: 60_000,
+    })
+    await tick()
+    live = new PTl(0, ['$n1'])
+    for (const w of waits) w.resolve()
+    const r = await run
+    const view = settledView({ timeline: r.timeline, live, gone: new Set(), build: rows, cellId: noCells })
+    check('a gap during the decryption wait keeps the reader\'s oldest event on screen',
+      view.items.some((i) => i.id === '$e240'), { rows: view.items.length, first: view.items[0] })
+    check('and the anchor the next run refills to is that timeline\'s oldest, not the fresh one\'s',
+      view.anchor === '$e301', view.anchor)
+    check('what was waited on to decrypt is what that timeline fetched',
+      decrypted.length === 301 && decrypted.every((e) => X.getEvents().includes(e)), decrypted.length)
+  }
+  {
+    // A burst replaces the live timeline between two pages, for a reader
+    // scrolled well up.
+    const X = new PTl(1, [], true)
+    let live = X
+    let calls = 0
+    const decrypted: PEv[] = []
+    const r = await refillPinned({
+      ...pinnedArgs,
+      live: () => live,
+      page: async (tl, limit) => {
+        tl.depth += limit
+        if (++calls === 2) live = new PTl(0, ['$n1'])
+        return true
+      },
+      decrypt: (ev) => { decrypted.push(ev); return Promise.resolve() },
+      anchor: '$e350',
+      decryptMs: 60_000,
+    })
+    const view = settledView({ timeline: r.timeline, live, gone: new Set(), build: rows, cellId: noCells })
+    check('a gap during paging keeps the reader\'s oldest event on screen',
+      r.joined && !r.reachedStart && view.items.some((i) => i.id === '$e350'),
+      { joined: r.joined, reachedStart: r.reachedStart, rows: view.items.length })
+    check('and the anchor', view.anchor === '$e401', view.anchor)
+    check('and waits on what it fetched, not on the fresh timeline',
+      decrypted.length === 401 && decrypted.every((e) => X.getEvents().includes(e)), decrypted.length)
+  }
+  {
+    // The page of a replaced timeline answered "no more": that is the start
+    // of the room for the timeline the view is built from.
+    const X = new PTl(1)
+    let live = X
+    const r = await refillPinned({
+      ...pinnedArgs,
+      live: () => live,
+      page: async (tl) => { tl.depth = 21; live = new PTl(0, ['$n1']); return false },
+      decrypt: () => Promise.resolve(),
+      anchor: '$e240',
+      decryptMs: 1000,
+    })
+    check('the start of the room, reached on the timeline the view is built from, is the start',
+      r.reachedStart && r.timeline === X, { reachedStart: r.reachedStart, kept: r.timeline === X })
+  }
 }
 
 // ------------------------------------------------------------------- runner
@@ -413,9 +534,10 @@ async function runners() {
   {
     const runs: ReturnType<typeof deferred<string>>[] = []
     const settled: unknown[] = []
+    const order: string[] = []
     const runner = createRefillRunner({
-      run: () => { const d = deferred<string>(); runs.push(d); return d.promise },
-      onSettled: (o) => { settled.push(o) },
+      run: () => { order.push('run'); const d = deferred<string>(); runs.push(d); return d.promise },
+      onSettled: (o) => { order.push('rebuild'); settled.push(o) },
     })
     runner.gap()
     await tick()
@@ -426,13 +548,57 @@ async function runners() {
     check('bursts during a refill start nothing new meanwhile', runs.length === 1)
     runs[0].resolve('first')
     await tick()
-    check('they share ONE follow-up run once it lands', runs.length === 2 && settled.length === 0, { runs: runs.length, settled })
+    // A steady flood queues a run behind every run. Rebuilding only when
+    // nothing is queued held the view for as long as the flood lasted:
+    // 28 s on the throwaway stack, 2027-01-02.
+    check('a run that lands rebuilds the view even with another queued',
+      settled.length === 1 && JSON.stringify(settled[0]) === JSON.stringify({ ok: true, result: 'first' }), settled)
+    check('and the bursts behind it share ONE follow-up run, still holding the view',
+      runs.length === 2 && runner.busy(), { runs: runs.length })
+    check('which starts after the rebuild, so it refills to the anchor the rebuild left',
+      order.join(' ') === 'run rebuild run', order)
     runs[1].resolve('second')
     await tick()
-    check('and the view is rebuilt once, from the last run',
-      settled.length === 1 && JSON.stringify(settled[0]) === JSON.stringify({ ok: true, result: 'second' }), settled)
+    check('the follow-up rebuilds the view again when it lands',
+      settled.length === 2 && JSON.stringify(settled[1]) === JSON.stringify({ ok: true, result: 'second' }), settled)
     check('then the runner is idle', !runner.busy() && !runner.failed())
   }
+  {
+    // The flood itself: a gap lands on every tick, each run takes three.
+    const runs: ReturnType<typeof deferred<string>>[] = []
+    let rebuilds = 0
+    const runner = createRefillRunner({
+      run: () => { const d = deferred<string>(); runs.push(d); return d.promise },
+      onSettled: () => { rebuilds++ },
+    })
+    for (let t = 0; t < 60; t++) {
+      runner.gap()
+      if (t % 3 === 2) runs[runs.length - 1].resolve('landed')
+      await tick()
+    }
+    check('a gap every tick gives a rebuild after every run that ended well, not once at the end',
+      rebuilds >= 19 && rebuilds === runs.length - 1, { rebuilds, runs: runs.length })
+  }
+  {
+    // A run that fails with another queued: the follow-up is the retry.
+    const runs: ReturnType<typeof deferred<string>>[] = []
+    const settled: { ok: boolean }[] = []
+    const runner = createRefillRunner({
+      run: () => { const d = deferred<string>(); runs.push(d); return d.promise },
+      onSettled: (o) => { settled.push(o) },
+    })
+    runner.gap()
+    await tick()
+    runner.gap()
+    runs[0].reject(new Error('network'))
+    await tick()
+    check('a run that fails with another queued is not shown as failed; the follow-up runs',
+      settled.length === 0 && runs.length === 2 && runner.busy() && !runner.failed(), { settled, runs: runs.length })
+    runs[1].resolve('ok')
+    await tick()
+    check('and its landing rebuilds the view', settled.length === 1 && settled[0].ok && !runner.busy(), settled)
+  }
+
   {
     const runs: ReturnType<typeof deferred<string>>[] = []
     const settled: { ok: boolean }[] = []
@@ -513,7 +679,69 @@ function deletions() {
   const all = markDeleted(items, new Set(['$g1', '$g2']), cellId)
   check('a gallery whose every picture is deleted shows as deleted', all[2].kind === 'redacted', all[2])
   check('nothing deleted is the same list, so nothing re-renders', markDeleted(items, new Set(['$zz']), cellId) === items)
+
+  console.log('== a deletion during a flood survives a rebuild from the timeline the refill kept')
+  // The deletion reached the live timeline, not the one the refill kept: the
+  // SDK no longer searches a dropped timeline, so its copy is not redacted.
+  const kept = new PTl(5)
+  const live = new PTl(5, ['$n1'])
+  const gone = new Set(['$e3'])
+  const fromKept = settledView({ timeline: kept, live, gone, build: rows, cellId: noCells })
+  check('a deletion during the flood stays deleted after the rebuild from the older timeline',
+    fromKept.items.find((i) => i.id === '$e3')?.kind === 'redacted', fromKept.items)
+  check('and is remembered for the next rebuild, since that timeline never saw it', gone.has('$e3'), [...gone])
+  const fromLive = settledView({ timeline: live, live, gone, build: rows, cellId: noCells })
+  check('a rebuild from the live timeline, which the deletion reached, lets it go',
+    gone.size === 0 && fromLive.items.length === 6, { gone: [...gone], rows: fromLive.items.length })
 }
+
+// ------------------------------------------------------- the SDK's own set
+// What a page after a reset does to the room's event map, on matrix-js-sdk's
+// own EventTimelineSet. addEventsToTimeline is what paginateEventTimeline
+// lands a page with.
+async function sdkTimelines() {
+  console.log('== paging a replaced timeline leaves the map as the reset left it (matrix-js-sdk)')
+  const levels = sdkLogger as unknown as { getLevel(): number; setLevel(level: number | string): void }
+  const was = levels.getLevel()
+  levels.setLevel('silent')
+  try {
+    const ev = (n: number) => new MatrixEvent({
+      event_id: `$e${n}`, type: 'm.room.message', room_id: '!r', sender: '@a', origin_server_ts: n, content: { body: 'x' },
+    })
+    const range = (from: number, to: number) => {
+      const out: MatrixEvent[] = []
+      for (let n = from; n >= to; n--) out.push(ev(n))
+      return out
+    }
+    const set = new EventTimelineSet(undefined, { timelineSupport: true })
+    const X = set.getLiveTimeline()
+    // What the reader sees: $e50 (oldest) to $e59.
+    for (let n = 50; n < 60; n++) set.addLiveEvent(ev(n), { addToState: false })
+    // A gap: the reset with no forward token drops X.
+    set.resetLiveTimeline('tokY', undefined)
+    const Y = set.getLiveTimeline()
+    set.addLiveEvent(ev(100), { addToState: false })
+    const pager = pagerFor(set, async (tl) => {
+      if (tl === X) set.addEventsToTimeline(range(49, 40), true, false, tl, 'tokX2')
+      else set.addEventsToTimeline(range(99, 40), true, false, tl, 'tokY2')
+      return true
+    })
+    // A run's page of X was in flight across the reset, and lands now.
+    await pager(X, 10)
+    check('the page of the replaced timeline lands in it', X.getEvents().length === 20, X.getEvents().length)
+    // The next run refills the live timeline back to the anchor.
+    await pager(Y, 60)
+    const ys = Y.getEvents()
+    check('the next refill of the live timeline reaches the anchor and keeps all it paged',
+      ys.length === 61 && ys[0].getId() === '$e40', { len: ys.length, oldest: ys[0]?.getId() })
+    check('its back token is the page\'s, so the start of the room is not claimed',
+      Y.getPaginationToken('b' as never) === 'tokY2', Y.getPaginationToken('b' as never))
+    check('and it is not spliced onto the replaced timeline', Y.getNeighbouringTimeline('b' as never) === null)
+  } finally {
+    levels.setLevel(was)
+  }
+}
+
 
 // ------------------------------------------------------------------- wiring
 function wiring() {
@@ -535,17 +763,20 @@ function wiring() {
   const onReset = tl.slice(tl.indexOf('const onReset'), tl.indexOf('const onDecrypted'))
   check('a main-timeline reset hands the gap to the runner', /runner\.gap\(\)/.test(onReset))
   const runnerSrc = tl.slice(tl.indexOf('createRefillRunner({'), tl.indexOf('const scheduleRefresh'))
-  check('the runner refills the live timeline', /refillTimeline\(/.test(runnerSrc))
+  check('the runner refills the timeline live when it starts, and keeps it',
+    /refillPinned\(\{/.test(runnerSrc) && /live: \(\) => room\.getLiveTimeline\(\)/.test(runnerSrc))
   check('back to the anchor the last rebuild recorded', /anchor: anchorRef\.current/.test(runnerSrc))
   check('waiting for what the refill fetched to decrypt, within the time limit',
-    /decrypting: \(\) =>/.test(runnerSrc) && /decryptEventIfNeeded\(/.test(runnerSrc) && /decryptMs: REFILL_DECRYPT_MS/.test(runnerSrc))
+    /decrypt: \(ev\) => client\.decryptEventIfNeeded\(ev\)/.test(runnerSrc) && /decryptMs: REFILL_DECRYPT_MS/.test(runnerSrc))
   check('within the floor, the cap and the page budget',
     /floor: INITIAL_SCROLLBACK/.test(runnerSrc) && /cap: REFILL_CAP/.test(runnerSrc) && /maxPages: REFILL_MAX_PAGES/.test(runnerSrc))
-  check('paging the LIVE timeline backwards, aware it may be replaced',
-    /livePager\(/.test(runnerSrc) && /paginateEventTimeline\(tl, \{ backwards: true/.test(runnerSrc))
+  check('paging backwards through the main set\'s pager, which forgets dropped timelines',
+    /pagerFor\(main, \(tl, limit\) => client\.paginateEventTimeline\(tl, \{ backwards: true/.test(runnerSrc))
   check('a failed refill is reported (G-tc05) and shown', /reportIgnored\('timeline: refill/.test(runnerSrc) && /setRefillFailed\(true\)/.test(runnerSrc))
-  check('a refill that lands rebuilds the view and clears the failure',
-    /refresh\(\)[\s\S]*setRefillFailed\(false\)/.test(runnerSrc))
+  check('a refill that lands rebuilds the view from the timeline it kept, with its anchor, and clears the failure',
+    /settledView\(\{[\s\S]*timeline: out\.result\.timeline/.test(runnerSrc) && /gone,/.test(runnerSrc) &&
+      /anchorRef\.current = view\.anchor/.test(runnerSrc) && /setItems\(view\.items\)[\s\S]*setRefillFailed\(false\)/.test(runnerSrc))
+  check('and never from whatever is live when it settles', !/refresh\(\)/.test(runnerSrc))
   check('the start of the room is claimed only by a refill that landed', /result\.reachedStart\) setAtStart\(true\)/.test(runnerSrc))
   const sched = tl.slice(tl.indexOf('const scheduleRefresh'), tl.indexOf('queueMicrotask'))
   check('while a refill runs or has failed, live changes do not collapse the view', /runner\.busy\(\)/.test(sched), sched.slice(0, 200))
@@ -595,6 +826,7 @@ function wiring() {
 await refills()
 await runners()
 deletions()
+await sdkTimelines()
 wiring()
 if (failures) {
   console.log(`\n${failures} FAILED`)
