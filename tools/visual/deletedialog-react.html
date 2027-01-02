@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Mounts the REAL DeleteDialog on a made-up 20-picture gallery, against a
+     fake client, at whatever viewport the driver gives it (deletedialog.mjs
+     uses a phone, 360x640). Three cases: the whole gallery, a whole gallery
+     with 4 of its 24 not here, and one picture kept with the caption going.
+     Reports, measured in the engine that loads it, whether the box fits the
+     screen and whether anything in it would scroll. Served by a dev server
+     running this tree: /tools/visual/deletedialog-react.html
+     Proves what the dialog draws; nothing against a live homeserver. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html, body { margin: 0; background: var(--mod-surface, #12110f); }</style>
+</head>
+<body>
+<pre id="result" style="color:#ccc; padding: 0 12px; white-space: pre-wrap">running</pre>
+<script type="module" src="./deletedialog-react.tsx"></script>
+</body>
+</html>

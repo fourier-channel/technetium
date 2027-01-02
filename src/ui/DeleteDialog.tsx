@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 import { eventPreview } from '../client/eventPreview'
 import { encryptedFileOf, encryptedThumbnailOf } from '../client/encryptedFile'
 import { parseMxc } from '../client/media'
 import { JAILED_TEXT, usePopPhase } from '../client/withheldMedia'
-import { confirmWords, galleryIdOf, gallerySet, outcomeWords, progressWords, type GalleryMember } from '../client/galleryDelete'
-import { deleteEvents, isGallerySending, watchGallery } from '../client/galleryDeleteRun'
+import { confirmWords, LOADING_WORDS, outcomeWords, pagerWords, progressWords, tilePage } from '../client/galleryDelete'
+import { deleteRunner, loadRest, needsMore, planFor, type DeletePhase, type DeletePlan, type DeleteRunner } from '../client/galleryDeleteRun'
 import { AuthedImage } from './AuthedImage'
 import { imageMeta } from './mediaSequence'
 
@@ -15,57 +15,18 @@ import { imageMeta } from './mediaSequence'
 //
 // A plain message: confirm, remove. A gallery: every picture of it is shown
 // and picked; a tap keeps one. The set is the target's gallery id FROM THE
-// SAME SENDER (client/galleryDelete.ts), read from every timeline this
-// browser holds the gallery in. Deleting the whole of it also stops the rest
-// of a send still running here and removes pictures of it that land later.
+// SAME SENDER, read from every timeline this browser holds the gallery in;
+// when the sender's own count says some are not loaded, the dialog first
+// loads around the target (bounded) and, if some are still not here, says so
+// rather than "all". Deleting the whole of it also stops the rest of a send
+// still running here and removes pictures of it that land later. What is
+// decided, and the run itself, live in client/galleryDelete.ts and
+// client/galleryDeleteRun.ts, both checked; this file only draws them.
 //
 // Deliberately a modal rather than an inline "click again to confirm": the
 // action bar sits under the pointer, and a second click landing on a button
 // that changed meaning is how people delete the wrong message.
 // ---------------------------------------------------------------------------
-
-interface Plan {
-  roomId: string
-  sender: string
-  galleryId: string | null
-  ids: string[]
-  byId: Map<string, MatrixEvent>
-  gallery: boolean
-  stillSending: boolean
-}
-
-function planFor(client: MatrixClient, target: MatrixEvent, cells: readonly (MatrixEvent | null)[] | undefined): Plan {
-  const roomId = target.getRoomId() ?? ''
-  const sender = target.getSender() ?? ''
-  const galleryId = galleryIdOf(target.getContent())
-  const byId = new Map<string, MatrixEvent>()
-  const members: GalleryMember[] = []
-  const take = (e: MatrixEvent | null | undefined) => {
-    const id = e?.getId()
-    if (!e || !id || byId.has(id)) return
-    byId.set(id, e)
-    members.push({ eventId: id, sender: e.getSender() ?? '', galleryId: galleryIdOf(e.getContent()), redacted: e.isRedacted() })
-  }
-  take(target)
-  if (galleryId !== null) {
-    // What is on screen first, then every timeline this browser holds it in:
-    // the thread's, the room's live one, and the one the target sits in.
-    for (const e of cells ?? []) take(e)
-    for (const e of target.getThread()?.liveTimeline.getEvents() ?? []) take(e)
-    const room = client.getRoom(roomId)
-    for (const e of room?.getLiveTimeline().getEvents() ?? []) take(e)
-    const id = target.getId()
-    if (room && id) for (const e of room.getTimelineForEvent(id)?.getEvents() ?? []) take(e)
-  }
-  const ids = gallerySet({ eventId: target.getId() ?? '', sender, galleryId }, members)
-  const stillSending = galleryId !== null && isGallerySending(client, roomId, sender, galleryId)
-  return { roomId, sender, galleryId, ids, byId, gallery: galleryId !== null && (ids.length > 1 || stillSending), stillSending }
-}
-
-type Phase =
-  | { kind: 'confirm' }
-  | { kind: 'running'; done: number; total: number }
-  | { kind: 'failed'; total: number; failed: string[] }
 
 export function DeleteDialog({
   client,
@@ -78,21 +39,49 @@ export function DeleteDialog({
   cells?: (MatrixEvent | null)[]
   onClose: () => void
 }) {
-  const [plan] = useState(() => planFor(client, target, cells))
+  // The cells as the dialog opened: a re-render of the timeline behind it
+  // must not start the loading again.
+  const [openCells] = useState(cells)
+  const [plan, setPlan] = useState<DeletePlan>(() => planFor(client, target, openCells))
+  const [mustLoad] = useState(() => needsMore(plan))
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(plan.ids))
-  const [phase, setPhase] = useState<Phase>({ kind: 'confirm' })
+  const [phase, setPhase] = useState<DeletePhase>(() => (mustLoad ? { kind: 'loading' } : { kind: 'confirm' }))
+  const [page, setPage] = useState(0)
+  const runner = useRef<DeleteRunner | null>(null)
   const running = phase.kind === 'running'
 
-  const chosen = plan.ids.filter((id) => picked.has(id))
-  const words = confirmWords({ selected: chosen.length, total: plan.ids.length, gallery: plan.gallery, stillSending: plan.stillSending })
+  useEffect(() => {
+    if (!mustLoad) return
+    let live = true
+    // loadRest never rejects; the state lands after the await (G-tc01).
+    void loadRest(client, target, openCells).then((p) => {
+      if (!live) return
+      setPlan(p)
+      setPicked(new Set(p.ids))
+      setPhase({ kind: 'confirm' })
+    })
+    return () => {
+      live = false
+    }
+  }, [mustLoad, client, target, openCells])
 
-  const run = async (ids: string[], whole: boolean) => {
-    if (ids.length === 0) return
-    if (whole && plan.galleryId !== null) watchGallery(client, plan.roomId, plan.sender, plan.galleryId, ids)
-    setPhase({ kind: 'running', done: 0, total: ids.length })
-    const failed = await deleteEvents(client, plan.roomId, ids, (done) => setPhase({ kind: 'running', done, total: ids.length }))
-    if (failed.length === 0) onClose()
-    else setPhase({ kind: 'failed', total: ids.length, failed })
+  const chosen = plan.ids.filter((id) => picked.has(id))
+  const whole = chosen.length === plan.ids.length
+  const caption = plan.captionId === null || whole ? 'none' : picked.has(plan.captionId) ? 'goes' : 'stays'
+  const words = confirmWords({
+    selected: chosen.length,
+    total: plan.ids.length,
+    gallery: plan.gallery,
+    stillSending: plan.stillSending,
+    missing: plan.count !== null ? { missing: plan.missing, count: plan.count } : undefined,
+    caption,
+  })
+  const tiles = tilePage(plan.ids, page)
+
+  const start = () => {
+    const r = deleteRunner(client, plan, setPhase, onClose)
+    runner.current = r
+    void r.start(chosen)
   }
 
   const toggle = (id: string) => {
@@ -108,7 +97,14 @@ export function DeleteDialog({
     if (!running) onClose()
   }
 
-  const title = phase.kind === 'confirm' ? words.title : plan.gallery ? 'Deleting pictures' : 'Deleting message'
+  const title =
+    phase.kind === 'loading'
+      ? 'Delete pictures?'
+      : phase.kind === 'confirm'
+        ? words.title
+        : plan.gallery
+          ? 'Deleting pictures'
+          : 'Deleting message'
 
   return createPortal(
     <div
@@ -129,10 +125,12 @@ export function DeleteDialog({
       }}
     >
       <div
+        data-delete-dialog=""
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 380,
           maxWidth: 'calc(100vw - 32px)',
+          boxSizing: 'border-box',
           padding: 18,
           borderRadius: 12,
           fontFamily: 'var(--tc-ui-font, inherit)',
@@ -143,15 +141,45 @@ export function DeleteDialog({
         }}
       >
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>{title}</div>
+        {phase.kind === 'loading' && (
+          <>
+            <div role="status" aria-live="polite" style={{ fontSize: 13, color: 'var(--cpd-color-text-secondary)', marginBottom: 14 }}>
+              {LOADING_WORDS}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={onClose} style={{ fontSize: 13, padding: '5px 12px' }}>
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
         {phase.kind === 'confirm' && (
           <>
             <div style={{ fontSize: 13, color: 'var(--cpd-color-text-secondary)', marginBottom: 10 }}>{words.body}</div>
             {plan.gallery ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-                {plan.ids.map((id) => (
-                  <PickTile key={id} ev={plan.byId.get(id) ?? null} picked={picked.has(id)} onToggle={() => toggle(id)} />
-                ))}
-              </div>
+              <>
+                <div data-delete-tiles="" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: tiles.pages > 1 ? 8 : 14 }}>
+                  {tiles.items.map((id) => (
+                    <PickTile key={id} ev={plan.byId.get(id) ?? null} picked={picked.has(id)} onToggle={() => toggle(id)} />
+                  ))}
+                </div>
+                {tiles.pages > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14, fontSize: 12 }}>
+                    <button type="button" disabled={tiles.page === 0} onClick={() => setPage(tiles.page - 1)} style={{ fontSize: 12, padding: '3px 10px' }}>
+                      Previous
+                    </button>
+                    <span style={{ color: 'var(--cpd-color-text-secondary)' }}>{pagerWords(tiles.page, plan.ids.length)}</span>
+                    <button
+                      type="button"
+                      disabled={tiles.page >= tiles.pages - 1}
+                      onClick={() => setPage(tiles.page + 1)}
+                      style={{ fontSize: 12, padding: '3px 10px' }}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <div
                 style={{
@@ -174,13 +202,7 @@ export function DeleteDialog({
               <button type="button" onClick={onClose} style={{ fontSize: 13, padding: '5px 12px' }}>
                 Cancel
               </button>
-              <button
-                type="button"
-                disabled={words.disabled}
-                onClick={() => void run(chosen, chosen.length === plan.ids.length)}
-                autoFocus
-                style={dangerButton}
-              >
+              <button type="button" disabled={words.disabled} onClick={start} autoFocus style={dangerButton}>
                 {words.button}
               </button>
             </div>
@@ -201,7 +223,7 @@ export function DeleteDialog({
                 Close
               </button>
               {/* Only what is still there; the watch, if any, is already set. */}
-              <button type="button" onClick={() => void run(phase.failed, false)} autoFocus style={dangerButton}>
+              <button type="button" onClick={() => void runner.current?.retry()} autoFocus style={dangerButton}>
                 Try again
               </button>
             </div>
@@ -239,8 +261,8 @@ function PickTile({ ev, picked, onToggle }: { ev: MatrixEvent | null; picked: bo
       onClick={onToggle}
       style={{
         position: 'relative',
-        width: 72,
-        height: 72,
+        width: 64,
+        height: 64,
         padding: 0,
         borderRadius: 6,
         overflow: 'hidden',

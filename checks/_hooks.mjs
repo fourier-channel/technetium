@@ -58,6 +58,12 @@ registerHooks({
   },
 
   load(url, context, nextLoad) {
+    // A component's `import './x.css'` is for the bundler: it has no value to
+    // import, and a check has no stylesheet to apply it to. It loads as an
+    // empty module; whether the CSS makes the shape is tools/visual's job.
+    if (url.startsWith('file:') && url.endsWith('.css')) {
+      return { format: 'module', shortCircuit: true, source: '' }
+    }
     if (url.startsWith('file:') && /\.tsx?$/.test(url)) {
       const path = fileURLToPath(url)
       const raw = readFileSync(path, 'utf8')

@@ -19,6 +19,11 @@ import {
   progressWords,
   outcomeWords,
   LATE_WATCH_MS,
+  galleryCountOf,
+  carriesCaption,
+  tilePage,
+  pagerWords,
+  TILES_PER_PAGE,
   type GalleryMember,
 } from '../src/client/galleryDelete.ts'
 const { toItems } = await import('../src/client/useTimeline.ts')
@@ -108,6 +113,41 @@ console.log('\n-- words --')
   check('a single message that failed', outcomeWords({ total: 1, failed: 1 }) === 'It could not be deleted and is still there.', outcomeWords({ total: 1, failed: 1 }))
 }
 
+console.log('\n-- counts, captions, the rest not here, paging --')
+{
+  const g = (extra: Record<string, unknown>, gal: Record<string, unknown> = { id: 'b1' }) => ({ msgtype: 'm.image', url: 'mxc://x.net/1', body: 'p.png', 'net.41chan.gallery': gal, ...extra })
+  check('galleryCountOf: the sender\'s count', galleryCountOf(g({}, { id: 'b1', count: 7 })) === 7)
+  check('galleryCountOf: none, zero, a fraction, a huge number, or no gallery: null',
+    [g({}), g({}, { id: 'b1', count: 0 }), g({}, { id: 'b1', count: 2.5 }), g({}, { id: 'b1', count: 100000 }), { msgtype: 'm.image', body: 'x', 'net.41chan.gallery': { count: 3 } }].every((c) => galleryCountOf(c) === null))
+  check('carriesCaption: body is the caption, filename the name', carriesCaption(g({ body: 'made-up caption', filename: 'p.png' })))
+  check('carriesCaption: not without a filename, nor when they match, nor outside a gallery',
+    !carriesCaption(g({})) && !carriesCaption(g({ filename: 'p.png' })) && !carriesCaption({ msgtype: 'm.image', body: 'c', filename: 'p.png' }))
+
+  const lost = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 2, count: 7 } })
+  check('whole, with some not here: never "all"', !/\ball\b/.test(lost.body) && /these 5 pictures/.test(lost.body) && lost.title === 'Delete these pictures?', lost)
+  check('and says how many are not here and that they are not touched', /2 of the gallery's 7 are not here/.test(lost.body) && /They are not touched/.test(lost.body), lost.body)
+  const one = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 1, count: 6 } })
+  check('one not here: singular', /1 of the gallery's 6 is not here/.test(one.body) && /It is not touched/.test(one.body), one.body)
+  const sending = confirmWords({ selected: 3, total: 3, gallery: true, stillSending: true, missing: { missing: 2, count: 5 } })
+  check('still sending: the rest are on their way, not missing', !/not here/.test(sending.body) && /all 3/.test(sending.body), sending.body)
+  const none = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 0, count: 5 } })
+  check('nothing missing: all', /all 5 pictures/.test(none.body) && none.title === 'Delete gallery?', none)
+  const goes = confirmWords({ selected: 2, total: 4, gallery: true, stillSending: false, caption: 'goes' })
+  const stays = confirmWords({ selected: 2, total: 4, gallery: true, stillSending: false, caption: 'stays' })
+  const nocap = confirmWords({ selected: 2, total: 4, gallery: true, stillSending: false, caption: 'none' })
+  check('the caption goes with the first picture', /caption is on the first picture, so it goes with it/.test(goes.body), goes.body)
+  check('or stays with it', /so it stays/.test(stays.body), stays.body)
+  check('and is not mentioned when it does not apply', !/caption/.test(nocap.body), nocap.body)
+
+  const ids = Array.from({ length: 20 }, (_, i) => i)
+  const p0 = tilePage(ids, 0)
+  const p1 = tilePage(ids, 1)
+  check('tiles page 12 at a time', TILES_PER_PAGE === 12 && p0.items.length === 12 && p1.items.length === 8 && p0.pages === 2, [p0, p1])
+  check('a page past the end is the last page', tilePage(ids, 9).page === 1 && tilePage(ids, -3).page === 0)
+  check('an empty set is one empty page', tilePage([], 0).pages === 1 && tilePage([], 0).items.length === 0)
+  check('pager words', pagerWords(0, 20) === '1-12 of 20' && pagerWords(1, 20) === '13-20 of 20', [pagerWords(0, 20), pagerWords(1, 20)])
+}
+
 console.log('\n-- the timeline groups by the same rule --')
 {
   const base = (id: string, sender: string, ts: number, content: any): any => ({
@@ -138,7 +178,10 @@ console.log('\n-- wiring --')
   check('Delete no longer redacts a single event in place', !/client\.redactEvent\(roomId, eventId\)/.test(verbs))
   check('Delete opens the gallery-aware dialog', /DeleteDialog/.test(verbs))
   const dialog = readFileSync(new URL('../src/ui/DeleteDialog.tsx', import.meta.url), 'utf8')
-  check('the dialog reads its set through gallerySet', /gallerySet\(/.test(dialog))
+  const run = readFileSync(new URL('../src/client/galleryDeleteRun.ts', import.meta.url), 'utf8')
+  check('the dialog reads its set through planFor, which uses gallerySet', /planFor\(/.test(dialog) && /gallerySet\(/.test(run))
+  check('and runs through deleteRunner (checked in galleryDeleteRun.check.ts)', /deleteRunner\(/.test(dialog))
+  check('the composer sends each picture through the gallery send', /gsend\.send\(/.test(readFileSync(new URL('../src/ui/Composer.tsx', import.meta.url), 'utf8')))
   check('the dialog offers to try again', /Try again/.test(dialog))
   const composer = readFileSync(new URL('../src/ui/Composer.tsx', import.meta.url), 'utf8')
   check('the composer registers each gallery it sends', /beginGallerySend\(/.test(composer))

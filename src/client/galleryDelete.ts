@@ -32,6 +32,27 @@ export function galleryIdOf(content: unknown): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null
 }
 
+/**
+ * How many pictures the sender said the gallery has, or null. Written by the
+ * sender like the id, so it is a hint for how far to look, never a promise.
+ */
+export function galleryCountOf(content: unknown): number | null {
+  if (galleryIdOf(content) === null) return null
+  const n = ((content as Record<string, unknown>)[GALLERY_FIELD] as { count?: unknown }).count
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null
+}
+
+/**
+ * Does this picture carry the gallery's caption? The composer puts the caption
+ * on the first picture only: its body is the caption and its real name moves
+ * to `filename` (ui/Composer.tsx buildImageContent, MSC2530).
+ */
+export function carriesCaption(content: unknown): boolean {
+  if (galleryIdOf(content) === null) return false
+  const c = content as Record<string, unknown>
+  return typeof c.filename === 'string' && typeof c.body === 'string' && c.body.length > 0 && c.body !== c.filename
+}
+
 export interface GalleryMember {
   eventId: string
   sender: string
@@ -108,8 +129,20 @@ export interface ConfirmWords {
  * The confirmation. `selected` of `total` pictures are picked (a plain message
  * is 1 of 1, `gallery` false). `stillSending`: this browser is still sending
  * the rest of the gallery, which deleting the whole of it stops.
+ *
+ * `missing`: the sender said the gallery has `count` pictures and `missing` of
+ * them are not in this browser even after looking (already deleted, or too
+ * far away to load) -- so "all" is never said. `caption`: the picked set takes
+ * the captioned first picture with it ('goes') or keeps it ('stays').
  */
-export function confirmWords(o: { selected: number; total: number; gallery: boolean; stillSending: boolean }): ConfirmWords {
+export function confirmWords(o: {
+  selected: number
+  total: number
+  gallery: boolean
+  stillSending: boolean
+  missing?: { missing: number; count: number }
+  caption?: 'goes' | 'stays' | 'none'
+}): ConfirmWords {
   const gone = 'This removes it for everyone. It cannot be undone.'
   if (!o.gallery) return { title: 'Delete message?', body: gone, button: 'Delete', disabled: false }
   const whole = o.selected === o.total
@@ -117,21 +150,52 @@ export function confirmWords(o: { selected: number; total: number; gallery: bool
   if (o.selected === 0) {
     return { title: 'Delete pictures?', body: 'Nothing is picked. Tap a picture to delete it.', button: 'Delete', disabled: true }
   }
+  const lost = o.missing && o.missing.missing > 0 && !o.stillSending ? o.missing : null
+  const away = lost
+    ? ` ${lost.missing} of the gallery's ${lost.count} ${lost.missing === 1 ? 'is' : 'are'} not here: already deleted, or not loaded in this browser. ${lost.missing === 1 ? 'It is' : 'They are'} not touched.`
+    : ''
+  const cap =
+    o.caption === 'goes'
+      ? ' The caption is on the first picture, so it goes with it.'
+      : o.caption === 'stays'
+        ? ' The caption is on the first picture, so it stays.'
+        : ''
   if (whole) {
     const stop = o.stillSending ? ' The pictures still sending stop, and any that arrive are removed too.' : ''
+    const what = lost ? `these ${pictures(o.total)}` : `all ${pictures(o.total)}`
     return {
-      title: 'Delete gallery?',
-      body: `This removes all ${pictures(o.total)} for everyone. It cannot be undone.${stop} ${pick}`,
+      title: lost ? 'Delete these pictures?' : 'Delete gallery?',
+      body: `This removes ${what} for everyone. It cannot be undone.${stop}${away} ${pick}`,
       button: `Delete ${pictures(o.selected)}`,
       disabled: false,
     }
   }
   return {
     title: o.selected === 1 ? 'Delete this picture?' : `Delete ${o.selected} of ${o.total} pictures?`,
-    body: `This removes ${o.selected === 1 ? 'it' : 'them'} for everyone; the rest of the gallery stays. It cannot be undone. ${pick}`,
+    body: `This removes ${o.selected === 1 ? 'it' : 'them'} for everyone; the rest of the gallery stays. It cannot be undone.${cap}${away} ${pick}`,
     button: `Delete ${pictures(o.selected)}`,
     disabled: false,
   }
+}
+
+/** While the dialog looks for the pictures of a gallery this browser has not loaded. */
+export const LOADING_WORDS = 'Finding the rest of the gallery...'
+
+/** Tiles shown at once, so a large gallery pages instead of scrolling on a phone. */
+export const TILES_PER_PAGE = 12
+
+/** The ids on page `page` (from 0), clamped to the last page. */
+export function tilePage<T>(ids: readonly T[], page: number): { items: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(ids.length / TILES_PER_PAGE))
+  const p = Math.min(Math.max(0, Math.floor(page)), pages - 1)
+  return { items: ids.slice(p * TILES_PER_PAGE, (p + 1) * TILES_PER_PAGE), page: p, pages }
+}
+
+/** "13-20 of 20". */
+export function pagerWords(page: number, total: number): string {
+  const first = page * TILES_PER_PAGE + 1
+  const last = Math.min(total, (page + 1) * TILES_PER_PAGE)
+  return `${first}-${last} of ${total}`
 }
 
 /** While it runs: `done` of `total` already removed. */

@@ -570,8 +570,9 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
     const remaining = [...atts]
     let failed = false
     // Registered while it sends, so Delete on the part already shown can stop
-    // the rest (client/galleryDeleteRun.ts). A picture already on its way when
-    // that happens still lands, and the delete's watch removes it.
+    // the rest (client/galleryDeleteRun.ts). A picture still uploading then is
+    // not sent; one the server already took still lands, and the delete's
+    // watch removes it.
     const gsend = beginGallerySend(client, room.roomId, client.getUserId() ?? '', batchId)
     let cancelled = false
     try {
@@ -607,10 +608,14 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
                 count: atts.length,
                 layout,
               }, up.encrypted, cap ? captionMentions : {})
-              return client.sendMessage(
-                room.roomId,
-                threadId ?? null,
-                content as unknown as Parameters<typeof client.sendMessage>[2],
+              // Skipped (resolves null) when the gallery was deleted while
+              // this picture uploaded: it is then never sent.
+              return gsend.send(() =>
+                client.sendMessage(
+                  room.roomId,
+                  threadId ?? null,
+                  content as unknown as Parameters<typeof client.sendMessage>[2],
+                ),
               )
             },
           })
