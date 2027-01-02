@@ -36,7 +36,13 @@ export function waitForFirstSync(listen: (onState: (state: string) => void) => (
       settled = true
       stop?.()
       if (v === 'ready') resolve()
-      else reject(new Error('Sync failed'))
+      else {
+        // Named, so a resume that ends here is read as the server not
+        // answering (resumeWait.ts serverUnreachable), not as a local fault.
+        const err = new Error('Sync failed')
+        err.name = 'FirstSyncFailed'
+        reject(err)
+      }
     }
     stop = listen(onState)
     // A listener that heard its answer while being added removes itself now.

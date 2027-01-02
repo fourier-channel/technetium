@@ -548,7 +548,6 @@ for (const reason of SESSION_END_REASONS) {
 check('logout, purge and revoked sign out of the booru and revoke',
   ['logout', 'purge', 'revoked'].every((r) => planSessionEnd(r as 'logout').signOutServerSide === true))
 check('foreign tokens NEVER revoke: they are another tab\'s live login', planSessionEnd('foreign_tokens').signOutServerSide === false)
-check('a failed resume does not either (presumed dead, user coming straight back)', planSessionEnd('resume_failed').signOutServerSide === false)
 
 console.log('== the teardown, read from source')
 {

@@ -6,6 +6,7 @@ import type { CryptoIdentityFacts, IdentityAction } from './cryptoIdentity'
 import type { KeyBackupFacts } from './keyBackup'
 import type { CryptoLoadState } from './cryptoProgress'
 import type { SignOutProgress } from './signOut'
+import type { ServerWaitState } from './resumeWait'
 
 // The client context, its value type, and the hook that reads it.
 //
@@ -25,6 +26,10 @@ export type ClientStatus =
   // the device back.
   | 'device_busy'
   | 'device_taken'
+  // A stored session could not be resumed because the server did not answer
+  // (resumeWait.ts): the session, device and sync cache are kept, nothing
+  // syncs, and it tries again by itself.
+  | 'unreachable'
 
 export interface ClientContextValue {
   client: MatrixClient | null
@@ -70,6 +75,10 @@ export interface ClientContextValue {
   dismissSignOut: () => void
   // "Use it here": take this device from the tab that has it.
   takeOverDevice: () => void
+  // While 'unreachable': how the waiting goes, and Try again now. Null and a
+  // no-op otherwise.
+  serverWait: ServerWaitState | null
+  retryResume: () => void
   // Zero mode (zero.ts): copy into memory and rebuild the client on it; and
   // leave it, writing per the choice, then reload onto disk.
   enterZero: () => Promise<void>

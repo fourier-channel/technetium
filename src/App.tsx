@@ -34,6 +34,7 @@ import { PersonCard, type PersonCardTarget } from './ui/PersonCard'
 import { SiteReset } from './ui/SiteReset'
 import { ManageSession } from './ui/ManageSession'
 import { DeviceElsewhere } from './ui/DeviceElsewhere'
+import { ServerWait } from './ui/ServerWait'
 import { ProfilePanel } from './ui/ProfilePanel'
 import { ProfilePanelContext } from './ui/profilePanelContext'
 import { LookStoreContext, useLook } from './ui/lookContext'
@@ -384,6 +385,12 @@ function App() {
   }
 
   // Pre-client beat only: a moving boot screen, never a dead "Loading".
+  // A stored session waiting for a server that did not answer its resume
+  // (client/resumeWait.ts): kept, not ended, and retried by itself.
+  if (status === 'unreachable') {
+    return <ServerWait />
+  }
+
   // Another tab of this browser has the device (client/deviceLock.ts).
   if (status === 'device_busy' || status === 'device_taken') {
     return <DeviceElsewhere which={status === 'device_busy' ? 'busy' : 'taken'} />

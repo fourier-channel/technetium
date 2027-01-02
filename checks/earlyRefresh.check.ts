@@ -65,7 +65,7 @@ check('no stated life is unknown, not a guess',
   check('the SDK passes expires_at, not expires_in, out of a sign-in (why signInExpiry reads both)',
     /expires_at:\s*response\.expires_at/.test(norm) && !/expires_in/.test(norm), norm)
   const ctx = src('client/ClientContext.tsx')
-  const login = ctx.slice(ctx.indexOf('completeAuthorizationCodeGrant'), ctx.indexOf('async function resumeSession'))
+  const login = ctx.slice(ctx.indexOf('completeAuthorizationCodeGrant'), ctx.indexOf('async function resumeOnce'))
   check('sign-in takes its expiry from signInExpiry and hands it to both the stored session and the client',
     /signInExpiry\(result\.tokenResponse, issuedAt\)/.test(login) && (login.match(/accessTokenExpiresAt,/g) ?? []).length === 2 && !/expires_in/.test(login))
 }

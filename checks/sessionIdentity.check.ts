@@ -48,11 +48,12 @@ check('message tells the user to close other tabs', /close any other technetium 
 check('message tells the user to sign in again', /sign in again/i.test(describeForeignTokens('a', 'b')))
 
 // Ending for this reason clears the shared record (so the other tab stops
-// writing) and keeps the cache (same user), exactly like a failed resume.
+// writing) and keeps the cache and the account's keys (same user), and never
+// signs the other tab's live login out.
 const plan = planSessionEnd('foreign_tokens')
 check('foreign_tokens clears the stored session', plan.clearStoredSession)
-check('foreign_tokens keeps the sync cache, like resume_failed',
-  JSON.stringify(plan) === JSON.stringify(planSessionEnd('resume_failed')))
+check('foreign_tokens keeps the sync cache and account keys and sends no sign-out',
+  plan.deleteSyncStore === false && plan.clearAccountLocalKeys === false && plan.signOutServerSide === false)
 check('foreign_tokens never touches the crypto store', plan.deleteCryptoStore === false)
 
 if (failures > 0) { console.log(`\n${failures} check(s) failed`); process.exit(1) }

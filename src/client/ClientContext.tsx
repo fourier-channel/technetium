@@ -14,7 +14,8 @@ import { createTokenRefreshFunction, type TrackedTokenRefresh } from './tokenRef
 import { watchTokenLife } from './earlyRefreshWatch'
 import { signInExpiry } from './earlyRefresh'
 import { ClientContext, type ClientContextValue, type ClientStatus } from './clientContextValue'
-import { planSessionEnd, resumeFailureReason, type SessionEndReason } from './sessionEnd'
+import { planSessionEnd, type SessionEndReason } from './sessionEnd'
+import { resumeFailureOutcome, serverUnreachable, startResumeWaiter, type ResumeAttemptResult, type ResumeWaiter, type ServerWaitState } from './resumeWait'
 import { clearAccountKeys } from './localKeys'
 import { executePurge } from './browserPurge'
 import { clearOidcState, signOutDoneText, signOutFailures, signOutServerSide, type SignOutFailure, type SignOutProgress } from './signOut'
@@ -105,6 +106,10 @@ export function ClientProvider({ children }: { children: ReactNode }) {
   // start, after a logout, after another tab took it, or in a browser without
   // Web Locks.
   const lockRef = useRef<{ release: () => void } | null>(null)
+  // Waiting for a server that did not answer a resume (resumeWait.ts): the
+  // retry schedule, and what the waiting screen shows. Null when not waiting.
+  const waiterRef = useRef<ResumeWaiter | null>(null)
+  const [serverWait, setServerWait] = useState<ServerWaitState | null>(null)
 
   // Another tab said "Use it here" and the browser gave it the lock. Stop
   // everything that uses the device NOW, synchronously -- deviceLock announces
@@ -135,6 +140,10 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     confirmDevice?: boolean
     // "Use it here": take the device from the tab that has it.
     steal?: boolean
+    // A retry while waiting for the server: the waiting screen stays up until
+    // the server has answered, rather than flashing the start-up screen on
+    // every try (resumeWait.ts).
+    holdStatus?: boolean
   }) => {
     // The device first, before anything opens its stores: whichever tab holds
     // the lock is the only one that starts a client, encryption or not -- a
@@ -162,7 +171,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     // Lost while starting? Then this start is over: the other tab has the device.
     const stillOurs = () => lockRef.current === myLock
 
-    setStatus('syncing')
+    if (!params.holdStatus) setStatus('syncing')
     const c = await buildClient(params)
     // Recorded BEFORE anything that can throw, so every failure path can stop it.
     clientRef.current = c
@@ -187,6 +196,8 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         throw new ForeignTokensError(params.deviceId, who.device_id ?? '')
       }
     }
+    // The server answered: from here a retry looks like any start.
+    if (params.holdStatus) setStatus('syncing')
 
     // Crypto comes up BETWEEN createClient and startClient -- the SDK requires
     // that order, and it is also the only window with no sync traffic for the
@@ -312,15 +323,38 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // The server did not answer a resume: stop everything that talks to it and
+  // keep everything else -- the stored sign-in, the device, the sync cache
+  // (ruling, post 5054). The device lock is given back, so another tab may try
+  // in the meantime; each try here takes it afresh, so two tabs never both
+  // resume. Nothing syncs while waiting.
+  const pauseForServer = (err: unknown) => {
+    clientRef.current?.stopClient()
+    clientRef.current = null
+    setClient(null)
+    lockRef.current?.release()
+    lockRef.current = null
+    const unreachable = serverUnreachable(err)
+    const said = detail(err)
+    setServerWait((w) => ({ unreachable, detail: said, attempts: w?.attempts ?? 0, trying: false, nextAt: w?.nextAt ?? null }))
+    setStatus('unreachable')
+  }
+
+  // Waiting is over, whichever way it ended.
+  const stopWaiting = () => {
+    waiterRef.current?.stop()
+    waiterRef.current = null
+    setServerWait(null)
+  }
+
   // Path 2: rebuild the client from the stored session -- no MAS visit.
+  // One try: 'done' whatever became of it (resumed, ended, another tab has the
+  // device), 'wait' when the server did not answer and the session is kept.
   // `steal` is "Use it here" on the busy screen: the record is read afresh,
   // because the tab that had the device may have refreshed the tokens since.
-  async function resumeSession(steal = false) {
+  async function resumeOnce(steal: boolean): Promise<ResumeAttemptResult> {
     const s = loadSession()
-    if (!s) {
-      setStatus('awaiting_login')
-      return
-    }
+    if (!s) { stopWaiting(); setStatus('awaiting_login'); return 'done' }
     try {
       setUserId(s.userId)
       await startSyncedClient({
@@ -339,23 +373,58 @@ export function ClientProvider({ children }: { children: ReactNode }) {
         }),
         confirmDevice: true,
         steal,
+        holdStatus: waiterRef.current !== null,
       })
+      stopWaiting()
+      return 'done'
     } catch (err: unknown) {
       console.error('Resume failed:', err)
+      // Ended while the try ran -- the SDK's SessionLoggedOut, or Log out on
+      // the waiting screen: that end stands, and nothing waits.
+      if (!loadSession()) return 'done'
       if (err instanceof ForeignTokensError) {
         // Not a dead token: a live one belonging to another tab's login. Say
         // so, because "sign in again" with no reason looks like the bug it is
         // the cure for, and the other tab must be closed or it recurs.
+        stopWaiting()
         void endSession('foreign_tokens')
         setError(err.message)
         setStatus('error')
-        return
+        return 'done'
       }
       // A refusal (the session was ended elsewhere while no tab was open) ends
-      // as a revoke, cache and all; anything else is a failed resume, which
-      // keeps this user's sync cache. See sessionEnd.ts resumeFailureReason.
-      void endSession(resumeFailureReason(err))
+      // as a revoke, cache and all, on the first try or any retry. Anything
+      // else keeps the session and waits for the server.
+      if (resumeFailureOutcome(err) === 'revoked') {
+        void endSession('revoked')
+        return 'done'
+      }
+      pauseForServer(err)
+      return 'wait'
     }
+  }
+
+  // A resume, and the waiting that follows one the server did not answer:
+  // a growing wait capped at a minute, once more the moment the browser is
+  // back online, and at once on Try again (resumeWait.ts).
+  async function resumeSession(steal = false) {
+    const r = await resumeOnce(steal)
+    if (r !== 'wait' || waiterRef.current || !loadSession()) return
+    waiterRef.current = startResumeWaiter({
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (h) => window.clearTimeout(h as number),
+      onOnline: (fn) => {
+        window.addEventListener('online', fn)
+        return () => window.removeEventListener('online', fn)
+      },
+      attempt: () => resumeOnce(false),
+      onSchedule: (ms) => {
+        const nextAt = Date.now() + ms
+        setServerWait((w) => (w ? { ...w, trying: false, attempts: w.attempts + 1, nextAt } : w))
+      },
+      onTrying: () => setServerWait((w) => (w ? { ...w, trying: true, nextAt: null } : w)),
+      onError: (err) => reportIgnored('resume: a retry threw', err),
+    })
   }
 
   // Begin a fresh login: discover homeserver, build the MAS auth URL, redirect.
@@ -465,6 +534,8 @@ export function ClientProvider({ children }: { children: ReactNode }) {
   // cleared, and reports on the signed-out screen; the promise it returns
   // resolves to what did not happen, so purge can wait for it before reloading.
   function endSession(reason: SessionEndReason): Promise<SignOutFailure[]> {
+    // A session that ends is not waited on any more, whatever ended it.
+    stopWaiting()
     const plan = planSessionEnd(reason)
     const c = clientRef.current
     const stored = loadSession()
@@ -692,6 +763,8 @@ export function ClientProvider({ children }: { children: ReactNode }) {
     signOut,
     dismissSignOut: () => setSignOut(null),
     takeOverDevice: () => { void resumeSession(true) },
+    serverWait,
+    retryResume: () => { waiterRef.current?.tryNow() },
     enterZero,
     leaveZero,
   }

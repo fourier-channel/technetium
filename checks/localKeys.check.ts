@@ -1,8 +1,8 @@
 // Every key this client hands to localStorage is declared in
 // client/localKeys.ts with its fate, and ending a session (logout, revoke,
-// purge) removes the ones derived from the account. A failed resume and
-// foreign tokens keep them: the same person is coming back, or another tab is
-// still signed in.
+// purge) removes the ones derived from the account. Foreign tokens keep
+// them: another tab is still signed in. A resume that could not reach the
+// server ends nothing, so it keeps them too (client/resumeWait.ts).
 //
 // The scan reads src for storage calls and resolves each key: a literal, a
 // const in the same file, or an exported const elsewhere in src. A key passed
@@ -157,7 +157,7 @@ console.log('\n-- which endings clear the account keys --')
   check('planSessionEnd exists', typeof plan === 'function')
   if (typeof plan === 'function') {
     for (const r of ['logout', 'revoked', 'purge']) check(`${r} clears account keys`, plan(r).clearAccountLocalKeys === true, plan(r))
-    for (const r of ['resume_failed', 'foreign_tokens']) check(`${r} keeps account keys`, plan(r).clearAccountLocalKeys === false, plan(r))
+    for (const r of ['foreign_tokens']) check(`${r} keeps account keys`, plan(r).clearAccountLocalKeys === false, plan(r))
   }
 }
 

@@ -196,7 +196,7 @@ console.log('== wired in, read from source')
   const end = ctx.slice(ctx.indexOf('function endSession('), ctx.indexOf('const logout ='))
   check('every ending releases the device', /lockRef\.current\?\.release\(\)/.test(end))
   check('"Use it here" resumes from the record read afresh, stealing', /takeOverDevice: \(\) => \{ void resumeSession\(true\) \}/.test(ctx) &&
-    /async function resumeSession\(steal = false\) \{\s*\n\s*const s = loadSession\(\)/.test(ctx) && /confirmDevice: true,\s*\n\s*steal,/.test(ctx))
+    /async function resumeOnce\(steal: boolean\)[^{]*\{\s*\n\s*const s = loadSession\(\)/.test(ctx) && /confirmDevice: true,\s*\n\s*steal,/.test(ctx))
   const app = read('src/App.tsx')
   check('both statuses get the screen', /if \(status === 'device_busy' \|\| status === 'device_taken'\) \{\s*\n\s*return <DeviceElsewhere which=\{status === 'device_busy' \? 'busy' : 'taken'\} \/>/.test(app))
   const screen = read('src/ui/DeviceElsewhere.tsx')
