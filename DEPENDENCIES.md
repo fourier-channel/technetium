@@ -85,7 +85,7 @@ client-specific deps so a later extraction is a move, not a rewrite.
 | Package | Version | Constraint / reason |
 |---|---|---|
 | `matrix-js-sdk` | `41.6.0` | Protocol engine + OIDC. Stay on stable (latest tag is an RC). Bundles crypto-wasm. |
-| `@matrix-org/matrix-sdk-crypto-wasm` | `18.x` | **Transitive** via js-sdk (`^18.2.0`). Never pinned directly. Powers E2EE when activated. |
+| `@matrix-org/matrix-sdk-crypto-wasm` | `18.x` | **Transitive** via js-sdk (`^18.2.0`). Never pinned directly. Powers E2EE when activated. Since 2027-01-02 also imported directly by `src/client/keyRescueRun.ts`, which opens an ended sign-in's crypto store in this browser to rescue its room keys (board #4874); it must be the SDK's own copy, and `checks/keyRescue.check.ts` fails if the app and the SDK resolve different ones. |
 | `react` / `react-dom` | `19.2.6` | Satisfies Compound's `^18 \|\| ^19` peer range. |
 | `@vector-im/compound-web` | `^9.4.1` | Element's design system -- UI primitives. |
 | `@vector-im/compound-design-tokens` | `^10.2.2` | Theme CSS vars (`--cpd-*`); light/dark via prefers-color-scheme. |

@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-31T12:35:39Z",
-  "hydrated_hash": "sha256c:8c756ae9145ed55498cf2d667f3d31db100afcf5d12ec42f6e262ecba5a8327f",
+  "hydrated_at": "2027-01-02T04:38:43Z",
+  "hydrated_hash": "sha256c:1765d9e153b63592ec0591977a665c98b90e0283700f2de296e549a85496f004",
   "pinned": null,
   "source": "coherence://fourier-formant/tokens.css"
 }

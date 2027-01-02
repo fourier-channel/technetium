@@ -883,10 +883,10 @@
  * not linear(): both work in Firefox (linear() since 112, desktop and
  * Android alike), and cubic-bezier is the one every engine has.
  *
- * THESE ARE PROPOSALS (the doc's section 4 totals: 160, 260, 420 ms). No
- * surface adopts them before the Developer has judged them on the demo page,
- * and a change made for how a motion feels gets an F-node with the values
- * before and after.
+ * APPROVED AS THEY STAND, F-c9cc7b (the doc's section 4 totals: 160, 260,
+ * 420 ms), with the demo page's behaviours. motion.json records each of them
+ * as an approved value and the gate holds this file to it; a change made for
+ * how a motion feels gets an F-node with the values before and after.
  * ======================================================================== */
 
 :root {
