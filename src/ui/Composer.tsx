@@ -50,6 +50,7 @@ import { panelEnterSends } from './composerEnter'
 import { useIdentityProblems } from '../client/useIdentityProblems'
 import { signedDevicesEnabled } from '../client/signedDevices'
 import { IdentityWarning } from './IdentityWarning'
+import { beginGallerySend } from '../client/galleryDeleteRun'
 import '../composer.css'
 
 type GalleryLayout = 'grid' | 'stack' | 'strip'
@@ -568,52 +569,70 @@ function ComposerBody({ room, threadId, domainTtd, dm }: ComposerProps) {
 
     const remaining = [...atts]
     let failed = false
-    for (let i = 0; i < atts.length; i++) {
-      const att = atts[i]
-      try {
-        const dims = await readImageSize(att.file).catch(() => null)
-        const cap =
-          i === 0 && caption ? { plain: caption.plain, html: caption.html } : null
-        // Encrypt BEFORE upload when the room is encrypted. hasEncryptionStateEvent
-        // is only trustworthy because m.room.encryption is now in sliding sync's
-        // required_state -- while it was not, this would have answered false in
-        // every room and quietly uploaded every picture in the clear.
-        //
-        // The upload itself is resumable: whatever already landed for this
-        // attachment on an earlier, failed press of Send is reused rather than
-        // uploaded again (client/attachmentUpload.ts -- orphaned media).
-        await sendAttachment({
-          id: att.id,
-          file: att.file,
-          encrypt: room.hasEncryptionStateEvent(),
-          stash: uploadStashRef.current,
-          io: { uploadContent: (body, opts) => client.uploadContent(body, opts), makeThumbnail },
-          sendEvent: (up) => {
-            const info = { mimetype: att.file.type, size: up.size, ...(dims ?? {}), ...up.thumbInfo }
-            const content = buildImageContent(up.contentUri, info, att.file.name, cap, {
-              id: batchId,
-              index: i,
-              count: atts.length,
-              layout,
-            }, up.encrypted, cap ? captionMentions : {})
-            return client.sendMessage(
-              room.roomId,
-              threadId ?? null,
-              content as unknown as Parameters<typeof client.sendMessage>[2],
-            )
-          },
-        })
-        URL.revokeObjectURL(att.previewUrl)
-        remaining.shift()
-      } catch (err) {
-        console.error('Image send failed:', err)
-        setSendError(describeAttachmentFailure(err))
-        failed = true
-        break
+    // Registered while it sends, so Delete on the part already shown can stop
+    // the rest (client/galleryDeleteRun.ts). A picture already on its way when
+    // that happens still lands, and the delete's watch removes it.
+    const gsend = beginGallerySend(client, room.roomId, client.getUserId() ?? '', batchId)
+    let cancelled = false
+    try {
+      for (let i = 0; i < atts.length; i++) {
+        const att = atts[i]
+        if (gsend.cancelled()) {
+          cancelled = true
+          break
+        }
+        try {
+          const dims = await readImageSize(att.file).catch(() => null)
+          const cap =
+            i === 0 && caption ? { plain: caption.plain, html: caption.html } : null
+          // Encrypt BEFORE upload when the room is encrypted. hasEncryptionStateEvent
+          // is only trustworthy because m.room.encryption is now in sliding sync's
+          // required_state -- while it was not, this would have answered false in
+          // every room and quietly uploaded every picture in the clear.
+          //
+          // The upload itself is resumable: whatever already landed for this
+          // attachment on an earlier, failed press of Send is reused rather than
+          // uploaded again (client/attachmentUpload.ts -- orphaned media).
+          await sendAttachment({
+            id: att.id,
+            file: att.file,
+            encrypt: room.hasEncryptionStateEvent(),
+            stash: uploadStashRef.current,
+            io: { uploadContent: (body, opts) => client.uploadContent(body, opts), makeThumbnail },
+            sendEvent: (up) => {
+              const info = { mimetype: att.file.type, size: up.size, ...(dims ?? {}), ...up.thumbInfo }
+              const content = buildImageContent(up.contentUri, info, att.file.name, cap, {
+                id: batchId,
+                index: i,
+                count: atts.length,
+                layout,
+              }, up.encrypted, cap ? captionMentions : {})
+              return client.sendMessage(
+                room.roomId,
+                threadId ?? null,
+                content as unknown as Parameters<typeof client.sendMessage>[2],
+              )
+            },
+          })
+          URL.revokeObjectURL(att.previewUrl)
+          remaining.shift()
+        } catch (err) {
+          console.error('Image send failed:', err)
+          setSendError(describeAttachmentFailure(err))
+          failed = true
+          break
+        }
       }
+    } finally {
+      gsend.end()
     }
 
-    if (failed) {
+    if (cancelled) {
+      // The sender deleted this gallery while it sent: the rest is not sent
+      // and not handed back either, since they asked for it gone.
+      for (const att of remaining) URL.revokeObjectURL(att.previewUrl)
+      setPickedMentions([])
+    } else if (failed) {
       setAttachments(remaining) // restore unsent
       if (input.length > 0) setText(input) // restore caption
     } else {

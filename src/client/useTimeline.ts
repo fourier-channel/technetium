@@ -330,7 +330,11 @@ export function toItems(events: MatrixEvent[], opts: ToItemsOptions = {}): Timel
       // consecutive run), so interleaved/out-of-order images still land in-grid.
       // A withheld picture leaves its gallery and takes its slot with it, so
       // the batch closes up rather than keeping a hole where it was.
-      const batch = events.filter((e) => galleryTag(e)?.id === tag.id)
+      //
+      // Same SENDER too: the id is whatever the sender wrote, so without this
+      // anyone could fold a picture into someone else's gallery, and Delete
+      // takes exactly what is shown as one (client/galleryDelete.ts).
+      const batch = events.filter((e) => galleryTag(e)?.id === tag.id && e.getSender() === ev.getSender())
       const members = batch.filter((e) => !isWithheld(e, opts))
       // Each member's index moves down by the withheld pictures before it.
       const dropped = batch.filter((e) => isWithheld(e, opts)).map((e) => galleryTag(e)?.index)

@@ -1,0 +1,153 @@
+// Deleting a gallery.
+//
+// A gallery is one post on screen and several m.image events on the server,
+// tied by the same net.41chan.gallery id. Delete used to redact the one event
+// the row was keyed by, so the rest of the pictures stayed up. Holds:
+//   - the set is the target's gallery id FROM THE TARGET'S SENDER only, so
+//     nobody can fold another person's pictures into a gallery and have a
+//     delete (or a moderator's delete) take them;
+//   - the timeline groups by the same rule, so what is shown as one gallery
+//     is exactly what Delete removes;
+//   - the words say how many, and a partial failure says how many are left;
+//   - a picture of a deleted gallery that lands afterwards is recognised.
+import { readFileSync } from 'node:fs'
+import {
+  galleryIdOf,
+  gallerySet,
+  isLateArrival,
+  confirmWords,
+  progressWords,
+  outcomeWords,
+  LATE_WATCH_MS,
+  type GalleryMember,
+} from '../src/client/galleryDelete.ts'
+const { toItems } = await import('../src/client/useTimeline.ts')
+
+let failures = 0
+function check(name: string, cond: boolean, extra?: unknown) {
+  if (cond) console.log('  ok   ' + name)
+  else { failures++; console.log('  FAIL ' + name, extra ?? '') }
+}
+
+const A = '@a:x.net'
+const B = '@b:x.net'
+
+console.log('\n-- galleryIdOf --')
+{
+  const g = (extra: Record<string, unknown>) => ({ msgtype: 'm.image', url: 'mxc://x.net/1', body: 'p.png', ...extra })
+  check('an m.image with a string id', galleryIdOf(g({ 'net.41chan.gallery': { id: 'b1', index: 0, count: 2 } })) === 'b1')
+  check('no field: null', galleryIdOf(g({})) === null)
+  check('a number id: null', galleryIdOf(g({ 'net.41chan.gallery': { id: 7 } })) === null)
+  check('an empty id: null', galleryIdOf(g({ 'net.41chan.gallery': { id: '' } })) === null)
+  check('the field as a string: null', galleryIdOf(g({ 'net.41chan.gallery': 'b1' })) === null)
+  check('not an image: null', galleryIdOf({ msgtype: 'm.text', body: 'x', 'net.41chan.gallery': { id: 'b1' } }) === null)
+  check('not an object: null', galleryIdOf(null) === null && galleryIdOf('x') === null)
+}
+
+console.log('\n-- gallerySet --')
+{
+  const m = (eventId: string, sender: string, galleryId: string | null, redacted = false): GalleryMember => ({ eventId, sender, galleryId, redacted })
+  const target = { eventId: '$1', sender: A, galleryId: 'b1' }
+  const set = gallerySet(target, [
+    m('$1', A, 'b1'),
+    m('$2', A, 'b1'),
+    m('$3', B, 'b1'), // another person reusing the id
+    m('$4', A, 'b2'), // another gallery of the same sender
+    m('$5', A, 'b1', true), // already deleted
+    m('~local', A, 'b1'), // a local echo: no server id yet
+    m('$2', A, 'b1'), // the same event met twice
+    m('$6', A, null),
+  ])
+  check('same sender and same id, each once, in order', set.join(',') === '$1,$2', set)
+  check('another person\'s picture with the same id is never in the set', !set.includes('$3'))
+  check('the target is in its own set even when not among the candidates', gallerySet(target, [m('$2', A, 'b1')]).join(',') === '$1,$2')
+  check('a target with no gallery id is a set of one', gallerySet({ eventId: '$9', sender: A, galleryId: null }, [m('$1', A, 'b1')]).join(',') === '$9')
+  check('a local-echo target is a set of none', gallerySet({ eventId: '~x', sender: A, galleryId: 'b1' }, [m('$1', A, 'b1')]).join(',') === '$1')
+  // A forged member: B's picture claiming A's gallery id, offered as the TARGET.
+  const forged = gallerySet({ eventId: '$3', sender: B, galleryId: 'b1' }, [m('$1', A, 'b1'), m('$2', A, 'b1'), m('$3', B, 'b1')])
+  check('deleting a forged member takes only the forger\'s own', forged.join(',') === '$3', forged)
+}
+
+console.log('\n-- isLateArrival --')
+{
+  const now = 1_000_000
+  const w = [{ roomId: '!r', sender: A, galleryId: 'b1', until: now + 1000 }]
+  const ev = (o: Partial<{ roomId: string; sender: string; galleryId: string | null; eventId: string }>) => ({ roomId: '!r', sender: A, galleryId: 'b1', eventId: '$7', ...o })
+  check('a picture of the deleted set, inside the window', isLateArrival(w, ev({}), now))
+  check('another sender with the same id is not', !isLateArrival(w, ev({ sender: B }), now))
+  check('another room is not', !isLateArrival(w, ev({ roomId: '!s' }), now))
+  check('another gallery is not', !isLateArrival(w, ev({ galleryId: 'b2' }), now))
+  check('no gallery id is not', !isLateArrival(w, ev({ galleryId: null }), now))
+  check('a local echo is not', !isLateArrival(w, ev({ eventId: '~1' }), now))
+  check('after the window it is not', !isLateArrival(w, ev({}), now + 1001))
+  check('the window is ten minutes', LATE_WATCH_MS === 10 * 60_000)
+}
+
+console.log('\n-- words --')
+{
+  const one = confirmWords({ selected: 1, total: 1, gallery: false, stillSending: false })
+  check('a single message', one.title === 'Delete message?' && one.button === 'Delete', one)
+  const all = confirmWords({ selected: 4, total: 4, gallery: true, stillSending: false })
+  check('the whole gallery says how many', all.title === 'Delete gallery?' && all.button === 'Delete 4 pictures' && /all 4 pictures/.test(all.body), all)
+  const sending = confirmWords({ selected: 4, total: 4, gallery: true, stillSending: true })
+  check('a gallery still sending says the rest stop', /stop/i.test(sending.body), sending)
+  const some = confirmWords({ selected: 2, total: 4, gallery: true, stillSending: true })
+  check('part of a gallery', some.title === 'Delete 2 of 4 pictures?' && some.button === 'Delete 2 pictures' && !/stop/i.test(some.body), some)
+  const single = confirmWords({ selected: 1, total: 4, gallery: true, stillSending: false })
+  check('one picture of a gallery', single.title === 'Delete this picture?' && single.button === 'Delete 1 picture', single)
+  const none = confirmWords({ selected: 0, total: 4, gallery: true, stillSending: false })
+  check('nothing picked cannot be confirmed', none.disabled === true, none)
+  check('something picked can', all.disabled === false && single.disabled === false)
+
+  check('progress counts up', progressWords(2, 5) === 'Deleting 3 of 5...' && progressWords(5, 5) === 'Deleting 5 of 5...', [progressWords(2, 5), progressWords(5, 5)])
+  check('all deleted', outcomeWords({ total: 5, failed: 0 }) === 'Deleted 5 pictures.', outcomeWords({ total: 5, failed: 0 }))
+  check('one deleted', outcomeWords({ total: 1, failed: 0 }) === 'Deleted.', outcomeWords({ total: 1, failed: 0 }))
+  check('some left', outcomeWords({ total: 5, failed: 2 }) === '3 of 5 deleted. 2 pictures could not be deleted and are still there.', outcomeWords({ total: 5, failed: 2 }))
+  check('one left', outcomeWords({ total: 5, failed: 1 }) === '4 of 5 deleted. 1 picture could not be deleted and is still there.', outcomeWords({ total: 5, failed: 1 }))
+  check('none deleted', outcomeWords({ total: 3, failed: 3 }) === 'Nothing was deleted. 3 pictures are still there.', outcomeWords({ total: 3, failed: 3 }))
+  check('a single message that failed', outcomeWords({ total: 1, failed: 1 }) === 'It could not be deleted and is still there.', outcomeWords({ total: 1, failed: 1 }))
+}
+
+console.log('\n-- the timeline groups by the same rule --')
+{
+  const base = (id: string, sender: string, ts: number, content: any): any => ({
+    getId: () => id,
+    getSender: () => sender,
+    getTs: () => ts,
+    getType: () => 'm.room.message',
+    isRedacted: () => false,
+    isDecryptionFailure: () => false,
+    isBeingDecrypted: () => false,
+    isEncrypted: () => false,
+    getContent: () => content,
+    getOriginalContent: () => content,
+  })
+  const image = (id: string, sender: string, index: number, count: number, ts: number) =>
+    base(id, sender, ts, { msgtype: 'm.image', url: `mxc://x.net/${id.slice(1)}`, body: `${id}.png`, 'net.41chan.gallery': { id: 'b1', index, count, layout: 'grid' } })
+  const items = toItems([image('$1', A, 0, 2, 1), image('$2', A, 1, 2, 2), image('$3', B, 0, 2, 3)])
+  const gallery = items.find((i) => i.kind === 'gallery')
+  const cellIds = (gallery?.cells ?? []).map((c) => c?.getId() ?? null)
+  check('the sender\'s two pictures are one gallery', !!gallery && cellIds.join(',') === '$1,$2', cellIds)
+  check('another person\'s picture with the same id stands apart', items.some((i) => i.id === '$3' && i.kind !== 'gallery') || items.filter((i) => i.kind === 'gallery').length === 2, items.map((i) => [i.id, i.kind]))
+  check('and is never a cell of the first', !cellIds.includes('$3'))
+}
+
+console.log('\n-- wiring --')
+{
+  const verbs = readFileSync(new URL('../src/ui/MessageVerbs.tsx', import.meta.url), 'utf8')
+  check('Delete no longer redacts a single event in place', !/client\.redactEvent\(roomId, eventId\)/.test(verbs))
+  check('Delete opens the gallery-aware dialog', /DeleteDialog/.test(verbs))
+  const dialog = readFileSync(new URL('../src/ui/DeleteDialog.tsx', import.meta.url), 'utf8')
+  check('the dialog reads its set through gallerySet', /gallerySet\(/.test(dialog))
+  check('the dialog offers to try again', /Try again/.test(dialog))
+  const composer = readFileSync(new URL('../src/ui/Composer.tsx', import.meta.url), 'utf8')
+  check('the composer registers each gallery it sends', /beginGallerySend\(/.test(composer))
+  check('and stops when it is deleted', /\.cancelled\(\)/.test(composer))
+  const timeline = readFileSync(new URL('../src/client/useTimeline.ts', import.meta.url), 'utf8')
+  check('the timeline groups by sender too', /getSender\(\) === ev\.getSender\(\)/.test(timeline))
+}
+
+if (failures) {
+  console.log(`\n${failures} FAIL`)
+  process.exit(1)
+}
