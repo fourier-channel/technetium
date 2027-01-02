@@ -33,9 +33,11 @@ import {
   createOpenRooms,
   followOpenRooms,
   joinedOnly,
+  asScrollback,
   openRoomTransport,
   withOpenRooms,
 } from '../src/client/openRoomSync.ts'
+import { isTimelineGap } from '../src/client/timelineGap.ts'
 import { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync.js'
 import type { MSC3575List, MSC3575RoomSubscription, MSC3575SlidingSyncRequest, MSC3575SlidingSyncResponse } from 'matrix-js-sdk/lib/sliding-sync'
 import { logger as sdkLogger } from 'matrix-js-sdk/lib/logger.js'
@@ -109,6 +111,33 @@ function pure() {
   fake.stop()
   follow.set(['!b'])
   check('stop still stops, and after it a change resends nothing', stops === 1 && resends === 1, { stops, resends })
+
+  // asScrollback: only an expanded answer that is not already limited changes,
+  // and only its limited flag; nothing it is handed is mutated.
+  type Rooms = NonNullable<MSC3575SlidingSyncResponse['rooms']>
+  const mk = (rooms?: Rooms) => ({ pos: '1', lists: {}, extensions: {}, rooms } as unknown as MSC3575SlidingSyncResponse)
+  const expanded = { name: 'x', unstable_expanded_timeline: true, limited: false, timeline: [] } as unknown as Rooms[string]
+  const already = { name: 'y', unstable_expanded_timeline: true, limited: true, timeline: [] } as unknown as Rooms[string]
+  const plain = { name: 'z', limited: false, timeline: [] } as unknown as Rooms[string]
+  const input = mk({ '!x': expanded, '!y': already, '!z': plain })
+  const before = JSON.stringify(input)
+  const out = asScrollback(input)
+  check('asScrollback: an expanded answer that was not limited is handed on as limited', out.rooms?.['!x']?.limited === true, out.rooms?.['!x'])
+  check('asScrollback: an expanded answer already limited is the same object', out.rooms?.['!y'] === already)
+  check('asScrollback: an answer that was not expanded is the same object, still not limited', out.rooms?.['!z'] === plain && plain.limited === false)
+  check('asScrollback: the answer it was handed is unchanged', JSON.stringify(input) === before)
+  const none = mk(undefined)
+  check('asScrollback: an answer with no rooms is the same object', asScrollback(none) === none)
+  const noneExpanded = mk({ '!z': plain })
+  check('asScrollback: an answer with nothing expanded is the same object', asScrollback(noneExpanded) === noneExpanded)
+
+  // Handed on as limited, the small room's answer does not read as a gap: the
+  // list had already delivered its newest message, which is in the answer.
+  const ids = [1, 2, 3, 4, 5, 6].map((n) => '$h' + n)
+  check('a small room handed on as limited is not a gap, so it is not reset',
+    isTimelineGap({ limited: true, prevBatch: true, received: ids, liveCount: 1, isKnown: (id) => id === '$h6' }) === false)
+  check('the control: the same answer with nothing of it held would read as a gap',
+    isTimelineGap({ limited: true, prevBatch: true, received: ids, liveCount: 1, isKnown: () => false }) === true)
 }
 
 // ------------------------------------------------------------ the real loop
@@ -301,12 +330,21 @@ function wiring() {
 // ------------------------------------------------- the first answer on open
 // The room was on the list at one event; it is opened, and the next answer
 // brings up to 10 older messages. The SDK's processRoomData places them; this
-// drives it on a real Room.
+// drives it on a real Room, through the same response path the client uses
+// (openRoomTransport), with the flags Synapse really sends.
+//
+// What Synapse sends when a room's timeline_limit grows on a connection that
+// has already sent the room (handlers/sliding_sync/__init__.py, "XXX: Odd
+// behavior"): it ignores the from bound and returns the last 10 events, with
+// unstable_expanded_timeline true and initial FALSE. It does not set limited
+// itself: limited is true only when the room holds more events than were
+// asked for. num_live counts the events newer than the connection's position.
 async function firstAnswer() {
-  console.log('== the first answer after opening a room (matrix-js-sdk processRoomData)')
-  const { createClient } = await import('matrix-js-sdk/lib/matrix.js')
+  console.log('== the first answer after opening a room (matrix-js-sdk processRoomData, the server\'s real flags)')
+  const { createClient, RoomEvent } = await import('matrix-js-sdk/lib/matrix.js')
   const { Room } = await import('matrix-js-sdk/lib/models/room.js')
   const { MatrixEvent } = await import('matrix-js-sdk/lib/models/event.js')
+  const { EventTimeline } = await import('matrix-js-sdk/lib/models/event-timeline.js')
   const { SlidingSyncSdk } = await import('matrix-js-sdk/lib/sliding-sync-sdk.js')
   const me = '@me:hs.invalid'
   const client = createClient({ baseUrl: 'http://hs.invalid', userId: me, accessToken: 'none', deviceId: 'D' })
@@ -319,25 +357,94 @@ async function firstAnswer() {
   })
   const span = (from: number, to: number) => { const out = []; for (let n = from; n <= to; n++) out.push(raw(n)); return out }
   const ids = (room: InstanceType<typeof Room>) => room.getLiveTimeline().getEvents().map((e) => e.getId())
+  const num = (id: string | undefined) => Number(id?.slice(2))
 
-  const cases: { name: string; held: [number, number]; answer: [number, number]; want: [number, number] }[] = [
-    { name: 'the room held its newest message only', held: [50, 50], answer: [41, 50], want: [41, 50] },
-    { name: 'the reader had paged further back than 10', held: [21, 50], answer: [41, 50], want: [21, 50] },
-    { name: 'a message arrived as the room opened', held: [50, 50], answer: [42, 51], want: [42, 51] },
+  // The answer reaches the SDK the way the client's does: through the
+  // open-room transport, whose response is what SlidingSync hands on.
+  const viaTransport = async (room: MSC3575SlidingSyncResponse['rooms'][string]) => {
+    const t = openRoomTransport((() => Promise.resolve({ pos: 'p', lists: {}, rooms: { '!r': room }, extensions: {} })) as never, () => [], { timeline_limit: OPEN_ROOM_TIMELINE_LIMIT, required_state: [] })
+    const res = await t.slidingSync({ lists: {}, room_subscriptions: {} } as never, undefined, undefined) as MSC3575SlidingSyncResponse
+    return res.rooms['!r']
+  }
+
+  type Case = {
+    name: string; held: [number, number]; answer: [number, number]; limited: boolean; numLive: number; want: [number, number]
+    // the server's history before the answer's oldest event, for one page back
+    pageBack?: { first: number; limit: number; want: [number, number] }
+  }
+  const cases: Case[] = [
+    { name: 'the room held its newest message only', held: [50, 50], answer: [41, 50], limited: true, numLive: 0, want: [41, 50] },
+    { name: 'the reader had paged further back than 10', held: [21, 50], answer: [41, 50], limited: true, numLive: 0, want: [21, 50],
+      pageBack: { first: 1, limit: 100, want: [1, 50] } },
+    { name: 'a message arrived as the room opened', held: [50, 50], answer: [42, 51], limited: true, numLive: 1, want: [42, 51] },
+    { name: 'a small room: fewer than 10 events, all of them sent', held: [6, 6], answer: [1, 6], limited: false, numLive: 0, want: [1, 6] },
   ]
   for (const k of cases) {
     const room = new Room('!r', client, me)
+    client.store.storeRoom(room)
     for (const e of span(k.held[0], k.held[1])) room.getLiveTimeline().getTimelineSet().addLiveEvent(new MatrixEvent(e), { addToState: false })
+    room.getLiveTimeline().setPaginationToken(`before${k.held[0]}`, EventTimeline.BACKWARDS)
     const heldLast = ids(room).at(-1)
-    await sdk.processRoomData(client, room, {
-      name: 'r', required_state: [], timeline: span(k.answer[0], k.answer[1]), limited: true, initial: true, prev_batch: 'tok', num_live: 0,
-    })
+    // Every event the SDK appends at the bottom of the live timeline: what
+    // the read marker, the count poll and the chat's "new message" rules see.
+    // Heard on the ROOM: a Room made here is not re-emitted through the client.
+    const appended: string[] = []
+    let heard = 0
+    const onTimeline = (ev: InstanceType<typeof MatrixEvent>, _r: unknown, toStart: boolean | undefined) => {
+      heard++
+      if (!toStart) appended.push(ev.getId()!)
+    }
+    const heldCount = ids(room).length
+    room.on(RoomEvent.Timeline, onTimeline as never)
+    const data = await viaTransport({
+      name: 'r', required_state: [], timeline: span(k.answer[0], k.answer[1]) as never,
+      initial: false, unstable_expanded_timeline: true, limited: k.limited, prev_batch: `before${k.answer[0]}`, num_live: k.numLive,
+    } as never)
+    await sdk.processRoomData(client, room, data)
+    room.off(RoomEvent.Timeline, onTimeline as never)
     const got = ids(room)
     const want = span(k.want[0], k.want[1]).map((e) => e.event_id)
     check(`${k.name}: no duplicates, in order, nothing lost`,
-      JSON.stringify(got) === JSON.stringify(want), { got: `${got[0]}..${got.at(-1)} (${got.length})`, dupes: got.length - new Set(got).size })
+      JSON.stringify(got) === JSON.stringify(want), { got: got.length <= 12 ? got.map(num).join(',') : `${got[0]}..${got.at(-1)} (${got.length})`, dupes: got.length - new Set(got).size })
     check(`${k.name}: the newest message the reader had is still where it was, newer ones after it`,
       got.indexOf(heldLast!) === want.indexOf(heldLast!))
+    // The listener must have heard every message the answer added, or the
+    // next check passes on silence.
+    check(`${k.name}: every message the answer added was heard`, heard >= new Set(got).size - heldCount, { heard, added: new Set(got).size - heldCount })
+    const oldAsNew = appended.filter((id) => num(id) <= num(heldLast))
+    check(`${k.name}: no older message arrives at the bottom as if it were new`, oldAsNew.length === 0, oldAsNew.map(num).join(','))
+    check(`${k.name}: the way back starts before the oldest message held`,
+      (room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS) ?? '') !== '' && num(got[0]) === Math.min(k.held[0], k.answer[0]),
+      room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS))
+
+    if (k.pageBack) {
+      // One page back, as the chat's Load older does (paginateEventTimeline on
+      // the live timeline). The server answers from whatever token the
+      // timeline holds, with the events before it, newest first.
+      const pb = k.pageBack
+      const asked: string[] = []
+      const real = (client as unknown as { createMessagesRequest: unknown }).createMessagesRequest
+      ;(client as unknown as { createMessagesRequest: unknown }).createMessagesRequest = (_room: string, from: string, limit: number) => {
+        asked.push(from)
+        const before = Number(from.replace('before', ''))
+        const top = before - 1
+        const bottom = Math.max(pb.first, top - limit + 1)
+        const chunk = span(bottom, top).reverse()
+        return Promise.resolve({ chunk, start: from, end: bottom > pb.first ? `before${bottom}` : undefined })
+      }
+      const more = await client.paginateEventTimeline(room.getLiveTimeline(), { backwards: true, limit: pb.limit })
+      ;(client as unknown as { createMessagesRequest: unknown }).createMessagesRequest = real
+      const after = ids(room)
+      const wantAfter = span(pb.want[0], pb.want[1]).map((e) => e.event_id)
+      const overlap = asked.length === 1 ? Math.max(0, (Number(asked[0].replace('before', '')) - 1) - k.held[0] + 1) : -1
+      check(`${k.name}, one page back of ${pb.limit}: no duplicates, in order, nothing lost`,
+        JSON.stringify(after) === JSON.stringify(wantAfter), { got: `${after[0]}..${after.at(-1)} (${after.length})`, dupes: after.length - new Set(after).size })
+      check(`${k.name}, one page back of ${pb.limit}: the page was asked from ${asked[0]}; ${overlap} of what it returned was already held`,
+        asked.length === 1 && overlap >= 0, asked)
+      check(`${k.name}, one page back of ${pb.limit}: the way back moves on past what was fetched (no stall)`,
+        more === false || num(after[0]) < k.held[0], { more, token: room.getLiveTimeline().getPaginationToken(EventTimeline.BACKWARDS) })
+    }
+    client.store.removeRoom('!r')
   }
   client.stopClient()
 }

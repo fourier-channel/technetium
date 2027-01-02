@@ -120,12 +120,38 @@ export function followOpenRooms(ss: ResendableSync, store: OpenRooms): void {
   ss.stop = () => { off(); stop() }
 }
 
+// The answer that first carries an opened room's window of 10 is scrollback:
+// the server marks it unstable_expanded_timeline, sends initial false (the list
+// already sent the room), and sets limited only when the room holds MORE than
+// the window. The SDK sorts received events into old (before what it holds),
+// dupes and new only when limited or initial is set; otherwise it appends them
+// all at the live end. So a room of 10 events or fewer, whose newest event the
+// list already delivered, came out newest-first-then-the-rest (6,1,2,3,4,5),
+// the old messages arriving as if new. Handing such an answer to the SDK as
+// limited turns its own sorting on. It also sets the back-pagination token to
+// the answer's prev_batch, which is where the window starts, so a reader who
+// had paged further back pages once over events already held (one page, not a
+// stall). timelineGap does not reset on it: a reset needs none of the received
+// events to be held, and here the list's newest one always is.
+export function asScrollback(res: MSC3575SlidingSyncResponse): MSC3575SlidingSyncResponse {
+  const rooms = res.rooms
+  if (!rooms) return res
+  let out: typeof rooms | undefined
+  for (const [id, room] of Object.entries(rooms)) {
+    if ((room as { unstable_expanded_timeline?: unknown }).unstable_expanded_timeline !== true || room.limited) continue
+    out ??= { ...rooms }
+    out[id] = { ...room, limited: true }
+  }
+  return out ? { ...res, rooms: out } : res
+}
+
 export function openRoomTransport(
   send: SlidingSyncTransport['slidingSync'],
   open: () => readonly string[],
   sub: MSC3575RoomSubscription,
 ): SlidingSyncTransport {
   return {
-    slidingSync: (req, proxyBaseUrl, abortSignal) => send(withOpenRooms(req, open(), sub), proxyBaseUrl, abortSignal),
+    slidingSync: (req, proxyBaseUrl, abortSignal) =>
+      send(withOpenRooms(req, open(), sub), proxyBaseUrl, abortSignal).then(asScrollback),
   }
 }
