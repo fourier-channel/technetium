@@ -19,6 +19,7 @@ import { INTERACTION_EVENT } from './interactionEvents'
 import { reportIgnored } from './report'
 import {
   REFILL_CAP,
+  REFILL_DECRYPT_MS,
   REFILL_MAX_PAGES,
   createRefillRunner,
   livePager,
@@ -528,6 +529,16 @@ export function useTimeline(client: MatrixClient | null, room: Room | null) {
           ),
           pageSize: PAGE_SIZE,
           maxPages: REFILL_MAX_PAGES,
+          // Refetched events are new objects, still ciphertext. While this
+          // waits the runner is busy, so no refresh rebuilds from them and
+          // the decrypted view stays on screen.
+          decrypting: () =>
+            room
+              .getLiveTimeline()
+              .getEvents()
+              .filter((ev) => ev.isBeingDecrypted() || ev.shouldAttemptDecryption())
+              .map((ev) => client.decryptEventIfNeeded(ev)),
+          decryptMs: REFILL_DECRYPT_MS,
         })
       },
       onSettled: (out) => {

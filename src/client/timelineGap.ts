@@ -28,8 +28,10 @@
 //    carried over to the fresh one, so the server's echo still finds them.
 //
 // useTimeline keeps the old view on screen while the fresh timeline is
-// refilled back to the oldest event the reader had (refillTimeline), then
-// rebuilds once. Bursts that arrive during a refill share it
+// refilled back to the oldest event the reader had (refillTimeline), waits,
+// within REFILL_DECRYPT_MS, for what that fetched to decrypt, then rebuilds
+// once: the refetched events are new objects, and rebuilt before they
+// decrypt, the rows the reader was reading flash as locked. Bursts that arrive during a refill share it
 // (createRefillRunner). A deletion that arrives meanwhile is applied to the
 // old view (markDeleted). A refill that fails leaves the old view and says so.
 //
@@ -186,6 +188,9 @@ export function watchTimelineGaps(
 // The page budget is what reaching the cap costs at 100 a page, no more.
 export const REFILL_CAP = 500
 export const REFILL_MAX_PAGES = Math.ceil(REFILL_CAP / 100)
+// How long a refill waits for the events it fetched to decrypt before the
+// view is rebuilt anyway. Measured, 2027-01-02: 200 to 520 ms in Firefox.
+export const REFILL_DECRYPT_MS = 4000
 
 // The oldest event on screen that the server has: where the refill must
 // reach for every row the reader could see to come back.
@@ -212,6 +217,11 @@ export interface RefillInput {
   paginate: (limit: number) => Promise<boolean>
   pageSize: number
   maxPages: number
+  // What the refill fetched that is still decrypting, asked once after the
+  // pages are in; each promise settles when that event has decrypted or
+  // failed to.
+  decrypting: () => Array<Promise<unknown>>
+  decryptMs: number
 }
 
 export interface RefillResult {
@@ -220,9 +230,31 @@ export interface RefillResult {
   // Whether the anchor is back. False only when the cap or the page budget
   // ran out first, or the room ended without it.
   joined: boolean
+  // Whether everything fetched had decrypted (or failed to) before the time
+  // limit. False: the view is rebuilt anyway, and the rows still decrypting
+  // show as locked until they do, as they would on any first load.
+  decrypted: boolean
 }
 
 export async function refillTimeline(r: RefillInput): Promise<RefillResult> {
+  const paged = await pageBack(r)
+  const decrypted = await settledWithin(r.decrypting(), r.decryptMs)
+  return { ...paged, decrypted }
+}
+
+// True once every promise has settled, either way; false if `ms` passes first.
+export function settledWithin(ps: readonly Promise<unknown>[], ms: number): Promise<boolean> {
+  if (ps.length === 0) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), ms)
+    void Promise.allSettled(ps).then(() => {
+      clearTimeout(t)
+      resolve(true)
+    })
+  })
+}
+
+async function pageBack(r: RefillInput): Promise<Omit<RefillResult, 'decrypted'>> {
   let pages = 0
   const joinedNow = () => r.anchor === null || r.has(r.anchor)
   for (;;) {

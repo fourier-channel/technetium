@@ -19,7 +19,8 @@
 //    (resetMainTimeline). Threads are left alone, and messages still being
 //    sent are carried over, so the reader's own things survive.
 //  - useTimeline keeps the view on screen, refills the fresh timeline back to
-//    the oldest event the reader had (refillTimeline), rebuilds once, and
+//    the oldest event the reader had (refillTimeline), waits, within a time
+//    limit, for what that fetched to decrypt, rebuilds once, and
 //    shares one refill between bursts that arrive while it runs
 //    (createRefillRunner). A refill that fails keeps the old view and says
 //    so. A deletion that arrives meanwhile is applied to the old view
@@ -32,6 +33,7 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import {
   REFILL_CAP,
+  REFILL_DECRYPT_MS,
   REFILL_MAX_PAGES,
   asGapRoom,
   createRefillRunner,
@@ -303,7 +305,7 @@ function history(startHeld = 1, total = 100_000, perPageCap = Infinity) {
     },
   }
 }
-const refillArgs = { floor: 60, cap: REFILL_CAP, pageSize: 100, maxPages: REFILL_MAX_PAGES }
+const refillArgs = { floor: 60, cap: REFILL_CAP, pageSize: 100, maxPages: REFILL_MAX_PAGES, decrypting: () => [], decryptMs: 1000 }
 
 async function refills() {
   {
@@ -362,6 +364,39 @@ async function refills() {
     const same = livePager(() => live, async () => false)
     check('a page of the same timeline says what the server said', (await same(10)) === false)
   }
+  console.log('== the refilled events are decrypted before the view is rebuilt')
+  // Measured in Firefox against a throwaway homeserver, 2027-01-02: a burst in
+  // an encrypted room refilled the fresh timeline with the SAME messages the
+  // reader had, as new ciphertext. The view was rebuilt at once, so every row
+  // on screen turned into a padlock for 200 to 520 ms and then back.
+  {
+    const h = history()
+    const dec = deferred<void>()
+    let asked = 0
+    let done = false
+    const run = refillTimeline({ ...h, anchor: '$e240', ...refillArgs, decrypting: () => { asked++; return [dec.promise] } })
+      .then((r) => { done = true; return r })
+    await tick(); await tick()
+    check('a refill whose events are still decrypting has not settled', done === false && asked === 1, { done, asked })
+    dec.resolve()
+    const r = await run
+    check('it settles once they have, and says so', done && r.decrypted === true, r)
+    check('asking what is decrypting only after the pages are in', asked === 1 && h.held() >= 240, { asked, held: h.held() })
+  }
+  {
+    const h = history()
+    const never = new Promise<void>(() => {})
+    const t0 = Date.now()
+    const r = await refillTimeline({ ...h, anchor: '$e240', ...refillArgs, decrypting: () => [never], decryptMs: 30 })
+    check('a decryption that never ends holds the view no longer than the time limit',
+      r.decrypted === false && r.joined === true && Date.now() - t0 < 1000, { r, ms: Date.now() - t0 })
+  }
+  {
+    const h = history()
+    const r = await refillTimeline({ ...h, anchor: '$e240', ...refillArgs, decrypting: () => [Promise.reject(new Error('no key'))] })
+    check('a decryption that fails still settles the refill (the row is a padlock, as any undecryptable one)', r.decrypted === true, r)
+  }
+  check('the time limit is a few seconds, not forever and not a blink', REFILL_DECRYPT_MS >= 1000 && REFILL_DECRYPT_MS <= 10_000, REFILL_DECRYPT_MS)
 }
 
 // ------------------------------------------------------------------- runner
@@ -502,6 +537,8 @@ function wiring() {
   const runnerSrc = tl.slice(tl.indexOf('createRefillRunner({'), tl.indexOf('const scheduleRefresh'))
   check('the runner refills the live timeline', /refillTimeline\(/.test(runnerSrc))
   check('back to the anchor the last rebuild recorded', /anchor: anchorRef\.current/.test(runnerSrc))
+  check('waiting for what the refill fetched to decrypt, within the time limit',
+    /decrypting: \(\) =>/.test(runnerSrc) && /decryptEventIfNeeded\(/.test(runnerSrc) && /decryptMs: REFILL_DECRYPT_MS/.test(runnerSrc))
   check('within the floor, the cap and the page budget',
     /floor: INITIAL_SCROLLBACK/.test(runnerSrc) && /cap: REFILL_CAP/.test(runnerSrc) && /maxPages: REFILL_MAX_PAGES/.test(runnerSrc))
   check('paging the LIVE timeline backwards, aware it may be replaced',
