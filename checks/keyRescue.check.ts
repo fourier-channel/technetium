@@ -10,6 +10,8 @@
 import {
   countOpened,
   doneDevicesKey,
+  firstKnownIndex,
+  heldIndex,
   earlierDevicesInBrowser,
   freshKeys,
   parseDone,
@@ -67,14 +69,33 @@ console.log('\n-- only this account, only complete stores, never this device --'
 
 console.log('\n-- only the keys this device lacks --')
 {
-  const k = (room: string, session: string) => ({ room_id: room, session_id: session, algorithm: 'm.megolm.v1.aes-sha2', session_key: 'x' })
+  const sk = (index: number) => {
+    const b = Buffer.alloc(165, 9)
+    b[0] = 1
+    b.writeUInt32BE(index, 1)
+    return b.toString('base64').replace(/=+$/, '')
+  }
+  const k = (room: string, session: string, index = 0) => ({ room_id: room, session_id: session, algorithm: 'm.megolm.v1.aes-sha2', session_key: sk(index) })
   const exported = [k('!r:x', 's1'), k('!r:x', 's2'), k('!q:x', 's1')]
-  const have = new Set([sessionRef('!r:x', 's1')])
+  const have = heldIndex([k('!r:x', 's1')])
   const fresh = freshKeys(exported, have)
   check('a key already held is not imported again', same(fresh.map((f) => f.session_id + f.room_id), ['s2!r:x', 's1!q:x']))
   check('the same session id in another room is a different key', fresh.some((f) => f.room_id === '!q:x'))
   check('a key seen twice across stores is imported once',
-    freshKeys([k('!r:x', 's2'), k('!r:x', 's2')], new Set()).length === 1)
+    freshKeys([k('!r:x', 's2'), k('!r:x', 's2')], new Map()).length === 1)
+  check('the first known index is read from the session key', firstKnownIndex(sk(0)) === 0 && firstKnownIndex(sk(70000)) === 70000)
+  check('a padded session key reads the same', firstKnownIndex(sk(12) + '=') === 12 || firstKnownIndex(Buffer.from(Buffer.from(sk(12), 'base64')).toString('base64')) === 12)
+  check('a session key of another version has no index', firstKnownIndex(Buffer.from([2, 0, 0, 0, 1, 5, 5, 5]).toString('base64')) === null)
+  check('garbage has no index', firstKnownIndex('') === null && firstKnownIndex('!!!!!!!!') === null && firstKnownIndex(3) === null)
+  const better = freshKeys([k('!r:x', 's1', 0)], heldIndex([k('!r:x', 's1', 9)]))
+  check('a held key with a later first index is replaced by the earlier copy', better.length === 1 && firstKnownIndex(better[0].session_key) === 0, better)
+  check('a held key with an earlier or equal index is kept',
+    freshKeys([k('!r:x', 's1', 9), k('!r:x', 's2', 4)], heldIndex([k('!r:x', 's1', 2), k('!r:x', 's2', 4)])).length === 0)
+  check('a held key whose index cannot be read is not replaced (nothing to compare)',
+    freshKeys([k('!r:x', 's1', 0)], new Map([[sessionRef('!r:x', 's1'), null]])).length === 0)
+  const twice = freshKeys([k('!r:x', 's7', 8), k('!r:x', 's7', 1), k('!r:x', 's7', 4)], new Map())
+  check('the same key from several stores: the earliest index, once', twice.length === 1 && firstKnownIndex(twice[0].session_key) === 1, twice)
+  check('held copies of one key: the best counts', heldIndex([k('!r:x', 's1', 9), k('!r:x', 's1', 3)]).get(sessionRef('!r:x', 's1')) === 3)
   check('sessionRef keeps room and session apart', sessionRef('!a:x', 'b') !== sessionRef('!a:xb', ''))
   check('the export parses', parseExportedKeys(JSON.stringify(exported)).length === 3)
   let threw = false
@@ -102,18 +123,37 @@ console.log('\n-- what was read is remembered per account and device --')
 {
   check('the key names account and device', doneDevicesKey(ME, 'CURRENT').includes(ME) && doneDevicesKey(ME, 'CURRENT').includes('CURRENT'))
   check('another device of this account has its own record', doneDevicesKey(ME, 'A') !== doneDevicesKey(ME, 'B'))
-  check('round trip', same([...parseDone(serialiseDone(new Set(['B', 'A'])))].sort(), ['A', 'B']))
-  check('nothing stored is nothing done', parseDone(null).size === 0)
-  check('garbage stored is nothing done', parseDone('{oops').size === 0 && parseDone('"x"').size === 0)
-  check('non-string entries are dropped', same([...parseDone('["A",3,null]')], ['A']))
+  const rt = parseDone(serialiseDone({ devices: new Set(['B', 'A']), keys: 7 }))
+  check('round trip', same([...rt.devices].sort(), ['A', 'B']) && rt.keys === 7, rt)
+  check('nothing stored is nothing done', parseDone(null).devices.size === 0 && parseDone(null).keys === 0)
+  check('garbage stored is nothing done', parseDone('{oops').devices.size === 0 && parseDone('"x"').devices.size === 0)
+  check('non-string entries are dropped', same([...parseDone('{"devices":["A",3,null],"keys":1}').devices], ['A']))
+  check('a list without a count keeps the devices and says the count is unknown',
+    same([...parseDone('["A"]').devices], ['A']) && parseDone('["A"]').keys === null)
+  check('a count that is not a whole number is unknown', parseDone('{"devices":["A"],"keys":-1}').keys === null && parseDone('{"devices":["A"],"keys":1.5}').keys === null)
 }
 
 console.log('\n-- the sentence says how many, or none, and why a store was left --')
 {
-  const done = (o: Partial<{ looked: number; busy: number; failed: number; keys: number; messages: number }>) =>
-    rescueSentence({ kind: 'done', looked: 0, busy: 0, failed: 0, keys: 0, messages: 0, ...o })
+  type Done = { earlier: number; already: number; before: number | null; looked: number; busy: number; failed: number; keys: number; messages: number }
+  const done = (o: Partial<Done>) =>
+    rescueSentence({ kind: 'done', earlier: (o.looked ?? 0) + (o.already ?? 0), already: 0, before: 0, looked: 0, busy: 0, failed: 0, keys: 0, messages: 0, ...o })
   const nothing = done({})
   check('no earlier sign-ins: says so', /No earlier sign-ins of yours have left keys in this browser/.test(nothing.text), nothing)
+  check('storage belongs to one address, and the words say so', /at this address/.test(nothing.text), nothing)
+  const already = done({ already: 2, before: 5 })
+  check('all already looked in: says so, not "none here"', /already looked in/.test(already.text) && !/No earlier sign-ins/.test(already.text), already)
+  check('all already looked in: says what that look brought back', /5 message keys/.test(already.text), already)
+  check('all already looked in: says how to read them again', /Look again/.test(already.text), already)
+  const alreadyNone = done({ already: 1, before: 0 })
+  check('already looked in and that brought back none: says none', /1 earlier sign-in/.test(alreadyNone.text) && /no message keys/.test(alreadyNone.text), alreadyNone)
+  const unknown = done({ already: 1, before: null })
+  check('a count not recorded is said to be unknown, not zero', /not recorded/.test(unknown.text) && !/no message keys/.test(unknown.text), unknown)
+  const mixed = done({ looked: 1, already: 1, keys: 2, messages: 1, before: 4 })
+  check('a new store and an old one: both said', /2 message keys came back/.test(mixed.text) && /already looked in/.test(mixed.text), mixed)
+  for (const o of [rescueSentence({ kind: 'no-backup' }), rescueSentence({ kind: 'failed' }), rescueSentence({ kind: 'unsupported', why: 'x.' }), done({ looked: 2 }), done({ looked: 1, keys: 1, messages: 1 }), already]) {
+    check('every sentence names this address: ' + o.text.slice(0, 40), /at this address/.test(o.text), o)
+  }
   const none = done({ looked: 2 })
   check('looked and found none: says none came back', /no message keys came back|None of them/i.test(none.text) && /2 earlier sign-ins/.test(none.text), none)
   const some = done({ looked: 1, keys: 3, messages: 2 })

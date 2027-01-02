@@ -65,17 +65,56 @@ export function parseExportedKeys(json: string): ExportedKey[] {
   return v as ExportedKey[]
 }
 
-/** The keys the current device does not hold yet, each once. */
-export function freshKeys(keys: readonly ExportedKey[], have: ReadonlySet<string>): ExportedKey[] {
-  const seen = new Set<string>()
-  const out: ExportedKey[] = []
+/** The first message index a session key opens: an exported session key is
+ *  version byte 1, then that index as a big-endian u32 (vodozemac's export
+ *  format). Anything else is null, never a guessed 0. */
+export function firstKnownIndex(sessionKey: unknown): number | null {
+  if (typeof sessionKey !== 'string' || sessionKey.length < 8) return null
+  let head: string
+  try {
+    // Eight characters are six bytes: enough, and never a padding question.
+    head = atob(sessionKey.slice(0, 8))
+  } catch {
+    return null
+  }
+  if (head.charCodeAt(0) !== 1) return null
+  return ((head.charCodeAt(1) << 24) >>> 0) + (head.charCodeAt(2) << 16) + (head.charCodeAt(3) << 8) + head.charCodeAt(4)
+}
+
+/** The keys a device holds, each with the best first index held (null when
+ *  none of its copies says). */
+export function heldIndex(keys: readonly ExportedKey[]): Map<string, number | null> {
+  const out = new Map<string, number | null>()
   for (const k of keys) {
     const ref = sessionRef(k.room_id, k.session_id)
-    if (have.has(ref) || seen.has(ref)) continue
-    seen.add(ref)
-    out.push(k)
+    const i = firstKnownIndex(k.session_key)
+    const was = out.get(ref)
+    if (was === undefined || (i !== null && (was === null || i < was))) out.set(ref, i)
   }
   return out
+}
+
+/** The keys worth importing, each once: those the current device does not
+ *  hold, and better copies of those it does. A copy is better when it starts
+ *  at an EARLIER message index, because it opens messages the held copy
+ *  cannot; the engine keeps whichever copy is better on import, so handing it
+ *  a worse one would change nothing and count a key that did not come back.
+ *  A held copy whose index cannot be read is kept: there is nothing to
+ *  compare. Among copies from several stores, the earliest index is taken. */
+export function freshKeys(keys: readonly ExportedKey[], have: ReadonlyMap<string, number | null>): ExportedKey[] {
+  const best = new Map<string, { key: ExportedKey; index: number | null }>()
+  for (const k of keys) {
+    const ref = sessionRef(k.room_id, k.session_id)
+    const index = firstKnownIndex(k.session_key)
+    if (have.has(ref)) {
+      const held = have.get(ref) ?? null
+      if (held === null || index === null || index >= held) continue
+    }
+    const was = best.get(ref)
+    if (was && (was.index === null || index === null || was.index <= index)) continue
+    best.set(ref, { key: k, index })
+  }
+  return [...best.values()].map((b) => b.key)
 }
 
 /** How many of the messages waiting for a key are opened by `fresh`. */
@@ -86,65 +125,107 @@ export function countOpened(waiting: readonly { roomId: string; sessionId: strin
 }
 
 // Which earlier devices have been read already, so the automatic run does not
-// reopen them on every start. Kept in localStorage, deliberately not in
-// account data: it is a fact about THIS browser's stores, which no other
-// browser or device has. "Look again" ignores it.
+// reopen them on every start, and how many message keys those reads brought
+// back, so a later start can say so instead of "none here". Kept in
+// localStorage, deliberately not in account data: it is a fact about THIS
+// browser's stores at THIS address (storage belongs to one origin), which no
+// other browser, device or address has. "Look again" ignores the devices.
 export const KEY_RESCUE_DONE_PREFIX = 'tc-key-rescue-done::'
 
 export function doneDevicesKey(userId: string, currentDeviceId: string): string {
   return `${KEY_RESCUE_DONE_PREFIX}${userId}::${currentDeviceId}`
 }
 
-export function parseDone(raw: string | null): Set<string> {
-  if (!raw) return new Set()
+export interface DoneRecord {
+  devices: Set<string>
+  /** Message keys brought back by every look so far; null when not recorded. */
+  keys: number | null
+}
+
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null)
+const strings = (v: unknown): Set<string> => new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+export function parseDone(raw: string | null): DoneRecord {
+  if (!raw) return { devices: new Set(), keys: 0 }
   try {
     const v: unknown = JSON.parse(raw)
-    if (!Array.isArray(v)) return new Set()
-    return new Set(v.filter((x): x is string => typeof x === 'string'))
+    // A bare list is the first shape this record had: devices, no count.
+    if (Array.isArray(v)) return { devices: strings(v), keys: null }
+    if (!v || typeof v !== 'object') return { devices: new Set(), keys: 0 }
+    const o = v as { devices?: unknown; keys?: unknown }
+    return { devices: strings(o.devices), keys: count(o.keys) }
   } catch {
     // Unreadable record: treat as nothing read, so the rescue looks again.
     // Reading a store twice imports nothing twice (freshKeys), so this is safe.
-    return new Set()
+    return { devices: new Set(), keys: 0 }
   }
 }
 
-export function serialiseDone(done: ReadonlySet<string>): string {
-  return JSON.stringify([...done].sort())
+export function serialiseDone(done: DoneRecord): string {
+  return JSON.stringify({ devices: [...done.devices].sort(), keys: done.keys })
 }
 
 export type RescueOutcome =
   | { kind: 'unsupported'; why: string }
   | { kind: 'no-backup' }
   | { kind: 'failed' }
-  | { kind: 'done'; looked: number; busy: number; failed: number; keys: number; messages: number }
+  | {
+      kind: 'done'
+      /** Earlier sign-ins of this account with a store here. */
+      earlier: number
+      /** Of those, already looked in at an earlier start and not read now. */
+      already: number
+      /** Message keys those earlier looks brought back; null if not recorded. */
+      before: number | null
+      looked: number
+      busy: number
+      failed: number
+      keys: number
+      messages: number
+    }
 
 export type RescueTone = 'good' | 'neutral' | 'warn'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+// Storage belongs to one address: the same browser at another address of this
+// site holds other stores, so every sentence says where it looked.
+const HERE = 'in this browser at this address'
+
 /** What the person is told. Always a count, or plainly none. */
 export function rescueSentence(o: RescueOutcome): { tone: RescueTone; text: string } {
-  if (o.kind === 'unsupported') return { tone: 'warn', text: `Earlier sign-ins in this browser were not looked at. ${o.why}` }
+  if (o.kind === 'unsupported') return { tone: 'warn', text: `Earlier sign-ins ${HERE} were not looked at. ${o.why}` }
   if (o.kind === 'no-backup') {
     return {
       tone: 'neutral',
-      text: 'Earlier sign-ins in this browser are looked at once this sign-in is connected to your key backup, so any keys found are saved there.',
+      text: `Earlier sign-ins ${HERE} are looked at once this sign-in is connected to your key backup, so any keys found are saved there.`,
     }
   }
-  if (o.kind === 'failed') return { tone: 'warn', text: 'Could not look in earlier sign-ins in this browser just now. Try Look again.' }
+  if (o.kind === 'failed') return { tone: 'warn', text: `Could not look in earlier sign-ins ${HERE} just now. Try Look again.` }
   const parts: string[] = []
   let tone: RescueTone = 'neutral'
-  if (o.looked === 0) {
-    parts.push('No earlier sign-ins of yours have left keys in this browser.')
+  if (o.earlier === 0) {
+    parts.push(`No earlier sign-ins of yours have left keys ${HERE}.`)
   } else if (o.keys > 0) {
     tone = 'good'
     const opened = o.messages > 0
       ? `, opening ${plural(o.messages, 'message', 'messages')} shown here`
       : '; none of the messages shown here needed them'
-    parts.push(`${plural(o.keys, 'message key came back', 'message keys came back')} from earlier sign-ins in this browser${opened}. They are being saved to your key backup.`)
+    parts.push(`${plural(o.keys, 'message key came back', 'message keys came back')} from earlier sign-ins ${HERE}${opened}. They are being saved to your key backup.`)
   } else {
     const read = o.looked - o.busy - o.failed
-    if (read > 0) parts.push(`Looked in ${plural(read, 'earlier sign-in', 'earlier sign-ins')} in this browser: no message keys came back that this sign-in did not already have.`)
+    if (read > 0) parts.push(`Looked in ${plural(read, 'earlier sign-in', 'earlier sign-ins')} ${HERE}: no message keys came back that this sign-in did not already have.`)
+  }
+  if (o.already > 0) {
+    const brought = o.before === null
+      ? 'what that brought back was not recorded'
+      : o.before > 0
+        ? `that brought back ${plural(o.before, 'message key', 'message keys')}`
+        : 'that brought back no message keys'
+    const who = o.earlier === o.already && o.keys === 0 && o.looked === 0
+      ? `${plural(o.already, 'earlier sign-in', 'earlier sign-ins')} ${HERE} ${o.already === 1 ? 'was' : 'were'}`
+      : `${plural(o.already, 'other earlier sign-in', 'other earlier sign-ins')} ${o.already === 1 ? 'was' : 'were'}`
+    parts.push(`${who} already looked in at an earlier start, and ${brought}. Look again reads ${o.already === 1 ? 'it' : 'them'} once more.`)
   }
   if (o.busy > 0) {
     if (tone === 'good') tone = 'neutral'
