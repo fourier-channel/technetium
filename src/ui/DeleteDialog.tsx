@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 import { eventPreview } from '../client/eventPreview'
 import { encryptedFileOf, encryptedThumbnailOf } from '../client/encryptedFile'
 import { parseMxc } from '../client/media'
 import { JAILED_TEXT, usePopPhase } from '../client/withheldMedia'
-import { confirmWords, LOADING_WORDS, outcomeWords, pagerWords, progressWords, tilePage } from '../client/galleryDelete'
+import { confirmWords, LOADING_WORDS, outcomeWords, pagerWords, progressWords, tilePage, tilesPerPageFor } from '../client/galleryDelete'
 import { deleteRunner, loadRest, needsMore, planFor, type DeletePhase, type DeletePlan, type DeleteRunner } from '../client/galleryDeleteRun'
 import { AuthedImage } from './AuthedImage'
 import { imageMeta } from './mediaSequence'
@@ -22,6 +22,9 @@ import { imageMeta } from './mediaSequence'
 // still running here and removes pictures of it that land later. What is
 // decided, and the run itself, live in client/galleryDelete.ts and
 // client/galleryDeleteRun.ts, both checked; this file only draws them.
+//
+// A whole delete reads the set again when Delete is pressed: pictures that
+// landed while the dialog was open go too (deleteRunner's replan).
 //
 // Deliberately a modal rather than an inline "click again to confirm": the
 // action bar sits under the pointer, and a second click landing on a button
@@ -76,10 +79,11 @@ export function DeleteDialog({
     missing: plan.count !== null ? { missing: plan.missing, count: plan.count } : undefined,
     caption,
   })
-  const tiles = tilePage(plan.ids, page)
+  const perPage = tilesPerPageFor(useWindowHeight())
+  const tiles = tilePage(plan.ids, page, perPage)
 
   const start = () => {
-    const r = deleteRunner(client, plan, setPhase, onClose)
+    const r = deleteRunner(client, plan, setPhase, onClose, () => planFor(client, target, openCells).ids)
     runner.current = r
     void r.start(chosen)
   }
@@ -168,7 +172,7 @@ export function DeleteDialog({
                     <button type="button" disabled={tiles.page === 0} onClick={() => setPage(tiles.page - 1)} style={{ fontSize: 12, padding: '3px 10px' }}>
                       Previous
                     </button>
-                    <span style={{ color: 'var(--cpd-color-text-secondary)' }}>{pagerWords(tiles.page, plan.ids.length)}</span>
+                    <span style={{ color: 'var(--cpd-color-text-secondary)' }}>{pagerWords(tiles.page, plan.ids.length, perPage)}</span>
                     <button
                       type="button"
                       disabled={tiles.page >= tiles.pages - 1}
@@ -232,6 +236,19 @@ export function DeleteDialog({
       </div>
     </div>,
     document.body,
+  )
+}
+
+// The window's height, so a short window shows fewer rows of tiles.
+function subscribeResize(fn: () => void): () => void {
+  window.addEventListener('resize', fn)
+  return () => window.removeEventListener('resize', fn)
+}
+function useWindowHeight(): number {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.innerHeight,
+    () => Infinity,
   )
 }
 

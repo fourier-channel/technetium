@@ -131,8 +131,16 @@ function redactLate(client: MatrixClient, w: Watcher, ev: MatrixEvent): void {
  *     in the real id and emits no new timeline event, only this one.
  *   - Decrypted: in an encrypted room the gallery id is readable only once the
  *     event is decrypted.
+ * Returns `claim(ids)`: marks ids as being removed by the caller and returns
+ * the ones the watch had not already taken, so nothing is redacted twice.
  */
-export function watchGallery(client: MatrixClient, roomId: string, sender: string, galleryId: string, deleting: readonly string[]): void {
+export function watchGallery(
+  client: MatrixClient,
+  roomId: string,
+  sender: string,
+  galleryId: string,
+  deleting: readonly string[] = [],
+): (ids: readonly string[]) => string[] {
   cancelGallerySend(client, roomId, sender, galleryId)
   let w = watchers.get(client)
   if (!w) {
@@ -153,9 +161,20 @@ export function watchGallery(client: MatrixClient, roomId: string, sender: strin
     watchers.set(client, cur)
     w = cur
   }
+  const taken = w.taken
   // The pictures the dialog is removing itself are not removed twice.
-  for (const id of deleting) w.taken.add(id)
+  const claim = (ids: readonly string[]): string[] => {
+    const mine: string[] = []
+    for (const id of ids) {
+      if (taken.has(id)) continue
+      taken.add(id)
+      mine.push(id)
+    }
+    return mine
+  }
+  claim(deleting)
   w.watches.push({ roomId, sender, galleryId, until: Date.now() + LATE_WATCH_MS })
+  return claim
 }
 
 /**
@@ -305,16 +324,36 @@ export interface DeleteRunner {
   retry(): Promise<void>
 }
 
+/**
+ * `replan` reads the set again (planFor) at the moment a whole delete starts.
+ * The dialog's set is read when it opens; a picture that gets its server id
+ * while the dialog is open -- by local echo, or arriving on the timeline -- is
+ * in neither that set nor the watch, which starts only at Delete. So a whole
+ * delete sets the watch FIRST, then reads the set again and removes all of it:
+ * anything that lands after the watch is set is the watch's, anything before
+ * is in the second reading.
+ */
 export function deleteRunner(
   client: MatrixClient,
   plan: Pick<DeletePlan, 'roomId' | 'sender' | 'galleryId' | 'ids'>,
   onPhase: (p: DeletePhase) => void,
   onDone: () => void,
+  replan?: () => readonly string[],
 ): DeleteRunner {
   let failed: string[] = []
-  const go = async (ids: readonly string[], whole: boolean) => {
+  const go = async (chosen: readonly string[], whole: boolean) => {
+    let ids: readonly string[] = chosen
+    if (whole && plan.galleryId !== null) {
+      const claim = watchGallery(client, plan.roomId, plan.sender, plan.galleryId)
+      const again = replan?.() ?? []
+      ids = claim([...chosen, ...again.filter((id) => !chosen.includes(id))])
+      // Everything was already being removed by an earlier watch.
+      if (ids.length === 0) {
+        onDone()
+        return
+      }
+    }
     if (ids.length === 0) return
-    if (whole && plan.galleryId !== null) watchGallery(client, plan.roomId, plan.sender, plan.galleryId, ids)
     onPhase({ kind: 'running', done: 0, total: ids.length })
     failed = await deleteEvents(client, plan.roomId, ids, (done) => onPhase({ kind: 'running', done, total: ids.length }))
     if (failed.length === 0) onDone()

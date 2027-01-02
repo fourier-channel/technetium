@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk'
 import { DeleteDialog } from '../../src/ui/DeleteDialog'
+import { pagerWords, tilesPerPageFor } from '../../src/client/galleryDelete'
 
 const ROOM = '!made-up:example.invalid'
 const ME = '@made-up:example.invalid'
@@ -46,8 +47,11 @@ const tick = () => new Promise((r) => setTimeout(r, 30))
 type Case = { name: string; count: number; caption: boolean; keep: number | null; want: RegExp }
 const cases: Case[] = [
   { name: 'whole', count: 20, caption: false, keep: null, want: /all 20 pictures/ },
-  { name: 'whole, 4 of 24 not here', count: 24, caption: false, keep: null, want: /4 of the gallery's 24 are not here/ },
-  { name: 'one kept, caption goes', count: 20, caption: true, keep: 5, want: /so it goes with it/ },
+  { name: 'whole, 4 of 24 not here', count: 24, caption: false, keep: null, want: /4 of the gallery's 24 are not here.*they are removed too/ },
+  // keep 1: a tile on the first page however few rows the height allows.
+  { name: 'one kept, caption goes', count: 20, caption: true, keep: 1, want: /so it goes with it/ },
+  // The longest words a part delete can have: some not here, and a caption.
+  { name: 'one kept, 4 of 24 not here, caption goes', count: 24, caption: true, keep: 1, want: /4 of the gallery's 24 are not here.*not touched/ },
 ]
 
 async function run(c: Case) {
@@ -85,7 +89,12 @@ async function run(c: Case) {
     }
     out.scrollers = scrollers
     out.tiles = box.querySelectorAll('[data-delete-tiles] button').length
-    out.pager = /1-12 of 20/.test(box.textContent ?? '')
+    out.per = tilesPerPageFor(innerHeight)
+    out.pagerText = pagerWords(0, 20, out.per as number)
+    out.pager = (box.textContent ?? '').includes(out.pagerText as string)
+    // Everything in the box but the tile rows: what DIALOG_CHROME_PX must cover.
+    const grid = box.querySelector<HTMLElement>('[data-delete-tiles]')
+    out.chrome = Math.ceil(r.height - (grid?.getBoundingClientRect().height ?? 0))
     out.words = c.want.test(box.textContent ?? '')
     out.docScrolls = document.documentElement.scrollHeight > innerHeight
   }

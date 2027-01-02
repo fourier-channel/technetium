@@ -24,6 +24,10 @@ import {
   tilePage,
   pagerWords,
   TILES_PER_PAGE,
+  TILES_PER_ROW,
+  TILE_ROW_PX,
+  DIALOG_CHROME_PX,
+  tilesPerPageFor,
   type GalleryMember,
 } from '../src/client/galleryDelete.ts'
 const { toItems } = await import('../src/client/useTimeline.ts')
@@ -125,9 +129,12 @@ console.log('\n-- counts, captions, the rest not here, paging --')
 
   const lost = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 2, count: 7 } })
   check('whole, with some not here: never "all"', !/\ball\b/.test(lost.body) && /these 5 pictures/.test(lost.body) && lost.title === 'Delete these pictures?', lost)
-  check('and says how many are not here and that they are not touched', /2 of the gallery's 7 are not here/.test(lost.body) && /They are not touched/.test(lost.body), lost.body)
+  // A whole delete sets the watch, which removes one of them that loads here later.
+  check('and says how many are not here, and that they go too if they show up', /2 of the gallery's 7 are not here/.test(lost.body) && /If they show up here in the next 10 minutes, they are removed too\./.test(lost.body) && !/not touched/.test(lost.body), lost.body)
   const one = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 1, count: 6 } })
-  check('one not here: singular', /1 of the gallery's 6 is not here/.test(one.body) && /It is not touched/.test(one.body), one.body)
+  check('one not here: singular', /1 of the gallery's 6 is not here/.test(one.body) && /If it shows up here in the next 10 minutes, it is removed too\./.test(one.body), one.body)
+  const partLost = confirmWords({ selected: 2, total: 5, gallery: true, stillSending: false, missing: { missing: 2, count: 7 } })
+  check('part of a gallery, some not here: those are not touched (no watch)', /2 of the gallery's 7 are not here/.test(partLost.body) && /They are not touched\./.test(partLost.body) && !/removed too/.test(partLost.body), partLost.body)
   const sending = confirmWords({ selected: 3, total: 3, gallery: true, stillSending: true, missing: { missing: 2, count: 5 } })
   check('still sending: the rest are on their way, not missing', !/not here/.test(sending.body) && /all 3/.test(sending.body), sending.body)
   const none = confirmWords({ selected: 5, total: 5, gallery: true, stillSending: false, missing: { missing: 0, count: 5 } })
@@ -146,6 +153,13 @@ console.log('\n-- counts, captions, the rest not here, paging --')
   check('a page past the end is the last page', tilePage(ids, 9).page === 1 && tilePage(ids, -3).page === 0)
   check('an empty set is one empty page', tilePage([], 0).pages === 1 && tilePage([], 0).items.length === 0)
   check('pager words', pagerWords(0, 20) === '1-12 of 20' && pagerWords(1, 20) === '13-20 of 20', [pagerWords(0, 20), pagerWords(1, 20)])
+
+  // A short window (a phone held sideways is about 360 px) shows fewer rows.
+  const rowsAt = (h: number) => tilesPerPageFor(h) / TILES_PER_ROW
+  check('a tall window: three rows of four', tilesPerPageFor(900) === 12 && tilesPerPageFor(640) === 12, [tilesPerPageFor(900), tilesPerPageFor(640)])
+  check('rows fall as the window gets shorter, never below one', rowsAt(DIALOG_CHROME_PX + TILE_ROW_PX * 2) === 2 && rowsAt(DIALOG_CHROME_PX + TILE_ROW_PX) === 1 && rowsAt(200) === 1 && rowsAt(0) === 1, [rowsAt(DIALOG_CHROME_PX + 140), rowsAt(DIALOG_CHROME_PX + 70), rowsAt(200)])
+  check('rows never exceed the most, and every height is whole rows', [0, 300, 360, 400, 480, 510, 640, 2000, Infinity].every((h) => { const n = tilesPerPageFor(h); return n % TILES_PER_ROW === 0 && n >= TILES_PER_ROW && n <= TILES_PER_PAGE }))
+  check('fewer per page: paging and its words follow', tilePage(ids, 1, 4).items.join(',') === '4,5,6,7' && tilePage(ids, 0, 4).pages === 5 && pagerWords(4, 20, 4) === '17-20 of 20', [tilePage(ids, 1, 4), pagerWords(4, 20, 4)])
 }
 
 console.log('\n-- the timeline groups by the same rule --')

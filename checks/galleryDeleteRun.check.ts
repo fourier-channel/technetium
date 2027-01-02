@@ -10,6 +10,8 @@
 //     (timeline), from this browser (local echo, once it has a server id), in
 //     an encrypted room (once decrypted); nobody else's picture is touched,
 //     and the watch ends when its window does;
+//   - a whole delete sets the watch, then reads the set again, so a picture
+//     that got its server id while the dialog was open goes too;
 //   - deleting part of a gallery sets no watch and stops no send;
 //   - Try again removes only what failed, never the whole set again;
 //   - a gallery not all loaded is looked for, within a bound, and the words
@@ -243,6 +245,31 @@ async function suite(m: Mod, say: (name: string, cond: boolean, extra?: unknown)
   }
 
   {
+    // The dialog opened on three pictures while the rest still sent. Before
+    // Delete is pressed, $4 gets its server id by local echo and $5 lands on
+    // the timeline: neither is in the plan, and no watch is set yet.
+    const evs = gallery(3)
+    const echo = picture('~4')
+    const tl = new FakeTimeline([...evs, echo])
+    const c = new FakeClient(tl)
+    const gs = m.beginGallerySend(as(c), ROOM, A, 'g1')
+    const plan = m.planFor(as(c), as(evs[0]), as(evs))
+    echo.setId('$4')
+    c.emit('Room.localEchoUpdated', as(echo))
+    const landed = picture('$5')
+    tl.events.push(landed)
+    c.emit('Room.timeline', as(landed))
+    let done = 0
+    const r = m.deleteRunner(as(c), plan, () => {}, () => done++, () => m.planFor(as(c), as(evs[0]), as(evs)).ids)
+    await r.start(plan.ids)
+    await flush()
+    const all = ['$1', '$2', '$3', '$4', '$5']
+    say('pictures that landed while the dialog was open are removed too', all.every((id) => c.redacts.includes(id)), c.redacts)
+    say('each once, and the run closes', c.redacts.length === 5 && done === 1, { r: c.redacts, done })
+    gs.end()
+  }
+
+  {
     const evs = gallery(4)
     const c = new FakeClient(new FakeTimeline(evs))
     c.fail.add('$2')
@@ -400,6 +427,25 @@ async function open(c: FakeClient, target: FakeEvent, cells?: FakeEvent[]) {
     const words = d3.box()?.textContent ?? ''
     check('a gallery not all here: loaded, then "these", with how many are not', tl.pages >= 1 && /these 5 pictures/.test(words) && /1 of the gallery's 6 is not here/.test(words) && !/all 5/.test(words), words)
     await d3.close()
+
+    // Open on three, then two more land before Delete is pressed.
+    const shown = Array.from({ length: 3 }, (_, i) => picture(`$o${i}`))
+    const echo = picture('~o3')
+    const tl4 = new FakeTimeline([...shown, echo])
+    const c4 = new FakeClient(tl4)
+    const gs4 = real.beginGallerySend(as(c4), ROOM, A, 'g1')
+    const d4 = await open(c4, shown[0], shown)
+    await React.act(async () => {
+      echo.setId('$o3')
+      c4.emit('Room.localEchoUpdated', as(echo))
+      const late = picture('$o4')
+      tl4.events.push(late)
+      c4.emit('Room.timeline', as(late))
+    })
+    await d4.click(d4.button(/^Delete 3 pictures$/))
+    check("the dialog's whole delete also takes the two that landed while it was open", ['$o0', '$o1', '$o2', '$o3', '$o4'].every((id) => c4.redacts.includes(id)) && c4.redacts.length === 5 && d4.closed() === 1, { r: c4.redacts, closed: d4.closed() })
+    gs4.end()
+    await d4.close()
   } finally {
     console.error = err
   }
@@ -415,6 +461,7 @@ const MUTANTS: { name: string; from: string; to: string; expect: RegExp }[] = [
   { name: 'local echoes not watched', from: '    client.on(SDK_NAMES.localEchoUpdated, onEvent)\n', to: '', expect: /this browser sent is removed/ },
   { name: 'a partial delete sets the watch', from: 'if (whole && plan.galleryId !== null)', to: 'if (plan.galleryId !== null)', expect: /^a partial delete/ },
   { name: 'Try again repeats the whole set', from: 'retry: () => go(failed, false)', to: 'retry: () => go(plan.ids, false)', expect: /^Try again removes only what failed$/ },
+  { name: 'the set not read again at Delete', from: 'const again = replan?.() ?? []', to: 'const again: string[] = []', expect: /^pictures that landed while the dialog was open are removed too$/ },
   { name: 'loadRest unbounded', from: 'page < LOAD_PAGES;', to: 'page < 1000;', expect: /bound/ },
 ]
 const src = readFileSync(RUN, 'utf8')

@@ -1,6 +1,7 @@
 // Drive deletedialog-react.html at a phone's size in a real engine and say
 // whether the Delete dialog for a 20-picture gallery fits with nothing in it
-// scrolling, twelve tiles a page.
+// scrolling: twelve tiles a page on a tall screen, fewer rows on a short one
+// (tilesPerPageFor). A height below what one row needs is the failing control.
 //
 //   PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
 //     node tools/visual/deletedialog.mjs http://127.0.0.1:PORT firefox|chromium [w] [h]
@@ -29,12 +30,13 @@ try {
   await page.waitForFunction(() => document.getElementById('result')?.textContent !== 'running', null, { timeout: 20000 })
   const r = JSON.parse(await page.locator('#result').textContent())
   console.log(`engine: ${engine} ${browser.version()} at ${r.w}x${r.h}`)
-  check('three cases ran', r.results.length === 3, r.results.length)
+  check('four cases ran', r.results.length === 4, r.results.length)
   for (const c of r.results) {
     check(`${c.name}: the dialog drew`, !c.error, c.error)
     check(`${c.name}: the box fits the screen`, c.fits === true, c.box)
     check(`${c.name}: nothing in it scrolls`, Array.isArray(c.scrollers) && c.scrollers.length === 0, c.scrollers)
-    check(`${c.name}: twelve tiles, paged "1-12 of 20"`, c.tiles === 12 && c.pager === true, [c.tiles, c.pager])
+    check(`${c.name}: ${c.per} tiles a page for this height, paged "${c.pagerText}"`, c.tiles === c.per && c.pager === true, [c.tiles, c.pager])
+    console.log(`       ${c.name}: chrome ${c.chrome}px, box ${JSON.stringify(c.box)}`)
     check(`${c.name}: its words`, c.words === true)
     check(`${c.name}: the page itself does not scroll`, c.docScrolls === false)
   }
