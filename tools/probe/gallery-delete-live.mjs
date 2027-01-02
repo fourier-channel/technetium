@@ -9,6 +9,9 @@
 // GALLERY_DIST=<dir> (default dist) answers the page's own origin from a local
 // build (serveDist.mjs); the sign-in server and the homeserver are the real
 // ones. The page's asset is checked against the build's before anything runs.
+// GALLERY_DIST=served measures the page the origin itself serves instead,
+// nothing routed: the after-deploy proof. GALLERY_COMMIT=<sha> then requires
+// the origin's release.json to name that commit before anything runs.
 //
 // Signed in as tcprobe (memory tc-headless-test-login). Plain: the room whose
 // only member is tcprobe. Encrypted: a solo encrypted DM, made for the run if
@@ -63,6 +66,8 @@ if (!base || !base.endsWith('/') || !['plain', 'encrypted', 'both', 'cleanup'].i
 }
 const LEDGER = process.env.GALLERY_LEDGER || join(homedir(), '.cache', 'tcprobe', 'gallery-delete.jsonl')
 const dist = process.env.GALLERY_DIST || 'dist'
+const served = dist === 'served'
+const wantCommit = process.env.GALLERY_COMMIT || null
 // GALLERY_CASES=open,all (default every case) runs only those, in that order.
 const CASES_ALL = ['all', 'keep', 'midsend', 'retry', 'open']
 const CASES = (process.env.GALLERY_CASES || CASES_ALL.join(',')).split(',').filter((c) => CASES_ALL.includes(c))
@@ -261,9 +266,16 @@ async function main(page) {
     return { measured: true, results: [ledgerResult(c)] }
   }
   const asset = await page.evaluate(() => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null)
-  const distAsset = (readFileSync(join(dist, 'index.html'), 'utf8').match(/src="(\/assets\/index-[^"]+\.js)"/) ?? [])[1] ?? null
-  console.log('engine:', engine, ' asset:', asset, ' local build asset:', distAsset)
-  if (!distAsset || asset !== distAsset) return { measured: false, why: 'the page does not run the local build' }
+  if (served) {
+    const rel = await page.evaluate(async () => { try { return await (await fetch('/release.json', { cache: 'no-store' })).json() } catch { return null } })
+    console.log('engine:', engine, ' asset:', asset, ' served commit:', rel?.commit ?? null, ' version:', rel?.version ?? null)
+    if (!asset || !rel?.commit) return { measured: false, why: 'the origin did not say what it serves' }
+    if (wantCommit && rel.commit !== wantCommit) return { measured: false, why: `the origin serves ${rel.commit}, not ${wantCommit}` }
+  } else {
+    const distAsset = (readFileSync(join(dist, 'index.html'), 'utf8').match(/src="(\/assets\/index-[^"]+\.js)"/) ?? [])[1] ?? null
+    console.log('engine:', engine, ' asset:', asset, ' local build asset:', distAsset)
+    if (!distAsset || asset !== distAsset) return { measured: false, why: 'the page does not run the local build' }
+  }
   await page.waitForTimeout(4000)
 
   // A previous run's leftovers first, so nothing of it is counted as this run's.
@@ -514,7 +526,7 @@ const launch = engine === 'firefox'
 try {
   out = await probeRun(pw[engine], base, main, {
     launch, context: { viewport: { width: 1400, height: 900 } },
-    onContext: (ctx) => serveDist(ctx, new URL(base).origin, dist),
+    onContext: served ? undefined : (ctx) => serveDist(ctx, new URL(base).origin, dist),
   })
   if (out?.measured) {
     const rs = out.results
